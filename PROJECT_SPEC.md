@@ -1,342 +1,344 @@
-# WORM WOMP WOMP — концепция и техническая спецификация
+# WORM WOMP WOMP — Project Concept and Technical Specification
 
-> Рабочий документ проекта. Это описание замысла и целевого поведения, а не утверждение, что механики уже реализованы.
+> This document records the current project concept and intended behavior. It does not claim that any of these systems have been implemented.
 
-## 1. Общая идея
+## 1. Project Overview
 
-**Платформа:** Minecraft 1.20.1, Forge.
+**Target platform:** Minecraft 1.20.1, Forge.
 
-**Суть:** крупный сегментированный морской засадный хищник пурпурной окраски, вдохновлённый многощетинковыми червями вроде Bobbit worm. Это самостоятельное игровое животное, а не копия кракена и не босс на 30 блоков.
+**Concept:** A large, purple, segmented ambush predator inspired by marine polychaete worms such as the Bobbit worm. It is its own animal, not a Kraken reskin and not a thirty-block boss.
 
-Существо рассчитано прежде всего на охоту на игроков. Оно живёт в глубоких океанах, прячется в подходящем грунте или стенах, обнаруживает добычу чувствительными усиками и вибрациями поверхности, резко выскакивает, захватывает цель и утаскивает её в укрытие.
+The creature primarily hunts players, but nearby mobs can also trigger some of its detection behavior. It lives in deep oceans, spends most of its time buried in suitable terrain or concealed inside walls, detects nearby movement through its sensory feelers and activity on sandy ground, then emerges, grabs its target and pulls it back into its hiding place.
 
-Поведение должно выглядеть животным и убедительным, но сам AI может оставаться сравнительно простым. Основная сложность и качество проекта должны быть в движении тела, контактах и процедурной анимации.
+The AI should remain relatively simple and animal-like. The difficult and highly polished part of the project is the procedural body, physical contact, and movement quality.
 
-## 2. Текущая форма и конструкция модели
+## 2. Current Model and Body Layout
 
-- Предполагаемая длина существа — около 10 блоков, но окончательный масштаб зависит от финальной геометрии.
-- Текущий показанный вариант модели имеет длину около 247 пикселей в редакторском представлении. Это пока не фиксированный размер в блоках.
-- Тело состоит из **пяти крупных сегментов**.
-- Первый сегмент — голова: на нём находятся челюстной аппарат и сенсорные усики.
-- Остальные четыре сегмента формируют основное тело.
-- Визуально сегменты должны оставаться отдельными и читаемыми, но при движении образовывать единое гибкое тело.
-- Необязательно делать все сегменты одинаковыми: допустимо постепенное сужение тела к задней части, если это соответствует итоговой модели.
+- The current design is built around **five large body segments**.
+- Segment 1 is the head. It contains the jaws and sensory feelers.
+- Segments 2–5 form the rest of the body.
+- The segments should remain visually distinct while moving as one flexible organism.
+- The body may gradually narrow toward the rear if that fits the final model.
+- The current visual concept was described as approximately **247 pixels long in the modelling view**. This is not yet a confirmed in-game length.
+- The earlier target of roughly 10 blocks remains an estimate; final scale must be determined from the finished model.
 
-### Голова и придатки
+### Head and appendages
 
-На голове предусмотрены:
-- челюсти для захвата;
-- сенсорные усики, прикосновение к которым может запускать агрессию;
-- декоративные и функциональные светящиеся элементы.
+The head has:
+- a movable jaw apparatus used for grabbing;
+- sensory feelers that can trigger an aggressive response when touched;
+- small bioluminescent details.
 
-Термин «хелицеры» для этого животного не использовать: хелицеры характерны для паукообразных. В рабочей документации использовать «челюсти» или «челюстной аппарат», а для тонких сенсорных придатков — «усики» до окончательного выбора анатомического названия.
+Do not call the jaws *chelicerae*. Chelicerae are structures associated with arachnids. Use **jaws** or **jaw apparatus** in project documentation. Use **feelers** for the sensory appendages until their final anatomical naming is settled.
 
-## 3. Визуальный стиль и биолюминесценция
+## 3. Visual Direction and Bioluminescence
 
-Базовое направление:
-- пурпурное / фиолетовое тело;
-- переливы в сторону синего и розового;
-- выраженная сегментированная поверхность;
-- биолюминесценция преимущественно на кончиках усиков, голове и отдельных небольших участках тела.
+The intended visual direction is:
+- a predominantly purple / violet body;
+- subtle blue and pink iridescent variation;
+- a strong segmented silhouette;
+- restrained bioluminescence, especially at the tips of the feelers and around the head, with a few smaller points along the body.
 
-Свечение должно быть дозированным, а не превращать существо в яркую светящуюся гирлянду. Хороший вариант — слабое свечение в спокойном состоянии и более заметные пульсации при обнаружении добычи или перед атакой.
+The creature should not look like a brightly lit decoration. Its light can be subtle while idle and become more noticeable during detection or an attack.
 
-Важно различать:
-- **иридесценцию** — изменение оттенка поверхности в зависимости от освещения и угла обзора;
-- **биолюминесценцию** — собственные светящиеся участки, которые отображаются emissive-рендерингом.
+Keep these two visual effects distinct:
+- **Iridescence:** the surface colour shifts with lighting and viewing angle.
+- **Bioluminescence:** dedicated emissive details that appear to produce their own light.
 
-Emissive-рендеринг сам по себе не обязан освещать соседние блоки. Реальное освещение мира — отдельная задача и пока не является обязательным требованием.
+Emissive rendering does not automatically illuminate nearby world blocks. Actual light emission into the world is a separate feature and is not currently a requirement.
 
-## 4. Спавн и исходное состояние
+## 4. Spawning and the Initial Search
 
-**Существо не должно появляться уже закопанным в грунт.**
+The creature must **not spawn already buried**.
 
-При обычном спавне оно появляется как полноценная видимая сущность вне укрытия. Автоматическое помещение в песок или заранее созданную нору при спавне не требуется.
+It spawns in the water as a visible creature. It then searches for a suitable hiding place and buries itself. Finding and entering a valid hiding place is part of its normal behavior, not an optional outcome.
 
-После появления оно может самостоятельно найти подходящее укрытие и закопаться. Таким образом, закапывание — отдельное поведение животного, а не обязательное состояние при создании сущности.
+The creature must validate a site **before committing to it**. It checks that:
+- the candidate material is allowed;
+- there is sufficient depth;
+- there is enough room for the creature and its planned burrow volume;
+- the terrain geometry allows the creature to enter and occupy the hiding place.
 
-Точный способ обычного появления, высотные ограничения, частота и размер группы спавна пока не определены. Основная среда обитания — глубокие океаны.
+It must not select a site that is too shallow or too small for its body. Until it finds a valid site, it swims and continues searching.
 
-## 5. Поиск укрытия и закапывание
+The search should not consist of repeatedly checking a nearby point only a few blocks away. When a candidate area is unsuitable, the creature should continue travelling and searching farther away instead of behaving as though the next valid location must be within ten blocks. No fixed travel distance is specified at this stage.
 
-Существо должно уметь находить подходящее место и самостоятельно уходить в него.
+The primary habitat is the deep ocean. Exact spawn rates, depth ranges and group size have not been specified.
 
-### Предпочтительные материалы
+## 5. Burrow Materials and Site Validation
 
-Предварительный список грунта, в который оно может закапываться:
-- песок;
-- подозрительный песок;
-- гравий;
-- подозрительный гравий;
-- земля / Dirt — кандидат, пока не утверждён окончательно.
+### Candidate materials
 
-Подозрительные песок и гравий отдельно включены в рассматриваемый список. Для них необходимо аккуратно определить обработку археологических данных: нельзя случайно уничтожать сохранённые данные подозрительного блока при проверке места или перемещении существа. Правило, может ли червь физически разрушать такой блок, остаётся отдельным решением.
+The current candidate list is:
 
-Под «землёй» пока подразумевается кандидат на обычный блок Dirt. Включение травяного блока, каменистой земли и других вариантов не подразумевается автоматически.
+- Sand
+- Suspicious Sand
+- Gravel
+- Suspicious Gravel
+- Dirt — proposed, but not fully confirmed
 
-### Выбор места
+Suspicious Sand and Suspicious Gravel are explicitly part of the material discussion, not accidental omissions. Their special archaeological data must not be silently lost or corrupted by site checks or burrow creation. The exact interaction with these blocks still needs a deliberate implementation decision.
 
-Червь должен искать не просто любой блок из списка, а место, которое подходит по размеру и геометрии:
-- достаточно непрерывного объёма грунта;
-- хватает пространства для тела и выбранной ширины норы;
-- место не пересекается с неподходящими препятствиями;
-- вход и направление закапывания позволяют корректно разместить всю сущность.
+For now, “Dirt” means the ordinary Dirt block only. Grass Blocks, rooted dirt, coarse dirt and other soil-like blocks are not automatically included.
 
-Точные радиус поиска, приоритет блоков и критерии «идеального места» нужно будет настроить после тестов.
+### Burrow dimensions
 
-### Процесс закапывания
+The planned opening / cleared volume is approximately:
+- **2×2 blocks**, or
+- **2×3 blocks**, depending on the final creature dimensions.
 
-- Червь подходит к выбранному месту.
-- Входит в грунт **задней частью вперёд** — то есть заходит задом, а не ныряет головой первой.
-- По мере продвижения вниз / внутрь блоки под проходящим телом разрушаются.
-- Формируется проход ориентировочным сечением **2×2 или 2×3 блока**. Окончательный вариант зависит от финального размера модели.
-- После закапывания червь остаётся в укрытии и переходит к режиму засады.
+The final cross-section must be selected after the in-game scale and hitbox layout are known.
 
-Разрушение блоков должно быть ограничено явным списком подходящих материалов и размерами прохода. Нельзя превращать эту механику в свободное разрушение любых блоков мира.
+### Entering the burrow
 
-Дополнительно нужно решить, должны ли разрушенные блоки выпадать предметами, исчезать без дропа или давать только частицы. Это пока не утверждено.
+The creature enters **rear-first**. It backs into the selected terrain rather than diving head-first.
 
-## 6. Укрытия в стенах
+As it moves inward and downward, the blocks occupying the required passage volume are removed. The creature then settles inside the prepared hiding place.
 
-Червь также может находиться в стенах, а не только под горизонтальной поверхностью.
+Only approved materials within the required passage volume may be removed. This is not permission to tunnel through arbitrary terrain.
 
-Для этого не нужна отдельная система движения тела. Предпочтительно использовать тот же процедурный контроллер, но задавать другую ориентацию относительно поверхности укрытия.
+## 6. Burrows in Walls
 
-Контроллер должен учитывать локальную нормаль поверхности:
-- для горизонтального грунта — обычное положение;
-- для вертикальной стены — тело ориентируется относительно стены;
-- голова, сегменты и контактные зоны рассчитываются в этой локальной системе координат.
+The creature can also hide inside walls, not only beneath horizontal ground.
 
-Конкретные допустимые блоки стен и алгоритм создания прохода в стене ещё нужно определить. Поддержка стен — часть общей концепции укрытия.
+Wall hiding should use the same overall burrow and procedural-body systems. The main difference is the local orientation of the creature relative to the surface.
 
-## 7. Контакт с грунтом и мягкое сопротивление
+The system needs to account for the surface normal so that the head, body segments and contact areas are oriented correctly for a vertical hiding place. Wall burrows should not require an entirely separate body controller.
 
-Песок, гравий и другие подходящие материалы не должны полностью останавливать движение существа.
+The exact supported wall materials and the final shape of a wall entrance remain to be specified alongside the general terrain rules.
 
-Это **не означает постоянный noclip**. Ожидаемая логика:
-- контактные хитбоксы продолжают учитывать окружающий грунт;
-- отталкивание / сопротивление от подходящих мягких блоков заметно слабее, чем от твёрдых препятствий;
-- поэтому тело иногда может немного проходить сквозь рыхлый материал или смещать его, но это не должно происходить постоянно;
-- твёрдые неподходящие блоки должны оказывать более сильное сопротивление.
+## 7. Movement Through Soft Materials
 
-Вектор отталкивания контактной системы для подходящих материалов должен быть уменьшен. Это отдельный коэффициент сопротивления среды, а не отключение всех столкновений.
+Sand, gravel and the other approved soft materials must not behave like an absolute movement barrier for the creature.
 
-Точные коэффициенты, частота допустимого проникновения и перечень блоков с пониженным сопротивлением пока не заданы.
+This does **not** mean that the creature has unrestricted noclip.
 
-## 8. Обнаружение добычи
+The intended contact behavior is:
+- contact hitboxes still detect nearby terrain;
+- approved soft materials apply weaker repulsion / resistance than solid obstacles;
+- the creature may occasionally pass partly through these materials, but this should be uncommon and is not the preferred way to move;
+- hard, unsuitable blocks apply stronger resistance.
 
-Предусмотрено несколько независимых способов обнаружения.
+The contact system should therefore use a lower repulsion response for the approved soft materials. This is a material-dependent contact response, not a global collision disable.
 
-### 8.1. Прикосновение к усикам
+The exact resistance values and the final list of materials that use the reduced response will be tuned during implementation.
 
-Если игрок задевает сенсорные усики:
-- червь сразу обнаруживает контакт;
-- переходит в агрессивное состояние;
-- начинает выпад и пытается захватить цель.
+## 8. Leaving an Unusable Burrow and Searching Again
 
-Это наиболее непосредственный триггер.
+If the current hiding place becomes unsuitable, the creature emerges and searches for another valid one.
 
-### 8.2. Вибрации песка в зоне 9×9
+It should not simply move to the next nearby patch of sand. It should travel farther and continue searching until it finds a site that passes the same depth, material and available-space checks used for its initial burrow.
 
-Если игрок проходит по песку в области ориентировочно **9×9 блоков** вокруг укрытия, червь может обнаружить вибрации поверхности.
+Swimming is therefore primarily associated with:
+- the initial search after spawning;
+- relocation after the current burrow becomes unsuitable.
 
-После обнаружения:
-- червь высовывается;
-- отслеживает цель;
-- пытается атаковать и утянуть её.
+The creature should spend most of its life hidden, so swimming remains relatively uncommon.
 
-9×9 — размер области, а не радиус в девять блоков. Точное центрирование и условия регистрации вибрации ещё требуют настройки.
+### What happens to the old burrow?
 
-### 8.3. Длительное присутствие рядом
+The possibility of restoring the old terrain after the creature leaves is still open. This may be useful to avoid leaving the ocean floor full of permanent holes, but it must not be treated as a decided behavior yet.
 
-Если игрок или моб достаточно долго находится в зоне обнаружения, червь тоже реагирует.
+No implementation should silently assume that old burrows are always left open or always restored. The desired cleanup / restoration rule is pending.
 
-В этом варианте выдвижение отличается:
-1. Сначала червь появляется медленно.
-2. Голова и первый сегмент постепенно выходят из укрытия.
-3. Как только наружу вышел хотя бы один сегмент, движение резко ускоряется.
-4. Остальное тело быстро следует за головой, после чего начинается атака.
+## 9. Detection
 
-Это создаёт контраст между осторожным появлением и внезапным выпадом.
+The creature has three planned detection triggers.
 
-### Приоритет целей
+### 9.1. Contact with the feelers
 
-Основная цель — игроки. Мобы тоже могут быть обнаружены, особенно если долго находятся рядом. Подробные правила выбора мобов и приоритетов пока не определены.
+When a player touches the sensory feelers:
+- the creature detects the contact;
+- it becomes aggressive immediately;
+- it begins emerging / lunging and attempts to grab the target.
 
-## 9. Выпад, челюсти и захват
+This is the most direct trigger.
 
-Атака должна быть физически связана с процедурной моделью, а не выглядеть как проигрывание отдельной готовой анимации.
+### 9.2. Player activity on sand within a 9×9 area
 
-Предполагаемая последовательность:
-1. Голова направляется на цель.
-2. Челюсти раскрываются и наводятся на позицию захвата.
-3. Червь резко выдвигается к цели.
-4. Процедурные челюсти сходятся.
-5. При успешном контакте цель захватывается.
-6. Червь утягивает добычу обратно в укрытие.
+The creature can detect a player moving across sand within an approximately **9×9-block area** around its hiding place.
 
-### Процедурное наведение челюстей
+This is a detection rule, not a requirement for a visible sand-displacement effect. No moving-sand visuals or ambient sand particles are currently specified.
 
-Челюсти должны ориентироваться относительно вычисленной точки захвата:
-- получить положение цели относительно головы;
-- перевести его в локальные координаты модели;
-- вычислить целевые точки для подвижных частей челюсти;
-- плавно направить части к цели;
-- при успешном захвате свести их в положение удержания.
+After detecting the player, the creature emerges and attempts to attack.
 
-Это должно быть частью процедурного контроллера. Фиксированные клипы раскрытия, укуса или захвата не использовать.
+### 9.3. A player or mob remains nearby for too long
 
-## 10. Удержание игрока
+If a player or mob stays within the detection area long enough, the creature also detects it.
 
-При успешном захвате игрок автоматически прикрепляется к невидимой точке посадки на сущности-посреднике, по задумке — невидимом ArmorStand.
+This trigger uses a slower emergence:
+1. The creature begins to emerge gradually.
+2. The head and first segment become visible.
+3. Once at least one segment has emerged, the movement accelerates sharply.
+4. The remaining body follows quickly and the creature attacks.
 
-Требования:
-- посадка начинается автоматически;
-- игроку не нужно нажимать Shift для запуска захвата;
-- игрок не должен отображаться в стандартной сидячей позе пассажира;
-- положение игрока задаётся точкой захвата на голове;
-- при освобождении пассажир автоматически отсоединяется, а временная точка посадки удаляется.
+The contrast between slow initial emergence and the sudden acceleration is intentional.
 
-Это задумано по принципу посадки, использованной в Create: Kraken, но реализация должна быть адаптирована под Forge 1.20.1. Конкретную реализацию и синхронизацию необходимо проверить в целевой версии.
+The exact timer, detection-area origin and reset conditions can be tuned during implementation. The 9×9 area is an approximate intended area, not a confirmed final hitbox.
 
-## 11. Полностью процедурное движение — обязательное требование
+## 10. Attack and Procedural Grab
 
-**У существа не будет заранее заготовленных анимаций. Вообще.**
+The attack must be driven by the procedural model, not by a collection of pre-authored attack animations.
 
-Никаких готовых animation clips для:
-- движения тела;
-- поворотов;
-- закапывания;
-- выдвижения;
-- выпада;
-- челюстей;
-- усиков;
-- втягивания;
-- плавания.
+The intended sequence is:
+1. The head turns and aims toward the target.
+2. The jaws open and orient toward the calculated grab point.
+3. The creature rapidly extends toward the target.
+4. The jaws close around the grab point.
+5. If the grab succeeds, the target is held.
+6. The creature pulls the captured target back toward its hiding place.
 
-Вся поза и движение вычисляются процедурно в реальном времени.
+### Procedural jaw targeting
 
-### Движение сегментов
+The jaws should respond to the target's position relative to the head:
+- calculate the target position in world space;
+- transform it into the head's local coordinate space;
+- calculate target positions and orientations for the movable jaw parts;
+- smoothly move the jaw parts toward those targets;
+- transition into the holding position when the grab succeeds.
 
-Предпочтительная основа — история траектории головы:
-- контроллер хранит недавний путь головы;
-- сегменты располагаются вдоль этого пути на заданных расстояниях;
-- каждый сегмент получает собственную ориентацию по касательной к траектории;
-- движение передней части постепенно передаётся задней;
-- сегменты не телепортируются в конечную позицию.
+The jaws should not simply play a fixed open-bite-close animation.
 
-Так тело следует по реально пройденному пути и лучше проходит повороты в тесном пространстве.
+## 11. Player Capture and Seat
 
-### Вторичная динамика
+When the creature successfully grabs a player, the player is attached automatically to an invisible seat point. The current concept is to use an invisible ArmorStand as the seat carrier.
 
-Процедурный контроллер должен учитывать:
-- инерцию сегментов;
-- запаздывание задней части при поворотах;
-- плавное сжатие и растяжение тела;
-- стабилизацию головы;
-- независимое запаздывающее движение усиков;
-- инерцию подвижных частей челюстей;
-- затухание остаточных колебаний после остановки.
+Requirements:
+- boarding happens automatically as part of the grab;
+- the player does not need to press Shift to start the capture;
+- the passenger must not use the default sitting pose;
+- the passenger position is controlled by the grab point on the creature's head;
+- when released, the passenger is dismounted and the temporary seat carrier is removed.
 
-Движение должно выглядеть естественно и очень качественно, с уровнем визуальной полировки, сравнимым с хорошей AAA-анимацией. Это требование к качеству результата, а не к сложности AI.
+The intended result is similar in principle to the passenger handling used by Create: Kraken, but the implementation must target Forge 1.20.1 rather than assuming that 1.21.1 code can be copied directly.
 
-### Одна система для разных положений
+The exact handling of mob capture is not yet specified to the same level as player capture.
 
-Закапывание, движение в укрытии, положение в стене, выпад и плавание должны использовать общий процедурный фундамент. Различаются целевые траектории и ориентация относительно среды, но не сама идея движения пяти сегментов.
+## 12. Fully Procedural Movement — Non-Negotiable Requirement
 
-## 12. Хитбоксы и физический контакт
+**The creature will have no pre-authored animation clips. All movement and poses must be calculated procedurally.**
 
-Не использовать одну гигантскую AABB на всё длинное тело как единственную зону взаимодействия.
+This applies to:
+- body locomotion;
+- turning;
+- burrowing and emerging;
+- lunging;
+- jaw movement;
+- feeler movement;
+- pulling a captured target;
+- retreating into a burrow;
+- swimming.
 
-Предпочтительная схема:
-- у основной Minecraft Entity остаётся небольшой корневой bounding box, необходимый для базовой работы сущности;
-- у каждого сегмента есть отдельная небольшая контактная AABB;
-- у головы есть отдельные зоны для контакта и захвата;
-- контактные зоны рассчитываются из текущего процедурного положения модели.
+Do not create conventional keyframed animation clips as substitutes for the procedural system.
 
-### Отталкивание от тела
+### Segment movement
 
-При контакте с сегментом игрок или моб должен получать небольшой импульс **от точки контакта**. Сегменты не должны притягивать цель к центру всей сущности.
+A preferred foundation is a history of the head's movement path:
+- record the recent head trajectory;
+- place the body segments at defined distances along that path;
+- orient each segment using the local direction / tangent of the path;
+- allow movement to propagate from the front toward the rear;
+- make each segment follow the route actually taken instead of teleporting directly toward the preceding segment's current position.
 
-Контактное отталкивание должно быть мягким и локальным. Голова и челюсти используют отдельную логику захвата, не смешанную с обычным отталкиванием сегментов.
+This should allow the body to follow turns and move through constrained spaces more naturally.
 
-## 13. Плавание
+### Secondary motion and body dynamics
 
-Червь способен плавать, но плавание должно быть редким, а не основным способом перемещения.
+The procedural controller should support:
+- segment inertia;
+- delayed following during turns;
+- controlled body compression and extension;
+- head stabilization;
+- independent, delayed feeler movement;
+- jaw inertia and smooth targeting;
+- residual motion that gradually settles after the main movement stops.
 
-**Условие, когда он выбирает плавание, пока открыто.** Возможные варианты для дальнейшего обсуждения:
-- поиск подходящего грунта для нового укрытия;
-- отсутствие доступного укрытия в текущем месте;
-- необходимость сменить разрушенное или ставшее небезопасным укрытие;
-- вынужденное перемещение после неудачной атаки или нарушения укрытия.
+The target is highly polished, convincing movement comparable to high-end game creature animation. This is a visual and motion-quality target; it does not require an unnecessarily complex AI.
 
-Предпочтительное направление — короткие редкие перемещения с возвращением ко дну и поиском грунта. Не делать из существа постоянно плавающего патрульного хищника.
+### One body system for different orientations
 
-Скорость, длительность плавания и конкретные причины перехода в это состояние ещё не утверждены.
+Burrowing, hiding in walls, emerging, lunging and swimming should share the same procedural foundation. Their target paths and surface orientations differ, but the underlying five-segment body controller should remain common.
 
-## 14. Предлагаемые технические подсистемы
+## 13. Segment Hitboxes and Contact
 
-Это разделение ответственности, а не требование заранее создавать много независимых сущностей.
+The creature must not rely on one enormous AABB as the sole hitbox for its entire long body.
 
-| Подсистема | Ответственность |
-|---|---|
-| Animal AI | Поиск укрытия, обнаружение, выбор цели, засада и переходы состояний |
-| Burrow / Terrain | Проверка подходящего места, движение задом в грунт, ограниченное разрушение блоков |
-| Procedural Body | История траектории, положения и ориентации пяти сегментов |
-| Head / Appendages | Процедурные челюсти, усики, наведение и точка захвата |
-| Contact System | Корневой AABB, контактные хитбоксы сегментов, отталкивание и сопротивление среды |
-| Capture / Seat | Автоматическая посадка цели, удержание, перемещение и освобождение |
-| Rendering | Геометрия, emissive-участки и визуальная интерполяция процедурной позы |
-| Networking | Синхронизация состояния и необходимых параметров с клиентами |
+The intended layout is:
+- a compact root bounding box for the main Minecraft Entity;
+- separate small contact hitboxes associated with the five body segments;
+- dedicated head contact and grab areas;
+- contact shapes derived from the current procedural segment positions.
 
-Сервер должен быть авторитетным для AI, обнаружения, разрушения блоков, захвата и посадки. Клиент может интерполировать визуальное движение между полученными параметрами, чтобы тело не дёргалось при сетевой игре.
+### Contact response
 
-## 15. Защита мира и особые блоки
+When a player or mob touches a body segment, it receives a small impulse away from the local contact point. The body should not pull targets toward the root entity's center.
 
-Разрушение грунта должно быть ограниченным:
-- использовать явный список разрешённых типов блоков;
-- не разрушать произвольные твёрдые блоки;
-- учитывать блоки с BlockEntity и сохранёнными данными;
-- отдельно обработать подозрительный песок и подозрительный гравий, чтобы не терять археологические данные без принятого решения;
-- не проверять и не изменять большие объёмы мира каждый тик;
-- ограничить область поиска места и размер создаваемого прохода.
+Normal body contact uses soft, local repulsion. The head and jaws use separate grab logic rather than sharing the ordinary segment-repulsion behavior.
 
-Точное поведение при невозможности разрушить блок или при встрече с защищённой областью мира пока не определено.
+### Multiplayer synchronization is an open engineering issue
 
-## 16. Открытые решения
+The exact architecture for synchronizing a multi-hitbox entity in multiplayer has not been finalized. This is being discussed with Astemir to avoid desynchronization between the visible procedural body, its segment hitboxes and server-side interactions.
 
-Следующие пункты нельзя считать утверждёнными, пока они не проверены или не обсуждены отдельно:
+Do not lock in a final multi-hitbox implementation until that guidance has been reviewed and tested. In particular, the relationship between server-authoritative hitbox positions, client-side visual interpolation and collision queries must be settled deliberately.
 
-1. Финальный масштаб модели в блоках. Сейчас известна только ориентировочная длина модели в редакторе — около 247 пикселей.
-2. Включать ли Dirt в список грунта. Пока это кандидат.
-3. Какие конкретно варианты земли и другие блоки считать подходящими.
-4. Как именно обрабатывать подозрительный песок и гравий при разрушении, чтобы не терять археологические данные.
-5. Сечение прохода: 2×2 или 2×3.
-6. Выпадают ли предметы из разрушенных блоков.
-7. Точный алгоритм и критерии выбора укрытия.
-8. Допустимые блоки и форма укрытий в стенах.
-9. Точный размер и центрирование зоны обнаружения 9×9.
-10. Таймер длительного присутствия и его сброс.
-11. Причины, по которым червь выбирает редкое плавание.
-12. Когда и как он оставляет укрытие, если оно больше не подходит.
-13. Правила выбора мобов в качестве целей.
-14. Точные правила освобождения игрока и поведение при смерти/выходе пассажира.
+## 14. Swimming
 
-## 17. Принципы проекта
+Swimming is a relatively uncommon state. The creature is primarily a burrowing ambush predator, not a constantly patrolling swimmer.
 
-- Целевая версия — Forge 1.20.1.
-- Существо должно ощущаться животным, а не механическим боссом.
-- AI может быть простым; качество движения должно быть высоким.
-- Все анимации и позы — процедурные, без заранее подготовленных клипов.
-- Пять сегментов — текущая основа модели.
-- Не заменять сегментарную систему единой огромной AABB.
-- Не использовать постоянный noclip для движения по грунту.
-- Не разрушать случайные блоки мира.
-- Не делать плавание основным способом перемещения.
-- Не превращать концепцию в копию Kraken: это самостоятельный засадный морской червь.
-- Не выдавать открытые вопросы за окончательные решения.
-- При реализации сохранять документацию проекта в репозитории, чтобы дальнейшая работа продолжалась от общей спецификации.
+The currently established reasons for swimming are:
+- searching for a suitable burrow after spawning;
+- searching for a replacement when the current burrow becomes unsuitable.
+
+The creature continues swimming and searching until it finds a site that passes its depth, material and space checks. It must not commit to an unsuitable site and then become stuck unable to burrow.
+
+Exact swimming speed and path selection can be tuned during implementation. Swimming should not become the creature's default long-term behavior.
+
+## 15. Terrain Safety and Special Blocks
+
+Burrow creation must be constrained:
+- use an explicit allowlist of approved materials;
+- remove only blocks within the required passage volume;
+- do not tunnel through arbitrary solid blocks;
+- handle Suspicious Sand and Suspicious Gravel deliberately so their archaeological data is not silently lost;
+- avoid scanning or modifying large world volumes every tick;
+- validate the full candidate site before beginning the burrowing process.
+
+The exact rule for drops or restoration of blocks removed during burrowing has not been decided.
+
+## 16. Open Implementation Decisions
+
+These are genuine unresolved implementation details. They should remain open until a decision is made or a test establishes the right behavior:
+
+1. Final in-game scale of the current five-segment model.
+2. Whether ordinary Dirt is included in the approved burrow materials.
+3. The final burrow cross-section: 2×2 or 2×3.
+4. The exact handling of Suspicious Sand and Suspicious Gravel while preserving their data.
+5. Whether removed terrain is dropped, discarded or restored later.
+6. Whether and how an abandoned burrow is closed to avoid permanently perforating the seabed.
+7. The exact materials and geometry supported for wall burrows.
+8. The final dimensions and implementation of the approximate 9×9 detection area.
+9. The duration and reset behavior for the long-presence detection trigger.
+10. The exact selection and navigation method used while searching for a valid burrow.
+11. The multi-hitbox synchronization architecture, pending review and testing with Astemir.
+12. Persistence and cleanup behavior when a chunk unloads while the creature is buried or relocating.
+
+## 17. Project Principles
+
+- Target Minecraft 1.20.1 Forge.
+- The creature should behave like an animal, not a mechanical boss.
+- Keep the AI relatively simple; invest in high-quality body motion.
+- All motion and poses must be procedural. No pre-authored animation clips.
+- Five large segments are the current model foundation.
+- Do not replace the segment system with one huge AABB.
+- Do not use permanent unrestricted noclip.
+- Do not destroy arbitrary world blocks.
+- Validate a burrow's depth, material and free volume before committing to it.
+- If a site is unsuitable, keep searching rather than repeatedly choosing nearby invalid spots.
+- Keep swimming relatively uncommon outside of burrow searching and relocation.
+- Keep the creature distinct from Create: Kraken.
+- Do not turn open questions into assumed features.
+- Keep project documentation in English so future development sessions can use it consistently.
 
 ---
 
-**Статус:** концепция и основные механики описаны; реализация ещё не начата. Текущая модель показана в переписке, но файл модели и изображение-референс пока не добавлены в этот репозиторий.
+**Status:** Concept and core behavior documented. Implementation has not started. The current model has been shown in the conversation, but its model file and reference image have not yet been added to this repository.

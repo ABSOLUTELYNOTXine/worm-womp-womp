@@ -21,6 +21,42 @@ The AI should remain relatively simple and animal-like. The difficult and highly
 - The body may gradually narrow toward the rear if that fits the final model.
 - The current visual concept was described as approximately **247 pixels long in the modelling view**. This is not yet a confirmed in-game length.
 - The earlier target of roughly 10 blocks remains an estimate; final scale must be determined from the finished model.
+- The model is intended to be geometry-first during initial integration. A simple base / placeholder texture is acceptable; elaborate texture work is not a prerequisite.
+
+### Recommended Blockbench Outliner Hierarchy
+
+Use a small, readable hierarchy with one group per independently controlled part:
+
+```text
+root
+└── body_root
+    ├── segment_01_head
+    │   ├── head_geometry
+    │   ├── jaw_left
+    │   ├── jaw_right
+    │   ├── feeler_01
+    │   ├── feeler_02
+    │   └── ... one group per independently controlled feeler
+    ├── segment_02
+    ├── segment_03
+    ├── segment_04
+    └── segment_05_tail
+```
+
+Hierarchy rules:
+- `root` is the stable model / entity origin.
+- `body_root` controls the creature's overall local orientation, including alignment for floor and wall hiding.
+- The five segment groups are **siblings directly under `body_root`**, not nested one inside another.
+- Each segment group contains the cubes that form that segment. Keep decorative geometry inside its owning segment group.
+- The head's jaws and feelers are separate child groups of `segment_01_head`, so each can be moved and rotated independently of the head shell.
+- Give every movable group a deliberate pivot at the joint or reference point used by the procedural controller. Avoid leaving every pivot at the model origin.
+- Add more nested groups only when a part genuinely needs its own independent procedural motion.
+- Do not create one bone for every cube. Group static cubes under the logical part that owns them.
+- Runtime contact AABBs are a gameplay / entity system, not decorative model bones. Do not add fake geometry bones just to represent hitboxes.
+
+The body segments should remain siblings because the planned controller places each segment from a shared body-path history. It calculates each segment's position and orientation independently along the path. Nesting segment 3 under segment 2, segment 4 under segment 3, and so on would accumulate parent transforms and make that controller harder to reason about.
+
+This is a recommended starting hierarchy for the current model, not a claim that the Blockbench file has already been reorganized. Bone names and pivots should be kept stable once code starts depending on them.
 
 ### Head and appendages
 

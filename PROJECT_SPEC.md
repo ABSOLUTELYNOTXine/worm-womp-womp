@@ -388,7 +388,52 @@ Burrow creation must be constrained:
 
 The exact rule for drops or restoration of blocks removed during burrowing has not been decided.
 
-## 16. Open Implementation Decisions
+## 16. Deep-Ocean Biome
+
+The creature's intended home is a dedicated deep-ocean biome / region provisionally referred to as **Abyss**. This is a working label, not a final in-game biome name.
+
+### Placement and region size
+
+- The biome should occur in the deep ocean around approximately **Y = -50**.
+- It should form a substantial, coherent region, with a target minimum footprint of roughly **300×300 blocks** rather than tiny scattered patches.
+- Large-scale placement should use a **Voronoi-style region layout** to create natural-looking irregular boundaries.
+- Plain unconstrained random Voronoi seeds do not guarantee a minimum cell width or area. The region layout therefore needs controlled seed spacing / constrained placement and a size validation step if the 300×300 minimum is to be enforced.
+- The exact vertical range, horizontal shape, spacing between regions and edge transitions remain to be tuned.
+
+### Terrain and atmosphere
+
+- Do not use ordinary Deepslate as the characteristic terrain of this biome.
+- The biome is planned around two custom terrain blocks. Their final names, textures, material properties and exact roles are not specified yet.
+- Visibility underwater should be very low.
+- Use a dark underwater fog / colour treatment to establish the abyssal atmosphere.
+- The seabed should remain readable at close range. Avoid making the entire scene uniformly black.
+
+### Marine snow
+
+Add a custom ambient particle effect inspired by marine snow:
+- small, pale suspended particles drift slowly through the water;
+- movement should be gentle and slightly varied, rather than a stream of identical straight falling particles;
+- the visual language should resemble ordinary underwater ambient particles, but with its own size, opacity, colour and motion variation;
+- density should remain restrained and should be limited to the deep-ocean biome;
+- particles are environmental decoration only and do not represent a gameplay detection system.
+
+The effect should help the player perceive depth and suspended matter in the water without obscuring the worm or its feelers.
+
+### Bioluminescent feelers as a visual exception
+
+The feelers are intended to be the brightest recurring detail in this biome and should read as a natural visual lure.
+
+- Keep the base feeler texture dark / muted.
+- Use a separate `_glow.png` texture containing only selected transverse bands and luminous tip areas on the feelers.
+- Do not make the entire feeler continuously luminous. The dark gaps between glowing bands are part of the pattern.
+- Render the glow mask as emissive / full-bright so the marked pixels remain visible in deep darkness.
+- Bloom or a small halo effect may be added as an optional post-processing enhancement, isolated to the glow mask. It must not require the entire biome or the whole creature to bloom.
+- Do not make the effect dependent on a specific third-party shader pack. The emissive texture must remain readable without Bloom.
+- Actual light emission onto nearby blocks is not required.
+
+The feeler glow is primarily a visual lure / identifying feature. It is not currently specified to pulse as an AI-state indicator.
+
+## 17. Open Implementation Decisions
 
 These are genuine unresolved implementation details. They should remain open until a decision is made or a test establishes the right behavior:
 
@@ -403,9 +448,9 @@ These are genuine unresolved implementation details. They should remain open unt
 9. The duration and reset behavior for the long-presence detection trigger.
 10. The exact selection and navigation method used while searching for a valid burrow.
 11. The multi-hitbox synchronization architecture, pending review and testing with Astemir.
-12. Persistence and cleanup behavior when a chunk unloads while the creature is buried or relocating.
+12. Persistence and cleanup behavior when a chunk unloads while the creature is buried or relocating.\n13. Final biome name, vertical range and controlled Voronoi region-generation parameters.\n14. Final identities, textures and roles of the two custom deep-ocean terrain blocks.\n15. Marine-snow particle appearance, spawn density and movement tuning.\n16. Whether a dedicated Bloom pass is feasible and worth maintaining for the feelers; emissive-only rendering remains the baseline.
 
-## 17. Project Principles
+## 18. Project Principles
 
 - Target Minecraft 1.20.1 Forge.
 - The creature should behave like an animal, not a mechanical boss.

@@ -65,7 +65,7 @@ Pivot coordinates below are the current values in the organized `.bbmodel` file.
 | head_appendages | (24.5, -11, -1.5) |
 | jaw_left | (27, -11, -11) |
 | jaw_right | (27, -11, 8) |
-| feeler_01 | (40, -11, -1.5) |
+| feeler_01 | (25, -11, -18.5) |
 | feeler_02 | (25, -12, 8.5) |
 | feeler_03 | (40, -12, -11.5) |
 

@@ -1,19 +1,34 @@
 # WORM WOMP WOMP
 
-A segmented marine ambush predator concept for **Minecraft 1.20.1 Forge**.
+A small, slightly ridiculous deep-ocean creature project for **Minecraft 1.20.1 Forge**. The name is the brand; the creature and its behavior are the important part.
 
-The current project concept, intended behavior and technical requirements are documented in **[PROJECT_SPEC.md](PROJECT_SPEC.md)**.
+The project is a five-segmented marine ambush predator. It searches for a suitable burrow, hides in soft terrain or walls, senses nearby activity, and uses a procedural body and jaw system to grab targets.
 
-The specification covers:
-- the five-segment body and purple bioluminescent visual direction;
-- spawning unburied, validating a suitable site, and searching until a valid burrow is found;
-- rear-first burrowing into approved soft materials, with an estimated 2×2 or 2×3 passage;
-- hiding in both terrain and walls;
-- reduced contact resistance in soft materials without unrestricted noclip;
-- feeler contact, player activity over sand in an approximate 9×9 area, and prolonged nearby presence as detection triggers;
-- gradual initial emergence followed by a fast extension and grab;
-- fully procedural body, jaw and feeler movement, with no pre-authored animation clips;
-- segment contact hitboxes, player capture and the current multiplayer synchronization investigation;
-- relocation when a burrow becomes unsuitable, plus unresolved terrain restoration and chunk-unload behavior.
+## Project notes
 
-**Status:** documentation and concept only. Implementation has not started.
+- **Main concept and technical specification:** [PROJECT_SPEC.md](PROJECT_SPEC.md)
+- **Target:** Minecraft 1.20.1, Forge
+- **Model direction:** five major segments, with the head, jaws and feelers controlled separately
+- **Visual direction:** purple body with restrained bioluminescent details
+- **Initial integration:** geometry-first is fine. A simple base or placeholder texture is enough; detailed texturing is not a blocker.
+
+## Model structure
+
+The recommended Blockbench hierarchy is documented in [PROJECT_SPEC.md](PROJECT_SPEC.md). Keep the five body-segment groups as siblings under `body_root`. The head owns separate jaw and feeler groups. This matches the planned path-based procedural controller.
+
+## Development notes
+
+- Read the project specification before changing behavior, model structure or technical assumptions.
+- Treat the specification as the current record of agreed design decisions. Do not silently turn open questions into implemented requirements.
+- All creature motion is procedural. Do not add pre-authored animation clips as a shortcut.
+- Keep the animal's decision-making straightforward. Prioritize convincing body motion, segment follow-through, contact and grabbing.
+- Validate a burrow's material, depth and available space before the creature commits to entering it.
+- The creature must keep searching until it finds a valid hiding place; do not make it settle for an unsuitable nearby location.
+- Do not replace the segmented contact concept with one oversized body AABB. The final multi-hitbox synchronization design remains pending review and testing.
+- Limit terrain changes to approved burrow materials. Handle suspicious blocks carefully so their stored data is not lost.
+- Avoid adding unrelated mechanics or visual effects that are not part of the agreed concept.
+- When a design decision changes, update the specification so the next development session has the same source of truth.
+
+## Status
+
+Concept and model planning are in progress. The model has a near-final blockout, while implementation and the final in-game scale are still pending.

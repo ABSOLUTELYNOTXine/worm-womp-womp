@@ -45,11 +45,34 @@ root
     └── tail
 ```
 
-The head group contains its shell, collar and side rails directly. The two main jaw assemblies are independently controlled as `jaw_l` and `jaw_r`. The two additional maxillae are separate groups, `max_l` and `max_r`, so they can move independently of the main jaw assemblies. The three sensory feelers each have their own group.
+The head group contains its shell, collar and side rails directly. The main jaw groups `jaw_l` and `jaw_r` contain only their moving arm / tip geometry (`arm_a`, `tip`, `arm_b`). The two cubes named `root` and `inner` that were previously placed inside each jaw group are **not jaw geometry**: they form the base of the corresponding maxilla and are children of `max_l` or `max_r`. Each maxilla group therefore owns `root`, `inner`, `max_root` and `max_tip`. The three sensory feelers each have their own group.
+
+Correct outliner membership:
+```text
+head
+├── jaw_l
+│   ├── arm_a
+│   ├── tip
+│   └── arm_b
+├── jaw_r
+│   ├── arm_a
+│   ├── arm_b
+│   └── tip
+├── max_l
+│   ├── root
+│   ├── inner
+│   ├── max_root
+│   └── max_tip
+└── max_r
+    ├── root
+    ├── inner
+    ├── max_root
+    └── max_tip
+```
 
 ### Working pivot positions
 
-These are the current pivot coordinates in `worm_rigged.bbmodel`. They are initial rig values; inspect their rotation behavior in Blockbench before making animation code depend on them.
+These are the current pivot coordinates in `worm_rigged_v2.bbmodel`. They are initial rig values; inspect their rotation behavior in Blockbench before making animation code depend on them.
 
 | Group | Pivot (X, Y, Z) |
 |---|---:|
@@ -80,7 +103,7 @@ Rigging rules:
 - Do not create one bone per cube. Static geometry stays grouped under the logical part that owns it.
 - Runtime contact AABBs are part of gameplay logic, not visual model bones.
 
-The rigging pass changed only element display names, group data and the outliner. All 42 source cubes retain their original geometry, coordinates, rotations and UV face data. The uploaded file has no embedded texture at this stage; the model can be integrated geometry-first with a simple base material.
+The corrected rigging pass changed element display names, group membership and the outliner. The four maxilla-base cubes were moved from `jaw_l` / `jaw_r` into `max_l` / `max_r`; they retain their original geometry, coordinates, rotations and UV face data. All 42 source cubes retain their original geometry, coordinates, rotations and UV face data. The uploaded file has no embedded texture at this stage; the model can be integrated geometry-first with a simple base material.
 
 ### Head and appendages
 

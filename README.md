@@ -9,7 +9,7 @@ The project is a five-segmented marine ambush predator. It searches for a suitab
 - **Main concept and technical specification:** [PROJECT_SPEC.md](PROJECT_SPEC.md)
 - **Target:** Minecraft 1.20.1, Forge
 - **Model direction:** five major segments, separate left/right jaw groups, two independent maxilla groups and three feeler groups
-- **Visual direction:** purple body with restrained bioluminescent details
+- **Visual direction:** natural dark reddish-brown / plum body, with a separate striped emissive texture for the feelers\n- **Habitat:** a dedicated dark deep-ocean region, provisionally called Abyss, planned around Y=-50 with controlled Voronoi-style placement and a roughly 300×300-block target minimum\n- **Environment:** two custom terrain blocks, low-visibility underwater fog and restrained marine-snow particles
 - **Current model:** 42 cubes, organized into a procedural-ready Blockbench hierarchy; no embedded texture yet.
 - **Initial integration:** geometry-first is fine. A simple base or placeholder texture is enough; detailed texturing is not a blocker.
 

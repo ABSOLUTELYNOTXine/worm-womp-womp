@@ -1,18 +1,19 @@
 # WORM WOMP WOMP
 
-Концепт сегментированного засадного морского червя для **Minecraft 1.20.1 Forge**.
+A segmented marine ambush predator concept for **Minecraft 1.20.1 Forge**.
 
-Основной документ проекта: **[PROJECT_SPEC.md](PROJECT_SPEC.md)**.
+The current project concept, intended behavior and technical requirements are documented in **[PROJECT_SPEC.md](PROJECT_SPEC.md)**.
 
-В спецификации собраны:
-- концепция существа и текущая пятисегментная модель;
-- спавн вне укрытия, поиск места и закапывание задом;
-- грунт, проход 2×2 / 2×3 и мягкое сопротивление рыхлых блоков;
-- укрытия в грунте и стенах;
-- обнаружение усиками, вибрациями песка в зоне 9×9 и длительным присутствием;
-- выпад, процедурные челюсти и автоматическое удержание игрока;
-- полностью процедурное движение тела без заранее подготовленных анимаций;
-- сегментарные контактные хитбоксы, редкое плавание и сетевые требования;
-- список открытых решений, которые ещё нельзя считать утверждёнными.
+The specification covers:
+- the five-segment body and purple bioluminescent visual direction;
+- spawning unburied, validating a suitable site, and searching until a valid burrow is found;
+- rear-first burrowing into approved soft materials, with an estimated 2×2 or 2×3 passage;
+- hiding in both terrain and walls;
+- reduced contact resistance in soft materials without unrestricted noclip;
+- feeler contact, player activity over sand in an approximate 9×9 area, and prolonged nearby presence as detection triggers;
+- gradual initial emergence followed by a fast extension and grab;
+- fully procedural body, jaw and feeler movement, with no pre-authored animation clips;
+- segment contact hitboxes, player capture and the current multiplayer synchronization investigation;
+- relocation when a burrow becomes unsuitable, plus unresolved terrain restoration and chunk-unload behavior.
 
-**Статус:** документация концепции создана. Реализация пока не начата.
+**Status:** documentation and concept only. Implementation has not started.

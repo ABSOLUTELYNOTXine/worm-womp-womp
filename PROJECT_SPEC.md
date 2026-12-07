@@ -23,40 +23,66 @@ The AI should remain relatively simple and animal-like. The difficult and highly
 - The earlier target of roughly 10 blocks remains an estimate; final scale must be determined from the finished model.
 - The model is intended to be geometry-first during initial integration. A simple base / placeholder texture is acceptable; elaborate texture work is not a prerequisite.
 
-### Recommended Blockbench Outliner Hierarchy
+### Prepared Blockbench Outliner Hierarchy
 
-Use a small, readable hierarchy with one group per independently controlled part:
+The uploaded model has been reorganized into the following working hierarchy. The five large body sections are separate sibling groups; their side-ridge cubes belong to the matching section.
 
 ```text
 root
 └── body_root
     ├── segment_01_head
-    │   ├── head_geometry
-    │   ├── jaw_left
-    │   ├── jaw_right
-    │   ├── feeler_01
-    │   ├── feeler_02
-    │   └── ... one group per independently controlled feeler
+    │   ├── head_shell
+    │   ├── head_side_ridge_a
+    │   ├── head_side_ridge_b
+    │   ├── head_collar
+    │   └── head_appendages
+    │       ├── jaw_left
+    │       ├── jaw_right
+    │       ├── feeler_01
+    │       ├── feeler_02
+    │       └── feeler_03
     ├── segment_02
     ├── segment_03
     ├── segment_04
     └── segment_05_tail
+        └── tail_extension
 ```
 
+### Working pivot positions
+
+Pivot coordinates below are the current values in the organized `.bbmodel` file. They are initial placement values and should be checked visually in Blockbench before animation code depends on them.
+
+| Group | Pivot (X, Y, Z) |
+|---|---:|
+| root | (0, 0, 0) |
+| body_root | (24.5, -115.5, -1.5) |
+| segment_01_head | (24.5, -23, -1.5) |
+| segment_02 | (24.5, -60, -1.5) |
+| segment_03 | (24.5, -97, -1.5) |
+| segment_04 | (24.5, -134, -1.5) |
+| segment_05_tail | (24.5, -171, -1.5) |
+| tail_extension | (24.5, -208, -1.5) |
+| head_appendages | (24.5, -11, -1.5) |
+| jaw_left | (27, -11, -11) |
+| jaw_right | (27, -11, 8) |
+| feeler_01 | (40, -11, -1.5) |
+| feeler_02 | (25, -12, 8.5) |
+| feeler_03 | (40, -12, -11.5) |
+
 Hierarchy rules:
-- `root` is the stable model / entity origin.
-- `body_root` controls the creature's overall local orientation, including alignment for floor and wall hiding.
-- The five segment groups are **siblings directly under `body_root`**, not nested one inside another.
-- Each segment group contains the cubes that form that segment. Keep decorative geometry inside its owning segment group.
-- The head's jaws and feelers are separate child groups of `segment_01_head`, so each can be moved and rotated independently of the head shell.
-- Give every movable group a deliberate pivot at the joint or reference point used by the procedural controller. Avoid leaving every pivot at the model origin.
-- Add more nested groups only when a part genuinely needs its own independent procedural motion.
-- Do not create one bone for every cube. Group static cubes under the logical part that owns them.
-- Runtime contact AABBs are a gameplay / entity system, not decorative model bones. Do not add fake geometry bones just to represent hitboxes.
+- `root` is the stable model root.
+- `body_root` is the common parent for body orientation, including alignment with floor and wall hiding.
+- The five segment groups are siblings directly under `body_root`, not nested one inside another.
+- Each segment owns its main shell and matching side-ridge geometry.
+- The head owns separate jaw and feeler groups under `head_appendages`.
+- The fifth segment owns a separate `tail_extension` group.
+- Keep pivots at their intended joints / reference points. Do not reset every pivot to the model origin.
+- Do not create one bone for every cube. Static geometry remains inside the logical part that owns it.
+- Runtime contact AABBs belong to the gameplay / entity system, not the visual model hierarchy.
 
-The body segments should remain siblings because the planned controller places each segment from a shared body-path history. It calculates each segment's position and orientation independently along the path. Nesting segment 3 under segment 2, segment 4 under segment 3, and so on would accumulate parent transforms and make that controller harder to reason about.
+The segments are siblings because the procedural controller is planned to place each segment independently along a shared body-path history. Nesting segment 3 under segment 2, segment 4 under segment 3, and so on would accumulate parent transforms and complicate that controller.
 
-This is a recommended starting hierarchy for the current model, not a claim that the Blockbench file has already been reorganized. Bone names and pivots should be kept stable once code starts depending on them.
+The organized file preserves the source model's cube geometry, coordinates, per-cube rotations, UV faces and embedded texture. The grouping operation does not rescale or reposition the mesh. The pivots are a first pass; verify them visually in Blockbench before relying on them for procedural motion.
 
 ### Head and appendages
 

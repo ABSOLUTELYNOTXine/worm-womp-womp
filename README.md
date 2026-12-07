@@ -8,13 +8,14 @@ The project is a five-segmented marine ambush predator. It searches for a suitab
 
 - **Main concept and technical specification:** [PROJECT_SPEC.md](PROJECT_SPEC.md)
 - **Target:** Minecraft 1.20.1, Forge
-- **Model direction:** five major segments, with the head, jaws and feelers controlled separately
+- **Model direction:** five major segments, separate left/right jaw groups, two independent maxilla groups and three feeler groups
 - **Visual direction:** purple body with restrained bioluminescent details
+- **Current model:** 42 cubes, organized into a procedural-ready Blockbench hierarchy; no embedded texture yet.
 - **Initial integration:** geometry-first is fine. A simple base or placeholder texture is enough; detailed texturing is not a blocker.
 
 ## Model structure
 
-The recommended Blockbench hierarchy is documented in [PROJECT_SPEC.md](PROJECT_SPEC.md). Keep the five body-segment groups as siblings under `body_root`. The head owns separate jaw and feeler groups. This matches the planned path-based procedural controller.
+The current Blockbench hierarchy and pivots are documented in [PROJECT_SPEC.md](PROJECT_SPEC.md). Keep the five body-segment groups as siblings under `body_root`. The head owns separate jaw and feeler groups. This matches the planned path-based procedural controller.
 
 ## Development notes
 

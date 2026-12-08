@@ -19,6 +19,7 @@ public final class ModelValidationMain {
         WormHitboxRig.validateSelfCollisionMath();
         validateContactResponse();
         validateSpringResponse();
+        validateSmoothMovement();
         if (WormMotion.springJointCount() != 7) {
             throw new IllegalStateException("Expected six independently simulated feeler joints and a spring tail tip");
         }
@@ -121,6 +122,33 @@ public final class ModelValidationMain {
                 || Math.abs(bounded.angle().y) > 0.82
                 || Math.abs(bounded.angle().z) > 0.82) {
             throw new IllegalStateException("Spring joint exceeded its configured articulation limit");
+        }
+    }
+
+    private static void validateSmoothMovement() {
+        float firstTurnStep = BobbitWormEntity.smoothTurnVelocity(0.0F, 90.0F, 2.8F, 0.34F);
+        float brakingStep = BobbitWormEntity.smoothTurnVelocity(1.0F, -60.0F, 2.8F, 0.34F);
+        Vec3 accelerated = BobbitWormEntity.approachVelocity(Vec3.ZERO, new Vec3(1.0, 0.0, 0.0), 0.0065);
+        Vec3[] body = {
+                Vec3.ZERO,
+                new Vec3(-1.0, 0.0, 0.0),
+                new Vec3(2.0, 0.0, 0.0),
+                new Vec3(1.0, 0.0, -1.0),
+                new Vec3(0.0, 0.0, -2.0),
+                new Vec3(-1.0, 0.0, -2.5)
+        };
+        Vec3 avoided = WormMotion.avoidSelfHeading(Vec3.ZERO, new Vec3(1.0, 0.0, 0.0), body);
+        Vec3 limitedBend = WormMotion.limitBendDirection(
+                new Vec3(1.0, 0.0, 0.0),
+                new Vec3(-1.0, 0.0, 0.0),
+                Math.toRadians(72.0)
+        );
+        if (firstTurnStep <= 0.0F || firstTurnStep > 0.34F
+                || brakingStep >= 1.0F
+                || Math.abs(accelerated.x - 0.0065) > 1.0E-8
+                || avoided.x >= 0.98
+                || limitedBend.x < Math.cos(Math.toRadians(72.0)) - 1.0E-6) {
+            throw new IllegalStateException("Smooth steering, acceleration or self-avoidance constraints failed");
         }
     }
 

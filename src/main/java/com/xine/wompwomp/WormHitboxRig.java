@@ -381,6 +381,10 @@ public final class WormHitboxRig {
                 WorldHitbox second = contact.second();
                 Penetration overlap = contact.penetration();
 
+                if (pass > 0 && (first.isFlexible() || second.isFlexible())) {
+                    continue;
+                }
+
                 if (first.kind() == PartKind.BODY && second.kind() == PartKind.BODY) {
                     double firstCompliance = first.directionalCompliance(overlap.normal());
                     double secondCompliance = second.directionalCompliance(overlap.normal().scale(-1.0));

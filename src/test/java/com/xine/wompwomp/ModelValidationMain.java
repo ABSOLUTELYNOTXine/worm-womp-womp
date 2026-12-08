@@ -21,6 +21,7 @@ public final class ModelValidationMain {
         validateSpringResponse();
         validateFlexibleContactTorque();
         validateSmoothMovement();
+        validateStraightBodyFollow();
         if (WormMotion.springJointCount() != 7) {
             throw new IllegalStateException("Expected six independently simulated feeler joints and a spring tail tip");
         }
@@ -102,7 +103,7 @@ public final class ModelValidationMain {
         Vec3 velocity = Vec3.ZERO;
         for (int i = 0; i < 120; i++) {
             WormMotion.SpringState state = WormMotion.stepSpring(
-                    angle, velocity, Vec3.ZERO, 0.22, 0.82, 0.68
+                    angle, velocity, Vec3.ZERO, 0.075, 0.42, 1.05
             );
             angle = state.angle();
             velocity = state.velocity();
@@ -111,17 +112,29 @@ public final class ModelValidationMain {
             throw new IllegalStateException("Damped feeler spring did not return smoothly to its rest pose");
         }
 
+        WormMotion.SpringState flexibleResponse = WormMotion.stepSpring(
+                Vec3.ZERO,
+                new Vec3(0.25, 0.0, 0.0),
+                Vec3.ZERO,
+                0.075,
+                0.42,
+                1.05
+        );
+        if (flexibleResponse.angle().x < 0.16) {
+            throw new IllegalStateException("Feeler spring is still too stiff to yield to contact");
+        }
+
         WormMotion.SpringState bounded = WormMotion.stepSpring(
                 Vec3.ZERO,
                 new Vec3(2.0, -2.0, 2.0),
                 Vec3.ZERO,
-                0.22,
-                0.82,
-                0.68
+                0.075,
+                0.42,
+                1.05
         );
-        if (Math.abs(bounded.angle().x) > 0.68
-                || Math.abs(bounded.angle().y) > 0.68
-                || Math.abs(bounded.angle().z) > 0.68) {
+        if (Math.abs(bounded.angle().x) > 1.05
+                || Math.abs(bounded.angle().y) > 1.05
+                || Math.abs(bounded.angle().z) > 1.05) {
             throw new IllegalStateException("Spring joint exceeded its configured articulation limit");
         }
     }
@@ -171,6 +184,27 @@ public final class ModelValidationMain {
                 || avoided.x >= 0.98
                 || limitedBend.x < Math.cos(Math.toRadians(72.0)) - 1.0E-6) {
             throw new IllegalStateException("Smooth steering, acceleration or self-avoidance constraints failed");
+        }
+    }
+
+    private static void validateStraightBodyFollow() {
+        Vec3 curvedNode = new Vec3(0.0, 2.0, 0.0);
+        Vec3 head = Vec3.ZERO;
+        Vec3 heading = new Vec3(0.0, 0.0, -1.0);
+        Vec3 spineTarget = head.subtract(heading.scale(WormMotion.REST_LENGTH * 3.0));
+        Vec3 straightened = WormMotion.straightenTowardHeading(
+                curvedNode, head, heading, 3, 0.46
+        );
+        Vec3 previousDirection = new Vec3(1.0, 0.0, 0.0);
+        Vec3 reversedDirection = new Vec3(-1.0, 0.0, 0.0);
+        Vec3 limited = WormMotion.limitBendDirection(
+                previousDirection,
+                reversedDirection,
+                Math.toRadians(34.0)
+        );
+        if (straightened.distanceTo(spineTarget) >= curvedNode.distanceTo(spineTarget)
+                || limited.x < Math.cos(Math.toRadians(34.0)) - 1.0E-6) {
+            throw new IllegalStateException("Body spine straightening or curvature limit failed");
         }
     }
 

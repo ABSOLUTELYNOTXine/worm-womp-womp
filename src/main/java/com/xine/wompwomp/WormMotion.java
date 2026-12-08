@@ -20,12 +20,12 @@ public final class WormMotion {
     private boolean headingInitialized;
     private static final int SPRING_JOINT_COUNT = 7;
     private final SpringJoint[] springJoints = {
-            new SpringJoint(0.22, 0.82, 0.68),
-            new SpringJoint(0.17, 0.76, 0.78),
-            new SpringJoint(0.22, 0.82, 0.68),
-            new SpringJoint(0.17, 0.76, 0.78),
-            new SpringJoint(0.22, 0.82, 0.68),
-            new SpringJoint(0.17, 0.76, 0.78),
+            new SpringJoint(0.075, 0.42, 1.05),
+            new SpringJoint(0.055, 0.34, 1.25),
+            new SpringJoint(0.075, 0.42, 1.05),
+            new SpringJoint(0.055, 0.34, 1.25),
+            new SpringJoint(0.075, 0.42, 1.05),
+            new SpringJoint(0.055, 0.34, 1.25),
             new SpringJoint(0.105, 0.78, 0.92)
     };
     private final Vec3[] previousSpringAngles = new Vec3[SPRING_JOINT_COUNT];
@@ -74,18 +74,25 @@ public final class WormMotion {
             }
             Vec3 vertical = tangent.cross(lateral).normalize();
 
-            Vec3 velocity = current.subtract(previousPositions[i]).scale(swimming ? 0.84 : 0.76);
+            Vec3 velocity = current.subtract(previousPositions[i]).scale(swimming ? 0.74 : 0.64);
             previousPositions[i] = current;
             Vec3 desired = positions[i - 1].subtract(tangent.scale(REST_LENGTH));
             double noiseTime = entity.tickCount * 0.013 + phase + i * 2.731;
-            double lateralDrive = smoothNoise(noiseTime) * (swimming ? 0.010 : 0.004);
-            double verticalDrive = smoothNoise(noiseTime + 13.17) * (swimming ? 0.0035 : 0.0018);
+            double lateralDrive = smoothNoise(noiseTime) * (swimming ? 0.0028 : 0.0012);
+            double verticalDrive = smoothNoise(noiseTime + 13.17) * (swimming ? 0.0010 : 0.00045);
             Vec3 muscleForce = lateral.scale(lateralDrive).add(vertical.scale(verticalDrive));
 
             Vec3 predicted = current
                     .add(velocity)
-                    .add(desired.subtract(current).scale(swimming ? 0.19 : 0.14))
+                    .add(desired.subtract(current).scale(swimming ? 0.24 : 0.20))
                     .add(muscleForce);
+            predicted = straightenTowardHeading(
+                    predicted,
+                    head,
+                    forward,
+                    i,
+                    swimming ? 0.36 : 0.46
+            );
             Vec3 link = predicted.subtract(positions[i - 1]);
             if (link.lengthSqr() < 1.0E-8) {
                 link = tangent.scale(-REST_LENGTH);
@@ -96,7 +103,7 @@ public final class WormMotion {
             Vec3 limitedDirection = limitBendDirection(
                     previousLinkDirection,
                     link.normalize(),
-                    Math.toRadians(72.0)
+                    Math.toRadians(34.0)
             );
             positions[i] = positions[i - 1].add(limitedDirection.scale(REST_LENGTH));
         }
@@ -175,18 +182,18 @@ public final class WormMotion {
 
         double gain = attachment.equals("tail_tip")
                 ? 1.55
-                : attachment.endsWith("_tip") ? 2.25 : 1.85;
-        Vec3 impulse = clampVector(torque.scale(penetrationDepth * gain), 0.17);
+                : attachment.endsWith("_tip") ? 4.0 : 3.2;
+        Vec3 impulse = clampVector(torque.scale(penetrationDepth * gain), 0.28);
         SpringJoint joint = springJoints[jointIndex];
-        joint.velocity = clampVector(joint.velocity.add(impulse), 0.24);
+        joint.velocity = clampVector(joint.velocity.add(impulse), 0.38);
 
         if (attachment.endsWith("_tip") && jointIndex > 0 && jointIndex < 6) {
             SpringJoint parent = springJoints[jointIndex - 1];
-            Vec3 parentImpulse = rotate(impulse, parentAppendageRotation(jointIndex)).scale(0.22);
-            parent.velocity = clampVector(parent.velocity.add(parentImpulse), 0.22);
+            Vec3 parentImpulse = rotate(impulse, parentAppendageRotation(jointIndex)).scale(0.34);
+            parent.velocity = clampVector(parent.velocity.add(parentImpulse), 0.32);
         } else if (attachment.endsWith("_mid") && jointIndex < 6) {
             SpringJoint child = springJoints[jointIndex + 1];
-            child.velocity = clampVector(child.velocity.add(impulse.scale(0.16)), 0.20);
+            child.velocity = clampVector(child.velocity.add(impulse.scale(0.34)), 0.34);
         }
     }
 
@@ -235,7 +242,7 @@ public final class WormMotion {
         for (int i = 0; i < SPRING_JOINT_COUNT; i++) {
             SpringJoint joint = springJoints[i];
             Vec3 target = i < 6 && (i & 1) == 1
-                    ? springJoints[i - 1].angle.scale(0.42)
+                    ? springJoints[i - 1].angle.scale(0.55)
                     : Vec3.ZERO;
             SpringState next = stepSpring(
                     joint.angle,
@@ -264,7 +271,7 @@ public final class WormMotion {
         for (int i = 0; i < 3; i++) {
             Vec3 acceleration = target.subtract(currentAngle).scale(stiffness)
                     .subtract(currentVelocity.scale(damping));
-            currentVelocity = clampVector(currentVelocity.add(acceleration.scale(step)), 0.20);
+            currentVelocity = clampVector(currentVelocity.add(acceleration.scale(step)), 0.38);
             Vec3 rawAngle = currentAngle.add(currentVelocity.scale(step));
             Vec3 limitedAngle = clampVector(rawAngle, maximumAngle);
             currentVelocity = stopAtSpringLimits(currentVelocity, rawAngle, limitedAngle);
@@ -282,6 +289,19 @@ public final class WormMotion {
     }
 
     record SpringState(Vec3 angle, Vec3 velocity) {
+    }
+
+    static Vec3 straightenTowardHeading(
+            Vec3 point,
+            Vec3 head,
+            Vec3 heading,
+            int nodeIndex,
+            double strength
+    ) {
+        int index = Math.max(0, Math.min(NODE_COUNT - 1, nodeIndex));
+        Vec3 target = head.subtract(normalizeDirection(heading).scale(REST_LENGTH * index));
+        double blend = Math.max(0.0, Math.min(1.0, strength));
+        return point.lerp(target, blend);
     }
 
     static float smoothTurnVelocity(float currentVelocity, float angularError, float maximumRate, float acceleration) {

@@ -130,7 +130,7 @@ public final class WormHitboxRig {
         if (!shouldSkipSelfPair(first, adjacentBody)
                 || shouldSkipSelfPair(feelerMid, otherFeeler)
                 || !shouldSkipSelfPair(feelerMid, feelerTip)
-                || !shouldSkipSelfPair(feelerMid, first)
+                || shouldSkipSelfPair(feelerMid, first)
                 || shouldSkipSelfPair(feelerMid, overlapping)) {
             throw new IllegalStateException("Self-collision joint exclusions or flexible-part collision rules are invalid");
         }
@@ -458,10 +458,12 @@ public final class WormHitboxRig {
         }
 
         if (first.isFlexible() && second.kind() == PartKind.BODY) {
-            return Math.abs(first.segmentIndex() - second.segmentIndex()) <= 1;
+            return !second.isRigidShell()
+                    && Math.abs(first.segmentIndex() - second.segmentIndex()) <= 1;
         }
         if (second.isFlexible() && first.kind() == PartKind.BODY) {
-            return Math.abs(first.segmentIndex() - second.segmentIndex()) <= 1;
+            return !first.isRigidShell()
+                    && Math.abs(first.segmentIndex() - second.segmentIndex()) <= 1;
         }
         return true;
     }

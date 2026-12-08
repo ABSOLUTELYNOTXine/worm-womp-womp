@@ -105,7 +105,7 @@ Rigging rules:
 - Do not create one bone per cube. Static geometry stays grouped under the logical part that owns it.
 - Runtime contact AABBs are part of gameplay logic, not visual model bones.
 
-The corrected rigging pass changed element display names, group membership and the outliner. The four maxilla-base cubes were moved from `jaw_l` / `jaw_r` into `max_l` / `max_r`; they retain their original geometry, coordinates, rotations and UV face data. All 45 source cubes retain their geometry, coordinates, rotations and UV face data. The committed Blockbench file includes a 512×512 base texture. A separate glow texture is also stored in the repository and is packaged as the GeckoLib `_glowmask` resource.
+The corrected rigging pass changed element display names, group membership and the outliner. The four maxilla-base cubes were moved from `jaw_l` / `jaw_r` into `max_l` / `max_r`; they retain their original geometry, coordinates, rotations and UV face data. All 45 source cubes retain their geometry, coordinates, rotations and UV face data. The committed Blockbench file includes a 512×512 base texture. A separate glow texture is also stored in the repository and is rendered in a dedicated full-bright emissive pass by the native renderer.
 
 ### Head and appendages
 
@@ -456,7 +456,7 @@ The effect should help the player perceive depth and suspended matter in the wat
 The feelers are intended to be the brightest recurring detail in this biome and should read as a natural visual lure.
 
 - Keep the base feeler texture dark / muted.
-- Use a separate glow-mask texture containing only selected transverse bands and luminous tip areas on the feelers. The source file is `bobbit_worm_glow.png`; the runtime asset follows GeckoLib 4's `_glowmask` naming convention.
+- Use a separate glow-mask texture containing only selected transverse bands and luminous tip areas on the feelers. The source file is `bobbit_worm_glow.png`; the native renderer draws it in a separate full-bright emissive pass.
 - Do not make the entire feeler continuously luminous. The dark gaps between glowing bands are part of the pattern.
 - Render the glow mask as emissive / full-bright so the marked pixels remain visible in deep darkness.
 - Bloom or a small halo effect may be added as an optional post-processing enhancement, isolated to the glow mask. It must not require the entire biome or the whole creature to bloom.
@@ -505,4 +505,4 @@ These are genuine unresolved implementation details. They should remain open unt
 
 ---
 
-**Current implementation status (0.1.0):** The first Forge 1.20.1 swimming prototype has been added to the repository. It includes the registered water entity, deep-ocean spawn modifier, spawn egg, current rig/model rendering and the emissive glow-mask layer. The current code applies simple time-based bone offsets as a temporary visual movement test; this is **not** the finished procedural motion controller and must not be presented as one. The entity currently has only its compact root AABB (3.5×4.0); articulated per-segment hit-detection hitboxes and separate physical collision volumes have not yet been implemented. GeckoLib is currently used for model / rig rendering and the glow layer, but its authored animation-clip system is explicitly excluded from the project architecture. The Windows / Java 17 / Gradle 8.8 Actions workflow is active. A successful CI build and an in-game visual test must be recorded separately; source-code presence alone does not confirm that the creature has been tested in a live client.
+**Current implementation status (native procedural prototype):** GeckoLib has been removed from the build and runtime metadata. The creature is now rendered directly from the packaged Blockbench source by a project-owned renderer, including a separate full-bright glow-mask pass. The root Entity is a 0.01×0.01, no-physics tracking anchor and does not participate in entity collisions. Swimming uses intermittent idle and swim states rather than constant random movement. The body uses a six-node runtime follow simulation with segment spacing, inertia and smooth noise-driven secondary motion; the client receives synchronized node offsets. The native hitbox rig derives oriented boxes from the actual Blockbench segment cubes and uses SAT overlap tests. A server-side player tick resolver corrects player penetration against those body hitboxes. Block collision response, non-player entity collision, burrowing, wall attachment, attacks and capture are not yet implemented. CI success and in-game visual stability must be recorded separately.

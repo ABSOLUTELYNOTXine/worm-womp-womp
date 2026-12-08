@@ -16,12 +16,12 @@ import java.util.PriorityQueue;
 import java.util.Set;
 
 public final class WormWaterPathfinder {
-    private static final int GOAL_ATTEMPTS = 10;
-    private static final int MAX_VISITED_NODES = 2000;
+    private static final int GOAL_ATTEMPTS = 6;
+    private static final int MAX_VISITED_NODES = 900;
     private static final int MAX_HORIZONTAL_RANGE = 18;
     private static final int MAX_VERTICAL_RANGE = 12;
-    private static final double CLEARANCE_HALF_WIDTH = 1.25;
-    private static final double CLEARANCE_HALF_HEIGHT = 1.18;
+    private static final double CLEARANCE_HALF_WIDTH = 1.42;
+    private static final double CLEARANCE_HALF_HEIGHT = 1.42;
     private static final int[][] NEIGHBORS = createNeighbors();
 
     private WormWaterPathfinder() {

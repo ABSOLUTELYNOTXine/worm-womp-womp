@@ -183,7 +183,7 @@ public final class BobbitWormEntity extends WaterAnimal {
         this.swimState = SwimState.IDLE;
         this.stateTicks = 20 + this.random.nextInt(40);
         this.swimTarget = null;
-        Vec3 velocity = this.getDeltaMovement().scale(0.52);
+        Vec3 velocity = WormMotion.approachVelocity(this.getDeltaMovement(), Vec3.ZERO, 0.0075);
         this.setDeltaMovement(velocity.lengthSqr() < 0.000004 ? Vec3.ZERO : velocity);
     }
 

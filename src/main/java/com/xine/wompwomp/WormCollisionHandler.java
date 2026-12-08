@@ -86,7 +86,7 @@ public final class WormCollisionHandler {
                         entry.getKey(),
                         outward,
                         contact.penetration().depth(),
-                        hitbox.supportPoint(outward),
+                        hitbox.supportPoint(contact.penetration().normal()),
                         hitbox.attachmentPivot(),
                         hitbox.attachmentRotation()
                 );

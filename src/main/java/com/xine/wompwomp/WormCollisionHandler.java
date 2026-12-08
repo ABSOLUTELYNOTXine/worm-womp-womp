@@ -102,7 +102,7 @@ public final class WormCollisionHandler {
 
             for (BobbitWormEntity worm : worms) {
                 for (WormHitboxRig.WorldHitbox hitbox : worm.collisionSnapshot().hitboxes()) {
-                    if (hitbox.isFlexible() || !hitbox.bounds().intersects(targetBounds)) {
+                    if (!hitbox.isSolidContact() || !hitbox.bounds().intersects(targetBounds)) {
                         continue;
                     }
 
@@ -139,14 +139,9 @@ public final class WormCollisionHandler {
             if (inwardVelocity < 0.0) {
                 target.setDeltaMovement(velocity.subtract(best.normal().scale(inwardVelocity)));
             }
-            if (!best.hitbox().isRigidShell()) {
-                Vec3 wormCorrectionDirection = best.normal().scale(-1.0);
-                best.worm().motion().applyContact(
-                        best.worm(),
-                        best.hitbox().contactNode(),
-                        wormCorrectionDirection.scale(Math.min(best.depth() + CONTACT_EPSILON, 0.20)),
-                        best.hitbox().directionalCompliance(wormCorrectionDirection)
-                );
+            if (best.normal().y > 0.55) {
+                target.setOnGround(true);
+                target.fallDistance = 0.0F;
             }
         }
     }

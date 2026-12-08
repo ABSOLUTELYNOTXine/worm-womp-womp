@@ -13,8 +13,8 @@ The first prototype establishes the creature in the world as a swimming entity.
 - Natural spawning in deep-ocean biomes, below Y = -30
 - Intermittent swimming bursts separated by idle periods
 - Project-owned Blockbench renderer with runtime bone transforms
-- Six-node body follow simulation with segment spacing, inertia and noise-driven secondary motion
-- Model-derived oriented hitboxes using SAT against block shapes and living entities
+- Six-node body follow simulation with per-link orientation, segment spacing, inertia and noise-driven secondary motion
+- Separate model-derived interaction hitboxes and per-segment physical colliders using oriented-box SAT
 - A 0.01×0.01 no-physics entity anchor that does not participate in collisions
 - Separate full-bright emissive pass for the glow-mask texture
 - No authored animation clips, keyframes or canned movement sequences
@@ -31,7 +31,7 @@ All creature movement must be calculated live at runtime. No authored animation 
 
 The finished creature must have accurate per-part interaction hitboxes **and** separate physical collision volumes that follow the procedural body. One large entity AABB is not sufficient.
 
-The model loader, renderer, procedural transform system and hitbox rig are project-owned. No external model-animation or rendering library is used. The entity's root AABB is only a tiny server/client tracking anchor; all creature contact is handled by the articulated body hitboxes.
+The model loader, renderer, procedural transform system and collision rig are project-owned. No external model-animation or rendering library is used. The entity's root AABB is only a tiny server/client tracking anchor. Detailed interaction hitboxes and the separate physical collider set follow the articulated body.
 
 ## Model and textures
 
@@ -55,7 +55,7 @@ The GitHub Actions workflow builds on `windows-2022` with Java 17 and uploads th
 
 ## Not in 0.2.0 yet
 
-Burrowing, wall hiding, terrain modification, the dedicated Abyss biome, marine snow, detection, attacks, grabbing and passenger capture remain planned work. The current hitbox pass already handles block-shape contact and living-entity penetration, but it is an initial implementation and still needs in-game multiplayer testing and tuning.
+Burrowing, wall hiding, terrain modification, the dedicated Abyss biome, marine snow, detection, attacks, grabbing and passenger capture remain planned work. The current physical collider pass handles block-shape contact and living-entity penetration. It is an initial implementation and still needs in-game multiplayer testing and tuning.
 
 ## Project specification
 

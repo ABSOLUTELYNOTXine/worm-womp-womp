@@ -4,7 +4,7 @@ A deep-ocean creature project for **Minecraft 1.20.1 Forge**.
 
 The creature is a large segmented marine ambush predator. The long-term design requires fully runtime-computed body movement, accurate articulated hitboxes, physical collision response, sensory feelers, burrowing and grabbing. Authored animation clips and keyframes are strictly prohibited.
 
-## Current prototype: 0.2.2 native procedural swimmer
+## Current prototype: 0.2.3 native procedural swimmer
 
 The first prototype establishes the creature in the world as a swimming entity.
 
@@ -14,11 +14,11 @@ The first prototype establishes the creature in the world as a swimming entity.
 - Continuous search swimming with short pauses while burrowing is not yet implemented
 - Project-owned Blockbench renderer with runtime bone transforms using the Blockbench ZYX rotation order
 - Six-node body follow simulation with per-link orientation, segment spacing, inertia and noise-driven secondary motion
-- 45 model-derived interaction OBBs, including nested jaw, maxilla and feeler parts
-- Ten separate body-only physical OBBs for the head, five body sections and tail
-- Per-part raycast queries against interaction OBBs
-- SAT physical contact against block shapes and living entities
-- A 0.01×0.01 no-physics entity anchor that does not participate in collisions
+- 45 cached Forge multipart hitbox entities, one per Blockbench cube, including nested jaws, maxillae and feelers
+- 45 per-cube physical OBBs following the same individual model parts
+- Individual multipart pick targets with damage forwarded from each part to the parent worm
+- SAT physical contact against block collision shapes; physical push/repulsion against living entities is not implemented yet
+- A 0.01×0.01 no-physics parent anchor with 45 cached, independently selectable Forge multipart parts
 - A dedicated 64-block render-distance check, independent of the tiny tracking AABB
 - Third-party entity occlusion culling bypass for the long articulated model; normal camera-frustum culling remains enabled
 - Full-bright emissive glow pass without depth writes
@@ -38,7 +38,7 @@ All creature movement must be calculated live at runtime. No authored animation 
 
 The finished creature must have accurate per-part interaction hitboxes **and** separate physical collision volumes that follow the procedural body. One large entity AABB is not sufficient.
 
-The model loader, renderer, procedural transform system and collision rig are project-owned. No external model-animation or rendering library is used. The entity's root AABB is only a tiny server/client tracking anchor. Detailed interaction hitboxes and the separate physical collider set follow the articulated body.
+The model loader, renderer, procedural transform system and collision rig are project-owned. No external model-animation or rendering library is used. The entity's root AABB is only a tiny server/client tracking anchor. All 45 multipart selections and matching per-cube physical colliders follow the articulated body.
 
 ## Model and textures
 
@@ -60,9 +60,9 @@ gradle --no-daemon build
 
 The GitHub Actions workflow builds on `windows-2022` with Java 17 and uploads the resulting mod JAR as a workflow artifact.
 
-## Not in 0.2.2 yet
+## Not in 0.2.3 yet
 
-Burrowing, wall hiding, terrain modification, the dedicated Abyss biome, marine snow, detection, attacks, grabbing and passenger capture remain planned work. The current physical collider pass handles block-shape contact and living-entity penetration. It is an initial implementation and still needs in-game multiplayer testing and tuning.
+Burrowing, wall hiding, terrain modification, the dedicated Abyss biome, marine snow, detection, attacks, grabbing and passenger capture remain planned work. The current physical collider pass resolves contact with block collision shapes. Multipart pick targets forward damage to the parent worm, but separate physical push/repulsion against players and other living entities is not implemented yet. This still needs in-game multiplayer testing and tuning.
 
 ## Project specification
 

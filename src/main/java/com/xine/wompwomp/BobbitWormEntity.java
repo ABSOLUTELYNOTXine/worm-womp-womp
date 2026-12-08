@@ -12,6 +12,7 @@ import net.minecraft.world.entity.animal.WaterAnimal;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.entity.PartEntity;
 
 public final class BobbitWormEntity extends WaterAnimal {
     private static final net.minecraft.network.syncher.EntityDataAccessor<CompoundTag> MOTION_SYNC =
@@ -23,6 +24,7 @@ public final class BobbitWormEntity extends WaterAnimal {
     private static final double SWIM_SPEED = 0.105;
     private static final double MAX_SPEED = 0.13;
     private final WormMotion motion = new WormMotion();
+    private final WormPart[] wormParts;
 
     private SwimState swimState = SwimState.IDLE;
     private int stateTicks = 0;
@@ -33,6 +35,8 @@ public final class BobbitWormEntity extends WaterAnimal {
         this.noPhysics = true;
         this.noCulling = true;
         this.setNoGravity(true);
+        this.wormParts = WormHitboxRig.createParts(this);
+        WormHitboxRig.updateParts(this, 1.0F);
     }
 
     @Override
@@ -57,12 +61,14 @@ public final class BobbitWormEntity extends WaterAnimal {
 
         if (this.level().isClientSide) {
             this.motion.readSyncData(this.entityData.get(MOTION_SYNC));
+            WormHitboxRig.updateParts(this, 1.0F);
             return;
         }
 
         this.tickSwimBehavior();
         this.motion.tickServer(this, this.swimState == SwimState.SWIMMING);
         WormHitboxRig.resolveBlockContacts(this, this.motion);
+        WormHitboxRig.updateParts(this, 1.0F);
         if ((this.tickCount & 1) == 0) {
             this.entityData.set(MOTION_SYNC, this.motion.writeSyncData(this));
         }
@@ -199,12 +205,36 @@ public final class BobbitWormEntity extends WaterAnimal {
 
     @Override
     public boolean canBeCollidedWith() {
-        return false;
+        return true;
     }
 
     @Override
     public boolean isPickable() {
-        return false;
+        return true;
+    }
+
+    @Override
+    public boolean isMultipartEntity() {
+        return true;
+    }
+
+    @Override
+    public PartEntity<?>[] getParts() {
+        return this.wormParts;
+    }
+
+    @Override
+    public void setId(int id) {
+        super.setId(id);
+        if (this.wormParts != null) {
+            for (int i = 0; i < this.wormParts.length; i++) {
+                this.wormParts[i].setId(id + i + 1);
+            }
+        }
+    }
+
+    public WormPart[] wormParts() {
+        return this.wormParts;
     }
 
     @Override

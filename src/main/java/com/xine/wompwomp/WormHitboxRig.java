@@ -100,9 +100,12 @@ public final class WormHitboxRig {
         Optional<Penetration> overlap = first.penetration(overlapping);
         if (overlap.isEmpty() || Math.abs(overlap.get().depth() - 0.75) > 1.0E-6
                 || first.penetration(separated).isPresent()
+                || !first.isRigidShell()
+                || Math.abs(first.supportPoint(overlap.orElseThrow().normal()).x - 1.0) > 1.0E-6
+                || Math.abs(overlapping.supportPoint(overlap.orElseThrow().normal().scale(-1.0)).x - 0.25) > 1.0E-6
                 || Math.abs(first.directionalCompliance(new Vec3(1.0, 0.0, 0.0)) - 0.10) > 1.0E-6
                 || Math.abs(first.directionalCompliance(new Vec3(0.0, 1.0, 0.0)) - 0.20) > 1.0E-6) {
-            throw new IllegalStateException("Oriented self-collision SAT or directional compliance validation failed");
+            throw new IllegalStateException("Oriented self-collision, rigid shell, contact points or directional compliance validation failed");
         }
         WorldHitbox adjacentBody = new WorldHitbox(
                 "seg_02", 1, 1, 3, "shell", "seg_02",

@@ -25,7 +25,7 @@ public final class BobbitWormEntity extends WaterAnimal {
     private final WormMotion motion = new WormMotion();
 
     private SwimState swimState = SwimState.IDLE;
-    private int stateTicks = 90;
+    private int stateTicks = 360;
     private Vec3 swimTarget;
 
     public BobbitWormEntity(EntityType<? extends WaterAnimal> type, Level level) {
@@ -85,9 +85,9 @@ public final class BobbitWormEntity extends WaterAnimal {
                 if (target != null) {
                     this.swimTarget = target;
                     this.swimState = SwimState.SWIMMING;
-                    this.stateTicks = 65 + this.random.nextInt(65);
+                    this.stateTicks = 50 + this.random.nextInt(40);
                 } else {
-                    this.stateTicks = 35 + this.random.nextInt(55);
+                    this.stateTicks = 160 + this.random.nextInt(160);
                 }
             }
             return;
@@ -143,7 +143,7 @@ public final class BobbitWormEntity extends WaterAnimal {
             double distance = 5.0 + this.random.nextDouble() * 8.0;
             Vec3 candidate = this.position().add(direction.normalize().scale(distance));
             BlockPos blockPos = BlockPos.containing(candidate);
-            if (!this.level().getFluidState(blockPos).is(FluidTags.WATER)) {
+            if (blockPos.getY() > -30 || !this.level().getFluidState(blockPos).is(FluidTags.WATER)) {
                 continue;
             }
 
@@ -157,7 +157,7 @@ public final class BobbitWormEntity extends WaterAnimal {
 
     private void beginIdle() {
         this.swimState = SwimState.IDLE;
-        this.stateTicks = 90 + this.random.nextInt(130);
+        this.stateTicks = 320 + this.random.nextInt(200);
         this.swimTarget = null;
         Vec3 velocity = this.getDeltaMovement().scale(0.52);
         this.setDeltaMovement(velocity.lengthSqr() < 0.000004 ? Vec3.ZERO : velocity);

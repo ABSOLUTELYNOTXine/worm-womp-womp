@@ -16,7 +16,7 @@ The first prototype establishes the creature in the world as a swimming entity.
 - Six-node body follow simulation with per-link orientation, segment spacing, inertia and noise-driven secondary motion
 - One shared Kraken-style collision rig with seven articulated model groups and 45 per-cube OBBs
 - The renderer and collision rig use the same interpolated SegmentPose for each body section
-- One immutable server collision snapshot per tick; entity and block collision queries reuse the same 45 OBBs
+- One immutable 45-OBB server snapshot per tick for player and living-entity contacts; block contacts use the same model-derived OBB/SAT path
 - F3+B draws the exact oriented model-part hitboxes: green for body parts and amber for details
 - No child PartEntity objects or per-part entity IDs
 - A 0.01×0.01 no-physics parent tracking anchor; model OBBs are the custom collision geometry
@@ -39,7 +39,7 @@ All creature movement must be calculated live at runtime. No authored animation 
 
 The finished creature must have accurate per-part interaction hitboxes **and** separate physical collision volumes that follow the procedural body. One large entity AABB is not sufficient.
 
-The model loader, renderer, procedural transform system and collision rig are project-owned. No external model-animation or rendering library is used. The entity's root AABB is only a tiny server/client tracking anchor. All 45 multipart selections and matching per-cube physical colliders follow the articulated body.
+The model loader, renderer, procedural transform system and collision rig are project-owned. No external model-animation or rendering library is used. The entity's root AABB is only a tiny server/client tracking anchor. All 45 Blockbench cubes have individual oriented collision volumes, grouped by their owning articulated section. F3+B shows the exact model-derived OBBs. Vanilla crosshair targeting and damage routing through those OBBs remain separate work.
 
 ## Model and textures
 

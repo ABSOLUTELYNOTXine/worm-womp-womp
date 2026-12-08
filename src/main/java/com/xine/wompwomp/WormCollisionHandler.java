@@ -56,7 +56,7 @@ public final class WormCollisionHandler {
 
         AABB initialBounds = target.getBoundingBox();
         for (BobbitWormEntity worm : worms) {
-            Map<String, Contact> flexibleContacts = new HashMap<>();
+            Map<String, FlexibleEntityContact> flexibleContacts = new HashMap<>();
             for (WormHitboxRig.WorldHitbox hitbox : worm.collisionSnapshot().hitboxes()) {
                 if (!hitbox.isFlexible() || !hitbox.bounds().intersects(initialBounds)) {
                     continue;
@@ -68,19 +68,27 @@ public final class WormCollisionHandler {
                 }
 
                 WormHitboxRig.Penetration overlap = penetration.get();
-                Contact current = flexibleContacts.get(hitbox.attachment());
-                if (current == null || overlap.depth() > current.depth()) {
-                    flexibleContacts.put(hitbox.attachment(), new Contact(overlap.normal(), overlap.depth()));
+                FlexibleEntityContact current = flexibleContacts.get(hitbox.attachment());
+                if (current == null || overlap.depth() > current.penetration().depth()) {
+                    flexibleContacts.put(
+                            hitbox.attachment(),
+                            new FlexibleEntityContact(hitbox, overlap)
+                    );
                 }
             }
 
-            for (Map.Entry<String, Contact> entry : flexibleContacts.entrySet()) {
-                Contact contact = entry.getValue();
+            for (Map.Entry<String, FlexibleEntityContact> entry : flexibleContacts.entrySet()) {
+                FlexibleEntityContact contact = entry.getValue();
+                WormHitboxRig.WorldHitbox hitbox = contact.hitbox();
+                Vec3 outward = contact.penetration().normal().scale(-1.0);
                 worm.motion().applyFlexibleContact(
                         worm,
                         entry.getKey(),
-                        contact.normal().scale(-1.0),
-                        contact.depth()
+                        outward,
+                        contact.penetration().depth(),
+                        hitbox.supportPoint(outward),
+                        hitbox.attachmentPivot(),
+                        hitbox.attachmentRotation()
                 );
                 if (entry.getKey().startsWith("feel_")) {
                     worm.recordFeelerEntityContact();
@@ -142,6 +150,12 @@ public final class WormCollisionHandler {
     }
 
     private record Contact(Vec3 normal, double depth) {
+    }
+
+    private record FlexibleEntityContact(
+            WormHitboxRig.WorldHitbox hitbox,
+            WormHitboxRig.Penetration penetration
+    ) {
     }
 
     private record BodyContact(

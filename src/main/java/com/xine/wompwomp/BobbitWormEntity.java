@@ -63,6 +63,7 @@ public final class BobbitWormEntity extends WaterAnimal {
 
         this.tickSwimBehavior();
         this.motion.tickServer(this, this.swimState == SwimState.SWIMMING);
+        WormHitboxRig.resolveSelfContacts(this, this.motion);
         WormHitboxRig.resolveBlockContacts(this, this.motion);
         this.collisionSnapshot = WormHitboxRig.scan(this);
         this.entityData.set(MOTION_SYNC, this.motion.writeSyncData(this));
@@ -254,6 +255,18 @@ public final class BobbitWormEntity extends WaterAnimal {
 
     public WormMotion motion() {
         return this.motion;
+    }
+
+    public boolean hasRecentFeelerContact(int maximumAgeTicks) {
+        return this.motion.hasRecentFeelerContact(this, maximumAgeTicks);
+    }
+
+    public int lastFeelerContactTick() {
+        return this.motion.lastFeelerContactTick();
+    }
+
+    public void recordFeelerEntityContact() {
+        this.motion.recordFeelerEntityContact(this);
     }
 
     public static net.minecraft.world.entity.ai.attributes.AttributeSupplier.Builder createAttributes() {

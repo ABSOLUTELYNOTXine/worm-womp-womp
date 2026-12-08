@@ -58,11 +58,74 @@ public final class WormHitboxRig {
         if (interactionPartCount() != 45 || physicalPartCount() != 45) {
             throw new IllegalStateException("Expected one oriented hitbox for each of the 45 model cubes");
         }
+        if (WormMotion.springJointCount() != 7) {
+            throw new IllegalStateException("Expected six feeler joints and one flexible tail-tip joint");
+        }
+        for (String attachment : new String[]{
+                "feel_1_mid", "feel_1_tip", "feel_2_mid", "feel_2_tip",
+                "feel_3_mid", "feel_3_tip", "tail_tip"
+        }) {
+            if (WormGeometry.findBone(attachment) == null) {
+                throw new IllegalStateException("Missing articulated flexible part: " + attachment);
+            }
+        }
         for (SegmentHitboxGroup group : GROUPS) {
             if (countCubes(group.bone()) == 0
                     || (!group.name().equals("head") && WormMotion.linkIndexForBone(group.name()) < 0)) {
                 throw new IllegalStateException("Missing shared SegmentPose mapping for " + group.name());
             }
+        }
+    }
+
+    public static void validateSelfCollisionMath() {
+        WorldHitbox first = new WorldHitbox(
+                "head", 0, 0, 0, "shell", "head",
+                PartKind.BODY, new Vec3(0.10, 0.20, 0.30), VolumeType.PHYSICAL,
+                Vec3.ZERO, new Vec3(1.0, 1.0, 1.0), new Quaternionf()
+        );
+        WorldHitbox overlapping = new WorldHitbox(
+                "seg_4", 3, 2, 1, "shell", "seg_4",
+                PartKind.BODY, new Vec3(0.20, 0.30, 0.40), VolumeType.PHYSICAL,
+                new Vec3(1.25, 0.0, 0.0), new Vec3(1.0, 1.0, 1.0), new Quaternionf()
+        );
+        WorldHitbox separated = new WorldHitbox(
+                "tail", 6, 5, 2, "shell", "tail",
+                PartKind.BODY, new Vec3(0.20, 0.30, 0.40), VolumeType.PHYSICAL,
+                new Vec3(3.0, 0.0, 0.0), new Vec3(1.0, 1.0, 1.0), new Quaternionf()
+        );
+        Optional<Penetration> overlap = first.penetration(overlapping);
+        if (overlap.isEmpty() || Math.abs(overlap.get().depth() - 0.75) > 1.0E-6
+                || first.penetration(separated).isPresent()
+                || Math.abs(first.directionalCompliance(new Vec3(1.0, 0.0, 0.0)) - 0.10) > 1.0E-6
+                || Math.abs(first.directionalCompliance(new Vec3(0.0, 1.0, 0.0)) - 0.20) > 1.0E-6) {
+            throw new IllegalStateException("Oriented self-collision SAT or directional compliance validation failed");
+        }
+        WorldHitbox adjacentBody = new WorldHitbox(
+                "seg_02", 1, 1, 3, "shell", "seg_02",
+                PartKind.BODY, new Vec3(0.1, 0.2, 0.3), VolumeType.PHYSICAL,
+                new Vec3(0.5, 0.0, 0.0), new Vec3(1.0, 1.0, 1.0), new Quaternionf()
+        );
+        WorldHitbox feelerMid = new WorldHitbox(
+                "head", 0, 0, 4, "mid", "feel_1_mid",
+                PartKind.FLEXIBLE, new Vec3(0.5, 0.5, 0.5), VolumeType.PHYSICAL,
+                Vec3.ZERO, new Vec3(0.5, 0.5, 0.5), new Quaternionf()
+        );
+        WorldHitbox feelerTip = new WorldHitbox(
+                "head", 0, 0, 5, "tip", "feel_1_tip",
+                PartKind.FLEXIBLE, new Vec3(0.7, 0.7, 0.7), VolumeType.PHYSICAL,
+                Vec3.ZERO, new Vec3(0.5, 0.5, 0.5), new Quaternionf()
+        );
+        WorldHitbox otherFeeler = new WorldHitbox(
+                "head", 0, 0, 6, "tip", "feel_2_tip",
+                PartKind.FLEXIBLE, new Vec3(0.7, 0.7, 0.7), VolumeType.PHYSICAL,
+                Vec3.ZERO, new Vec3(0.5, 0.5, 0.5), new Quaternionf()
+        );
+        if (!shouldSkipSelfPair(first, adjacentBody)
+                || shouldSkipSelfPair(feelerMid, otherFeeler)
+                || !shouldSkipSelfPair(feelerMid, feelerTip)
+                || !shouldSkipSelfPair(feelerMid, first)
+                || shouldSkipSelfPair(feelerMid, overlapping)) {
+            throw new IllegalStateException("Self-collision joint exclusions or flexible-part collision rules are invalid");
         }
     }
 
@@ -208,18 +271,56 @@ public final class WormHitboxRig {
         Vec3 localCenter = pivotOffset.add(rotate(localCubeCenter, cubeRotation));
         Vec3 worldCenter = transform.position().add(rotate(localCenter, transform.rotation()));
         Quaternionf worldRotation = new Quaternionf(transform.rotation()).mul(cubeRotation);
+        String attachment = bone.name();
+        PartKind kind = isFlexibleAttachment(attachment)
+                ? PartKind.FLEXIBLE
+                : isBodyPart(cube) ? PartKind.BODY : PartKind.DETAIL;
         return new WorldHitbox(
                 group.name(),
                 group.groupIndex(),
                 group.contactNode(),
                 partIndex,
                 cube.name(),
-                isBodyPart(cube) ? PartKind.BODY : PartKind.DETAIL,
+                attachment,
+                kind,
+                complianceFor(group.name(), attachment, kind),
                 volumeType,
                 worldCenter,
                 size.scale(1.0 / 32.0),
                 worldRotation
         );
+    }
+
+    private static boolean isFlexibleAttachment(String name) {
+        return "tail_tip".equals(name)
+                || "feel_1".equals(name) || "feel_2".equals(name) || "feel_3".equals(name)
+                || name.endsWith("_mid") && name.startsWith("feel_")
+                || name.endsWith("_tip") && name.startsWith("feel_");
+    }
+
+    private static Vec3 complianceFor(String segment, String attachment, PartKind kind) {
+        if (kind == PartKind.FLEXIBLE) {
+            if ("tail_tip".equals(attachment)) {
+                return new Vec3(0.96, 0.82, 0.96);
+            }
+            if (attachment.endsWith("_tip")) {
+                return new Vec3(0.78, 0.62, 0.78);
+            }
+            if (attachment.endsWith("_mid")) {
+                return new Vec3(0.56, 0.44, 0.56);
+            }
+            return new Vec3(0.38, 0.30, 0.38);
+        }
+        return switch (segment) {
+            case "head" -> new Vec3(0.035, 0.025, 0.035);
+            case "seg_02" -> new Vec3(0.065, 0.050, 0.065);
+            case "seg_03" -> new Vec3(0.100, 0.080, 0.100);
+            case "seg_4" -> new Vec3(0.145, 0.115, 0.145);
+            case "seg_05" -> new Vec3(0.190, 0.155, 0.190);
+            case "seg_06" -> new Vec3(0.245, 0.195, 0.245);
+            case "tail" -> new Vec3(0.310, 0.250, 0.310);
+            default -> new Vec3(0.10, 0.10, 0.10);
+        };
     }
 
     private static boolean isBodyPart(WormGeometry.Cube cube) {
@@ -229,9 +330,159 @@ public final class WormHitboxRig {
         };
     }
 
+    public static void resolveSelfContacts(BobbitWormEntity entity, WormMotion motion) {
+        for (int pass = 0; pass < 2; pass++) {
+            List<WorldHitbox> hitboxes = transformPhysical(entity, 1.0F);
+            Map<ContactPair, SelfContact> deepestContacts = new HashMap<>();
+
+            for (int i = 0; i < hitboxes.size(); i++) {
+                WorldHitbox first = hitboxes.get(i);
+                for (int j = i + 1; j < hitboxes.size(); j++) {
+                    WorldHitbox second = hitboxes.get(j);
+                    if (shouldSkipSelfPair(first, second)) {
+                        continue;
+                    }
+                    if (!first.bounds().intersects(second.bounds())) {
+                        continue;
+                    }
+
+                    Optional<Penetration> penetration = first.penetration(second);
+                    if (penetration.isEmpty()) {
+                        continue;
+                    }
+
+                    ContactPair pair = new ContactPair(
+                            first.segmentIndex(),
+                            second.segmentIndex(),
+                            first.attachment(),
+                            second.attachment()
+                    );
+                    SelfContact current = deepestContacts.get(pair);
+                    if (current == null || penetration.get().depth() > current.penetration().depth()) {
+                        deepestContacts.put(pair, new SelfContact(first, second, penetration.get()));
+                    }
+                }
+            }
+
+            for (SelfContact contact : deepestContacts.values()) {
+                WorldHitbox first = contact.first();
+                WorldHitbox second = contact.second();
+                Penetration overlap = contact.penetration();
+
+                if (first.kind() == PartKind.BODY && second.kind() == PartKind.BODY) {
+                    double firstCompliance = first.directionalCompliance(overlap.normal());
+                    double secondCompliance = second.directionalCompliance(overlap.normal().scale(-1.0));
+                    double totalCompliance = Math.max(1.0E-6, firstCompliance + secondCompliance);
+                    double correction = Math.min(0.24, overlap.depth() + CONTACT_EPSILON);
+                    Vec3 firstCorrection = overlap.normal().scale(
+                            -correction * firstCompliance / totalCompliance
+                    );
+                    Vec3 secondCorrection = overlap.normal().scale(
+                            correction * secondCompliance / totalCompliance
+                    );
+                    motion.applyContact(entity, first.contactNode(), firstCorrection, firstCompliance);
+                    motion.applyContact(entity, second.contactNode(), secondCorrection, secondCompliance);
+                } else if (first.isFlexible() && second.kind() == PartKind.BODY) {
+                    motion.applyFlexibleContact(
+                            entity,
+                            first.attachment(),
+                            overlap.normal().scale(-1.0),
+                            overlap.depth()
+                    );
+                } else if (second.isFlexible() && first.kind() == PartKind.BODY) {
+                    motion.applyFlexibleContact(
+                            entity,
+                            second.attachment(),
+                            overlap.normal(),
+                            overlap.depth()
+                    );
+                } else if (first.isFlexible() && second.isFlexible()) {
+                    motion.applyFlexibleContact(
+                            entity,
+                            first.attachment(),
+                            overlap.normal().scale(-1.0),
+                            overlap.depth()
+                    );
+                    motion.applyFlexibleContact(
+                            entity,
+                            second.attachment(),
+                            overlap.normal(),
+                            overlap.depth()
+                    );
+                }
+            }
+        }
+    }
+
+    private static boolean shouldSkipSelfPair(WorldHitbox first, WorldHitbox second) {
+        if (first.kind() == PartKind.BODY && second.kind() == PartKind.BODY) {
+            return Math.abs(first.segmentIndex() - second.segmentIndex()) <= 1;
+        }
+
+        if (first.isFlexible() && second.isFlexible()) {
+            int firstChain = feelerChainIndex(first.attachment());
+            int secondChain = feelerChainIndex(second.attachment());
+            if (firstChain >= 0 && firstChain == secondChain) {
+                return Math.abs(feelerLinkIndex(first.attachment())
+                        - feelerLinkIndex(second.attachment())) <= 1;
+            }
+            return false;
+        }
+
+        if (first.isFlexible() && second.kind() == PartKind.BODY) {
+            return Math.abs(first.segmentIndex() - second.segmentIndex()) <= 1;
+        }
+        if (second.isFlexible() && first.kind() == PartKind.BODY) {
+            return Math.abs(first.segmentIndex() - second.segmentIndex()) <= 1;
+        }
+        return true;
+    }
+
+    private static int feelerChainIndex(String attachment) {
+        if (attachment.startsWith("feel_1")) {
+            return 1;
+        }
+        if (attachment.startsWith("feel_2")) {
+            return 2;
+        }
+        if (attachment.startsWith("feel_3")) {
+            return 3;
+        }
+        return -1;
+    }
+
+    private static int feelerLinkIndex(String attachment) {
+        if (attachment.endsWith("_tip")) {
+            return 2;
+        }
+        if (attachment.endsWith("_mid")) {
+            return 1;
+        }
+        return 0;
+    }
+
+    private record ContactPair(
+            int firstGroup,
+            int secondGroup,
+            String firstAttachment,
+            String secondAttachment
+    ) {
+    }
+
+    private record SelfContact(
+            WorldHitbox first,
+            WorldHitbox second,
+            Penetration penetration
+    ) {
+    }
+
     public static void resolveBlockContacts(BobbitWormEntity entity, WormMotion motion) {
-        Map<Integer, Penetration> deepestByNode = new HashMap<>();
+        Map<Integer, BlockContact> deepestByNode = new HashMap<>();
+        Map<String, BlockContact> flexibleContacts = new HashMap<>();
         for (WorldHitbox hitbox : transformPhysical(entity, 1.0F)) {
+            if (hitbox.kind() == PartKind.DETAIL) {
+                continue;
+            }
             AABB bounds = hitbox.bounds();
             int minX = net.minecraft.util.Mth.floor(bounds.minX);
             int minY = net.minecraft.util.Mth.floor(bounds.minY);
@@ -267,19 +518,52 @@ public final class WormHitboxRig {
                         continue;
                     }
 
-                    Penetration current = deepestByNode.get(hitbox.contactNode());
-                    if (current == null || penetration.get().depth() > current.depth()) {
-                        deepestByNode.put(hitbox.contactNode(), penetration.get());
+                    if (hitbox.isFlexible()) {
+                        BlockContact current = flexibleContacts.get(hitbox.attachment());
+                        if (current == null || penetration.get().depth() > current.penetration().depth()) {
+                            flexibleContacts.put(
+                                    hitbox.attachment(),
+                                    new BlockContact(hitbox, penetration.get())
+                            );
+                        }
+                    } else {
+                        BlockContact current = deepestByNode.get(hitbox.contactNode());
+                        if (current == null || penetration.get().depth() > current.penetration().depth()) {
+                            deepestByNode.put(
+                                    hitbox.contactNode(),
+                                    new BlockContact(hitbox, penetration.get())
+                            );
+                        }
                     }
                 }
             }
         }
 
-        for (Map.Entry<Integer, Penetration> entry : deepestByNode.entrySet()) {
-            Penetration contact = entry.getValue();
+        for (Map.Entry<Integer, BlockContact> entry : deepestByNode.entrySet()) {
+            BlockContact blockContact = entry.getValue();
+            Penetration contact = blockContact.penetration();
+            Vec3 correctionDirection = contact.normal().scale(-1.0);
             double correction = Math.min(MAX_BLOCK_CORRECTION, contact.depth() + CONTACT_EPSILON);
-            motion.applyContact(entity, entry.getKey(), contact.normal().scale(-correction));
+            motion.applyContact(
+                    entity,
+                    entry.getKey(),
+                    correctionDirection.scale(correction),
+                    blockContact.hitbox().directionalCompliance(correctionDirection)
+            );
         }
+
+        for (BlockContact contact : flexibleContacts.values()) {
+            Penetration penetration = contact.penetration();
+            motion.applyFlexibleContact(
+                    entity,
+                    contact.hitbox().attachment(),
+                    penetration.normal().scale(-1.0),
+                    penetration.depth()
+            );
+        }
+    }
+
+    private record BlockContact(WorldHitbox hitbox, Penetration penetration) {
     }
 
     private static int countCubes(WormGeometry.Bone bone) {
@@ -343,7 +627,8 @@ public final class WormHitboxRig {
 
     public enum PartKind {
         BODY,
-        DETAIL
+        DETAIL,
+        FLEXIBLE
     }
 
     public record Penetration(Vec3 normal, double depth) {
@@ -355,7 +640,9 @@ public final class WormHitboxRig {
         private final int contactNode;
         private final int partIndex;
         private final String part;
+        private final String attachment;
         private final PartKind kind;
+        private final Vec3 compliance;
         private final VolumeType volumeType;
         private final Vec3 center;
         private final Vec3 halfExtents;
@@ -368,7 +655,9 @@ public final class WormHitboxRig {
                 int contactNode,
                 int partIndex,
                 String part,
+                String attachment,
                 PartKind kind,
+                Vec3 compliance,
                 VolumeType volumeType,
                 Vec3 center,
                 Vec3 halfExtents,
@@ -379,7 +668,9 @@ public final class WormHitboxRig {
             this.contactNode = contactNode;
             this.partIndex = partIndex;
             this.part = part;
+            this.attachment = attachment;
             this.kind = kind;
+            this.compliance = compliance;
             this.volumeType = volumeType;
             this.center = center;
             this.halfExtents = halfExtents;
@@ -426,6 +717,30 @@ public final class WormHitboxRig {
 
         public PartKind kind() {
             return kind;
+        }
+
+        public String attachment() {
+            return attachment;
+        }
+
+        public boolean isFlexible() {
+            return kind == PartKind.FLEXIBLE;
+        }
+
+        public double directionalCompliance(Vec3 direction) {
+            if (direction.lengthSqr() < 1.0E-10) {
+                return (compliance.x + compliance.y + compliance.z) / 3.0;
+            }
+            Vec3 unit = direction.normalize();
+            double x = Math.abs(unit.dot(axes[0]));
+            double y = Math.abs(unit.dot(axes[1]));
+            double z = Math.abs(unit.dot(axes[2]));
+            double total = Math.max(1.0E-8, x + y + z);
+            return (compliance.x * x + compliance.y * y + compliance.z * z) / total;
+        }
+
+        public Vec3 compliance() {
+            return compliance;
         }
 
         public Vec3 halfExtents() {
@@ -524,6 +839,67 @@ public final class WormHitboxRig {
                 }
             }
             return Optional.ofNullable(best);
+        }
+
+        public Optional<Penetration> penetration(WorldHitbox other) {
+            Vec3 delta = other.center.subtract(center);
+            Penetration best = null;
+            for (Vec3 axis : axes) {
+                best = testAxis(axis, delta, other, best);
+                if (best == PenetrationSentinel.NO_CONTACT) {
+                    return Optional.empty();
+                }
+            }
+            for (Vec3 axis : other.axes) {
+                best = testAxis(axis, delta, other, best);
+                if (best == PenetrationSentinel.NO_CONTACT) {
+                    return Optional.empty();
+                }
+            }
+            for (Vec3 firstAxis : axes) {
+                for (Vec3 secondAxis : other.axes) {
+                    Vec3 cross = firstAxis.cross(secondAxis);
+                    if (cross.lengthSqr() < 1.0E-10) {
+                        continue;
+                    }
+                    best = testAxis(cross.normalize(), delta, other, best);
+                    if (best == PenetrationSentinel.NO_CONTACT) {
+                        return Optional.empty();
+                    }
+                }
+            }
+            return Optional.ofNullable(best);
+        }
+
+        private Penetration testAxis(
+                Vec3 rawAxis,
+                Vec3 delta,
+                WorldHitbox other,
+                Penetration currentBest
+        ) {
+            if (rawAxis.lengthSqr() < 1.0E-10) {
+                return currentBest;
+            }
+            Vec3 axis = rawAxis.normalize();
+            double firstRadius = halfExtents.x * Math.abs(axis.dot(axes[0]))
+                    + halfExtents.y * Math.abs(axis.dot(axes[1]))
+                    + halfExtents.z * Math.abs(axis.dot(axes[2]));
+            double secondRadius = other.halfExtents.x * Math.abs(axis.dot(other.axes[0]))
+                    + other.halfExtents.y * Math.abs(axis.dot(other.axes[1]))
+                    + other.halfExtents.z * Math.abs(axis.dot(other.axes[2]));
+            double signedDistance = delta.dot(axis);
+            double overlap = firstRadius + secondRadius - Math.abs(signedDistance);
+            if (overlap <= 1.0E-7) {
+                return PenetrationSentinel.NO_CONTACT;
+            }
+            if (currentBest == PenetrationSentinel.NO_CONTACT) {
+                return currentBest;
+            }
+            if (currentBest == null || overlap < currentBest.depth()) {
+                Vec3 normal = signedDistance >= 0.0 ? axis : axis.scale(-1.0);
+                return new Penetration(normal, overlap);
+            }
+            return currentBest;
         }
 
         private Penetration testAxis(

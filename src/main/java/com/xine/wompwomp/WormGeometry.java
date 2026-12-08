@@ -31,14 +31,17 @@ public final class WormGeometry {
     public static void validate() {
         String[] requiredBones = {
                 "root", "body", "head", "jaw_l", "jaw_r", "max_l", "max_r",
-                "feel_1", "feel_2", "feel_3", "seg_02", "seg_03", "seg_4", "seg_05", "seg_06", "tail"
+                "feel_1", "feel_2", "feel_3",
+                "feel_1_mid", "feel_1_tip", "feel_2_mid", "feel_2_tip",
+                "feel_3_mid", "feel_3_tip", "tail_tip",
+                "seg_02", "seg_03", "seg_4", "seg_05", "seg_06", "tail"
         };
         for (String name : requiredBones) {
             if (findBone(name) == null) {
                 throw new IllegalStateException("Missing required Blockbench bone: " + name);
             }
         }
-        if (countBones(MODEL.root()) != 16 || countCubes(MODEL.root()) != 45) {
+        if (countBones(MODEL.root()) != 23 || countCubes(MODEL.root()) != 45) {
             throw new IllegalStateException(
                     "Unexpected Blockbench rig layout: bones=" + countBones(MODEL.root())
                             + ", cubes=" + countCubes(MODEL.root())
@@ -65,9 +68,10 @@ public final class WormGeometry {
     }
 
     private static void validateFeelerTip(String name, Vec3 expectedRotation) {
-        Bone feeler = findBone(name);
-        Cube mid = findCube(feeler, "mid");
-        Cube tip = findCube(feeler, "tip");
+        Bone midBone = findBone(name + "_mid");
+        Bone tipBone = findBone(name + "_tip");
+        Cube mid = midBone == null ? null : findCube(midBone, "mid");
+        Cube tip = tipBone == null ? null : findCube(tipBone, "tip");
         if (mid == null || tip == null) {
             throw new IllegalStateException("Missing mid or tip cube in " + name);
         }

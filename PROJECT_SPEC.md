@@ -301,6 +301,11 @@ The exact handling of mob capture is not yet specified to the same level as play
 
 ## 12. Fully Procedural Movement — Non-Negotiable Requirement
 
+> **NON-NEGOTIABLE: FULLY PROCEDURAL MOTION.** There must be no authored animation clips, keyframes, timelines, animation presets, canned poses or pre-scripted movement sequences anywhere in the finished creature. This includes idle, swimming, turning, burrowing, emerging, attacking, grabbing, jaw movement and feeler movement. Every transform must be calculated at runtime from the creature's actual movement state, path history, target positions, contact data and physical response. A loop of fixed sine waves or a sequence of stored poses is not an acceptable substitute for the procedural body system.
+>
+> This requirement is an architectural constraint, not a preference or a later polish task. Do not weaken it for convenience, implementation speed or because an animation library makes authored clips easier.
+
+
 **The creature will have no pre-authored animation clips. All movement and poses must be calculated procedurally.**
 
 This applies to:
@@ -315,6 +320,19 @@ This applies to:
 - swimming.
 
 Do not create conventional keyframed animation clips as substitutes for the procedural system.
+
+The word **procedural** here means live runtime calculation, not merely that code starts or blends a prebuilt animation.
+
+Strict implementation rules:
+- Do not add animation JSON clips, keyframe tracks, timelines, animation controllers that play authored sequences, canned movement states or stored pose sequences.
+- Do not use fixed looping sine-wave offsets as the final body-motion solution. A limited oscillatory term may only be used as a physically grounded secondary effect inside the full controller; it must not replace path following, inertia, collision response or segment dynamics.
+- The head's movement path and physical state drive the body. Each segment follows the recent path at its own spacing, with tangent-based orientation, delayed response, inertia, damping and controlled compression / extension.
+- Jaw and feeler motion is calculated from live targets, contacts and physical response, not selected from a list of prebuilt poses.
+- A rendering or model library may be used only for geometry, rig access and rendering features such as emissive layers. It must not own, define or play the creature's movement. Its animation-clip pipeline is not part of this project's architecture.
+- The current simple sine-based offsets in the 0.1.0 prototype are temporary visual test movement only. They are explicitly **not** the accepted final procedural system and must be replaced.
+
+**Reference standard:** use the articulated movement and physical interaction quality sought in Create: Kraken as a technical quality reference: convincing runtime procedural movement, precise body-part hitboxes and real physical contact behavior. The implementation must still be designed for this project's Forge 1.20.1 target; do not blindly copy code written for another Minecraft version.
+
 
 ### Segment movement
 
@@ -345,6 +363,18 @@ The target is highly polished, convincing movement comparable to high-end game c
 Burrowing, hiding in walls, emerging, lunging and swimming should share the same procedural foundation. Their target paths and surface orientations differ, but the underlying five-segment body controller should remain common.
 
 ## 13. Segment Hitboxes and Contact
+
+### Required hitbox and physics layers
+
+The finished creature requires both of the following. They serve different purposes and neither can be replaced by the entity's root AABB:
+
+1. **Interaction / hit-detection hitboxes:** accurate body-part volumes associated with the head and each major segment. They must follow the current procedural transforms and support the correct local segment being contacted or hit.
+2. **Physical collision volumes:** runtime body volumes used for actual physical response against terrain and nearby entities. They must produce local contact, repulsion, obstruction response and movement constraints rather than treating the whole creature as one point or one oversized box.
+
+Both layers must remain aligned with the visible procedural body. They may share segment transform data, but their purposes must remain explicit; do not collapse them into one giant AABB. The exact shapes and broad-phase optimization can be chosen during implementation, but accurate per-part behavior and physical interaction are requirements, not optional polish.
+
+The root entity AABB may remain compact for Minecraft entity bookkeeping. Inflating a render-culling box does not count as implementing physical collision or segment hitboxes.
+
 
 The creature must not rely on one enormous AABB as the sole hitbox for its entire long body.
 
@@ -458,6 +488,10 @@ These are genuine unresolved implementation details. They should remain open unt
 - The creature should behave like an animal, not a mechanical boss.
 - Keep the AI relatively simple; invest in high-quality body motion.
 - All motion and poses must be procedural. No pre-authored animation clips.
+- Fully procedural means runtime-computed motion only: no authored clips, keyframes, timelines, canned poses or fixed-loop substitutes.
+- The final creature requires precise per-part interaction hitboxes and separate physical collision volumes that follow the procedural body.
+- Rendering libraries may render the rig and emissive textures, but they must not own or play movement.
+
 - Five large segments are the current model foundation.
 - Do not replace the segment system with one huge AABB.
 - Do not use permanent unrestricted noclip.
@@ -471,4 +505,4 @@ These are genuine unresolved implementation details. They should remain open unt
 
 ---
 
-**Current implementation status (0.1.0):** The first Forge 1.20.1 swimming prototype has been added to the repository. It includes the registered water entity, deep-ocean spawn modifier, spawn egg, GeckoLib model renderer, procedural segment and feeler movement, and the emissive glow-mask layer. The Windows / Java 17 / Gradle 8.8 Actions workflow is active. A successful CI build and an in-game visual test must be recorded separately; source-code presence alone does not confirm that the creature has been tested in a live client.
+**Current implementation status (0.1.0):** The first Forge 1.20.1 swimming prototype has been added to the repository. It includes the registered water entity, deep-ocean spawn modifier, spawn egg, current rig/model rendering and the emissive glow-mask layer. The current code applies simple time-based bone offsets as a temporary visual movement test; this is **not** the finished procedural motion controller and must not be presented as one. The entity currently has only its compact root AABB (3.5×4.0); articulated per-segment hit-detection hitboxes and separate physical collision volumes have not yet been implemented. GeckoLib is currently used for model / rig rendering and the glow layer, but its authored animation-clip system is explicitly excluded from the project architecture. The Windows / Java 17 / Gradle 8.8 Actions workflow is active. A successful CI build and an in-game visual test must be recorded separately; source-code presence alone does not confirm that the creature has been tested in a live client.

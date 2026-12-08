@@ -1,9 +1,11 @@
 package com.xine.wompwomp;
 
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
@@ -13,6 +15,7 @@ import java.util.List;
 public final class WormCollisionHandler {
     private static final int MAX_CORRECTION_PASSES = 4;
     private static final double CONTACT_EPSILON = 0.002;
+    private static final double SEARCH_RADIUS = 23.0;
 
     private WormCollisionHandler() {
     }
@@ -22,14 +25,25 @@ public final class WormCollisionHandler {
         if (event.phase != TickEvent.Phase.END) {
             return;
         }
+        resolveLivingEntity(event.player);
+    }
 
-        Player player = event.player;
-        if (player.level().isClientSide || !player.isAlive() || player.isSpectator()) {
+    @SubscribeEvent
+    public static void onLivingTick(LivingEvent.LivingTickEvent event) {
+        LivingEntity entity = event.getEntity();
+        if (entity instanceof Player || entity instanceof BobbitWormEntity) {
+            return;
+        }
+        resolveLivingEntity(entity);
+    }
+
+    private static void resolveLivingEntity(LivingEntity target) {
+        if (target.level().isClientSide || !target.isAlive() || target.isSpectator()) {
             return;
         }
 
-        AABB searchBounds = player.getBoundingBox().inflate(23.0);
-        List<BobbitWormEntity> worms = player.level().getEntitiesOfClass(
+        AABB searchBounds = target.getBoundingBox().inflate(SEARCH_RADIUS);
+        List<BobbitWormEntity> worms = target.level().getEntitiesOfClass(
                 BobbitWormEntity.class,
                 searchBounds,
                 worm -> worm.isAlive() && !worm.isRemoved()
@@ -39,16 +53,16 @@ public final class WormCollisionHandler {
         }
 
         for (int pass = 0; pass < MAX_CORRECTION_PASSES; pass++) {
-            AABB playerBounds = player.getBoundingBox();
+            AABB targetBounds = target.getBoundingBox();
             Contact best = null;
 
             for (BobbitWormEntity worm : worms) {
                 for (WormHitboxRig.WorldHitbox hitbox : WormHitboxRig.transform(worm, 1.0F)) {
-                    if (!hitbox.bounds().intersects(playerBounds)) {
+                    if (!hitbox.bounds().intersects(targetBounds)) {
                         continue;
                     }
 
-                    var penetration = hitbox.penetration(playerBounds);
+                    var penetration = hitbox.penetration(targetBounds);
                     if (penetration.isEmpty()) {
                         continue;
                     }
@@ -65,21 +79,21 @@ public final class WormCollisionHandler {
             }
 
             Vec3 correction = best.normal().scale(best.depth() + CONTACT_EPSILON);
-            AABB correctedBounds = playerBounds.move(correction);
-            if (!player.level().noCollision(player, correctedBounds)) {
+            AABB correctedBounds = targetBounds.move(correction);
+            if (!target.level().noCollision(target, correctedBounds)) {
                 break;
             }
 
-            player.setPos(
-                    player.getX() + correction.x,
-                    player.getY() + correction.y,
-                    player.getZ() + correction.z
+            target.setPos(
+                    target.getX() + correction.x,
+                    target.getY() + correction.y,
+                    target.getZ() + correction.z
             );
 
-            Vec3 velocity = player.getDeltaMovement();
+            Vec3 velocity = target.getDeltaMovement();
             double inwardVelocity = velocity.dot(best.normal());
             if (inwardVelocity < 0.0) {
-                player.setDeltaMovement(velocity.subtract(best.normal().scale(inwardVelocity)));
+                target.setDeltaMovement(velocity.subtract(best.normal().scale(inwardVelocity)));
             }
         }
     }

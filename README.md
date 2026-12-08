@@ -4,7 +4,7 @@ A deep-ocean creature project for **Minecraft 1.20.1 Forge**.
 
 The creature is a large segmented marine ambush predator. The long-term design requires fully runtime-computed body movement, accurate articulated hitboxes, physical collision response, sensory feelers, burrowing and grabbing. Authored animation clips and keyframes are strictly prohibited.
 
-## Current prototype: 0.2.4 native procedural swimmer
+## Current prototype: 0.2.5 native procedural swimmer
 
 The first prototype establishes the creature in the world as a swimming entity.
 
@@ -61,9 +61,9 @@ gradle --no-daemon build
 
 The GitHub Actions workflow builds on `windows-2022` with Java 17 and uploads the resulting mod JAR as a workflow artifact.
 
-## Not in 0.2.4 yet
+## Not in 0.2.5 yet
 
-Burrowing, wall hiding, terrain modification, the dedicated Abyss biome, marine snow, detection, attacks, grabbing and passenger capture remain planned work. The current rig exposes exact OBB overlap and ray-segment queries from the same model geometry used by the renderer. Player and living-entity separation uses the immutable server snapshot. Vanilla crosshair selection and damage routing through individual OBBs are not yet connected. This still needs in-game multiplayer testing and tuning.
+Burrowing, wall hiding, terrain modification, the dedicated Abyss biome, marine snow, detection, attacks, grabbing and passenger capture remain planned work. The current rig exposes exact OBB overlap and ray-segment queries from the same model geometry used by the renderer. Player and living-entity separation uses the immutable server snapshot. Block-contact correction damps tangential node velocity and removes inward normal velocity with low restitution. Vanilla crosshair selection and damage routing through individual OBBs are not yet connected. This still needs in-game multiplayer testing and tuning.
 
 ## Project specification
 

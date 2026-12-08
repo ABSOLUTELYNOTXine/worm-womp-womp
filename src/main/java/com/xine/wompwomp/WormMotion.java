@@ -8,6 +8,8 @@ import org.joml.Vector3f;
 public final class WormMotion {
     public static final int NODE_COUNT = 6;
     public static final double REST_LENGTH = 37.0 / 16.0;
+    private static final double CONTACT_FRICTION = 0.16;
+    private static final double CONTACT_RESTITUTION = 0.025;
 
     private final Vec3[] positions = new Vec3[NODE_COUNT];
     private final Vec3[] previousPositions = new Vec3[NODE_COUNT];
@@ -77,16 +79,38 @@ public final class WormMotion {
 
     public void applyContact(BobbitWormEntity entity, int nodeIndex, Vec3 correction) {
         int index = Math.max(0, Math.min(NODE_COUNT - 1, nodeIndex));
+        if (correction.lengthSqr() < 1.0E-12) {
+            return;
+        }
+
+        Vec3 contactNormal = correction.normalize();
         if (index == 0) {
             Vec3 moved = entity.position().add(correction);
             entity.setPos(moved.x, moved.y, moved.z);
             positions[0] = moved;
             previousPositions[0] = moved;
+            entity.setDeltaMovement(resolveContactVelocity(entity.getDeltaMovement(), contactNormal));
             return;
         }
 
+        Vec3 velocity = positions[index].subtract(previousPositions[index]);
         positions[index] = positions[index].add(correction);
-        previousPositions[index] = previousPositions[index].add(correction);
+        previousPositions[index] = positions[index].subtract(
+                resolveContactVelocity(velocity, contactNormal)
+        );
+    }
+
+    private static Vec3 resolveContactVelocity(Vec3 velocity, Vec3 contactNormal) {
+        double normalVelocity = velocity.dot(contactNormal);
+        Vec3 tangentVelocity = velocity
+                .subtract(contactNormal.scale(normalVelocity))
+                .scale(1.0 - CONTACT_FRICTION);
+        Vec3 resolvedNormalVelocity = contactNormal.scale(
+                normalVelocity < 0.0
+                        ? -normalVelocity * CONTACT_RESTITUTION
+                        : normalVelocity
+        );
+        return tangentVelocity.add(resolvedNormalVelocity);
     }
 
     public CompoundTag writeSyncData(BobbitWormEntity entity) {

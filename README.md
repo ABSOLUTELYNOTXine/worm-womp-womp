@@ -4,17 +4,19 @@ A deep-ocean creature project for **Minecraft 1.20.1 Forge**.
 
 The creature is a large segmented marine ambush predator. The long-term design requires fully runtime-computed body movement, accurate articulated hitboxes, physical collision response, sensory feelers, burrowing and grabbing. Authored animation clips and keyframes are strictly prohibited.
 
-## Current prototype: 0.1.0
+## Current prototype: native procedural swimmer
 
 The first prototype establishes the creature in the world as a swimming entity.
 
-- Forge 1.20.1; GeckoLib 4.4.5 is currently used for model / rig rendering and the emissive layer, not as the movement system
+- Forge 1.20.1 with no GeckoLib dependency
 - Registered Bobbit Worm entity and a creative-tab spawn egg
 - Natural spawning in deep-ocean biomes, below Y = -30
-- Water-bound movement, random swimming and smooth swimming look control
-- Temporary code-driven bone offsets for a basic visual test; this is not the final procedural motion system
-- Separate emissive glow-mask texture for the feeler markings
-- No authored animation clips or keyframes
+- Intermittent swimming bursts separated by idle periods
+- Native Blockbench model renderer with runtime body-segment transforms
+- Six-node body follow simulation with segment spacing, inertia and noise-driven secondary motion
+- Model-derived oriented hitboxes with SAT overlap tests and player penetration correction
+- Separate full-bright emissive pass for the glow-mask texture
+- No authored animation clips, keyframes or canned movement sequences
 
 Use the spawn egg, or run:
 
@@ -34,13 +36,13 @@ GeckoLib or another rendering library may only assist with geometry / rig render
 
 - `bobbit_worm.bbmodel`: current Blockbench source
 - `bobbit_worm.png`: base texture
-- `bobbit_worm_glow.png`: glow-mask source; packaged as GeckoLib's `_glowmask` texture
+- `bobbit_worm_glow.png`: glow-mask source rendered by the native full-bright emissive pass
 
-The committed model contains **45 cubes and 16 bone groups**. The current outliner and pivot information are recorded in [PROJECT_SPEC.md](PROJECT_SPEC.md).
+The committed model contains **45 cubes and 16 bone groups**. Its Blockbench source is packaged as a runtime resource; both rendering and hitbox geometry are derived from the same model.
 
 ## Build
 
-**Target:** Minecraft 1.20.1, Forge 47.4.28, Java 17. GeckoLib 4.4.5 is currently a model / rendering dependency only; its animation-clip system is not part of the design.
+**Target:** Minecraft 1.20.1, Forge 47.4.28, Java 17. No external animation or model-rendering library is required.
 
 With Gradle 8.8 installed:
 
@@ -52,7 +54,7 @@ The GitHub Actions workflow builds on `windows-2022` with Java 17 and uploads th
 
 ## Not in 0.1.0 yet
 
-Burrowing, wall hiding, terrain modification, the dedicated Abyss biome, marine snow, detection, attacks, grabbing, passenger capture and runtime segment hitboxes remain planned work. The current swimming prototype is only a first integration base. Its simple code-driven bone sway is temporary and does not satisfy the final procedural-motion requirement. Accurate segment hitboxes, physical collision volumes and the full runtime procedural body controller are still required.
+Burrowing, wall hiding, terrain modification, the dedicated Abyss biome, marine snow, detection, attacks, grabbing, passenger capture and runtime segment hitboxes remain planned work. The current prototype has a no-physics 0.01×0.01 root tracking anchor. Its separate body hitboxes are generated from the Blockbench cubes and resolve player penetration. Block collision response, non-player entity collision, burrowing, wall hiding, attacks, grabbing and capture remain future stages.
 
 ## Project specification
 

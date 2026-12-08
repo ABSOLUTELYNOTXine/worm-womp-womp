@@ -19,6 +19,7 @@ public final class ModelValidationMain {
         WormHitboxRig.validateSelfCollisionMath();
         validateContactResponse();
         validateSpringResponse();
+        validateFlexibleContactTorque();
         validateSmoothMovement();
         if (WormMotion.springJointCount() != 7) {
             throw new IllegalStateException("Expected six independently simulated feeler joints and a spring tail tip");
@@ -122,6 +123,25 @@ public final class ModelValidationMain {
                 || Math.abs(bounded.angle().y) > 0.68
                 || Math.abs(bounded.angle().z) > 0.68) {
             throw new IllegalStateException("Spring joint exceeded its configured articulation limit");
+        }
+    }
+
+    private static void validateFlexibleContactTorque() {
+        Vec3 outwardTorque = WormMotion.contactTorque(
+                new Vec3(1.0, 0.0, 0.0),
+                Vec3.ZERO,
+                new org.joml.Quaternionf(),
+                new Vec3(0.0, 1.0, 0.0)
+        );
+        Vec3 reversedTorque = WormMotion.contactTorque(
+                new Vec3(1.0, 0.0, 0.0),
+                Vec3.ZERO,
+                new org.joml.Quaternionf(),
+                new Vec3(0.0, -1.0, 0.0)
+        );
+        if (Math.abs(outwardTorque.z - 1.0) > 1.0E-6
+                || Math.abs(reversedTorque.z + 1.0) > 1.0E-6) {
+            throw new IllegalStateException("Flexible appendage contact torque is not directed away from the contact force");
         }
     }
 

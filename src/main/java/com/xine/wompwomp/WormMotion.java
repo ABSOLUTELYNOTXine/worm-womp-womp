@@ -163,10 +163,12 @@ public final class WormMotion {
             return;
         }
 
-        Quaternionf inverseAttachment = new Quaternionf(attachmentRotation).conjugate();
-        Vec3 localForce = rotate(outwardDirection.normalize(), inverseAttachment);
-        Vec3 localArm = rotate(contactPoint.subtract(attachmentPivot), inverseAttachment);
-        Vec3 torque = localArm.cross(localForce);
+        Vec3 torque = contactTorque(
+                contactPoint,
+                attachmentPivot,
+                attachmentRotation,
+                outwardDirection
+        );
         if (torque.lengthSqr() < 1.0E-8) {
             torque = new Vec3(localForce.z, -localForce.x * 0.22, -localForce.x);
         }
@@ -189,6 +191,21 @@ public final class WormMotion {
             SpringJoint child = springJoints[jointIndex + 1];
             child.velocity = clampVector(child.velocity.add(impulse.scale(0.16)), 0.20);
         }
+    }
+
+    static Vec3 contactTorque(
+            Vec3 contactPoint,
+            Vec3 attachmentPivot,
+            Quaternionf attachmentRotation,
+            Vec3 outwardDirection
+    ) {
+        if (outwardDirection.lengthSqr() < 1.0E-10) {
+            return Vec3.ZERO;
+        }
+        Quaternionf inverseAttachment = new Quaternionf(attachmentRotation).conjugate();
+        Vec3 localForce = rotate(outwardDirection.normalize(), inverseAttachment);
+        Vec3 localArm = rotate(contactPoint.subtract(attachmentPivot), inverseAttachment);
+        return localArm.cross(localForce);
     }
 
     private Quaternionf parentAppendageRotation(int jointIndex) {

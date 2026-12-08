@@ -97,7 +97,7 @@ public final class WormHitboxRig {
 
                 result.add(new WorldHitbox(
                         name,
-                        nodeIndex,
+                        WormMotion.contactNodeIndexForBone(name),
                         cube.name(),
                         volumeType,
                         worldCenter,

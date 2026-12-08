@@ -87,7 +87,10 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
                 Vec3 bodyOrigin = entity.getPosition(partialTick)
                         .add(rotate(new Vec3(0.0, -55.5 / 16.0, 0.0), entity.motion().headRotation(entity)));
                 Vec3 localOffset = rotate(node.subtract(bodyOrigin), inverseHead).scale(16.0);
-                Quaternionf segmentRotation = entity.motion().segmentRotation(entity, nodeIndex, partialTick);
+                int linkIndex = WormMotion.linkIndexForBone(child.name());
+                Quaternionf segmentRotation = linkIndex < 0
+                        ? entity.motion().headRotation(entity)
+                        : entity.motion().linkRotation(entity, linkIndex, partialTick);
                 Quaternionf localRotation = new Quaternionf(inverseHead).mul(segmentRotation);
 
                 poseStack.pushPose();

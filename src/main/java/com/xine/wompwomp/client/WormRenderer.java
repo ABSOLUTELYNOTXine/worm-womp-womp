@@ -52,7 +52,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
             return;
         }
 
-        Quaternionf headRotation = entity.motion().headRotation(entity);
+        Quaternionf headRotation = entity.motion().headRotation(entity, partialTick);
         Quaternionf inverseHead = new Quaternionf(headRotation).conjugate();
         Vec3 bodyOffset = rotate(new Vec3(0.0, -55.5 / 16.0, 0.0), headRotation);
         poseStack.pushPose();
@@ -61,6 +61,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
         poseStack.scale(1.0F / 16.0F, 1.0F / 16.0F, 1.0F / 16.0F);
 
         renderBody(body, entity, partialTick, poseStack, bufferSource, packedLight, inverseHead, false);
+        renderBody(body, entity, partialTick, poseStack, bufferSource, LightTexture.FULL_BRIGHT, inverseHead, true);
         renderBody(body, entity, partialTick, poseStack, bufferSource, LightTexture.FULL_BRIGHT, inverseHead, true);
 
         poseStack.popPose();
@@ -141,7 +142,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
     ) {
         ResourceLocation texture = emissive ? GLOW_TEXTURE : BASE_TEXTURE;
         RenderType renderType = emissive
-                ? RenderType.entityTranslucentEmissive(texture)
+                ? RenderType.eyes(texture)
                 : RenderType.entityCutoutNoCull(texture);
         VertexConsumer consumer = bufferSource.getBuffer(renderType);
 
@@ -150,7 +151,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
                     entity.motion().poseForBone(entity, child.name(), partialTick);
             if (segmentPose != null) {
                 Vec3 bodyOrigin = entity.getPosition(partialTick)
-                        .add(rotate(new Vec3(0.0, -55.5 / 16.0, 0.0), entity.motion().headRotation(entity)));
+                        .add(rotate(new Vec3(0.0, -55.5 / 16.0, 0.0), entity.motion().headRotation(entity, partialTick)));
                 Vec3 localOffset = rotate(segmentPose.start().subtract(bodyOrigin), inverseHead).scale(16.0);
                 Quaternionf localRotation = new Quaternionf(inverseHead).mul(segmentPose.rotation());
 

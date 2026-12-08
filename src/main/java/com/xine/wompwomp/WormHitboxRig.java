@@ -100,6 +100,33 @@ public final class WormHitboxRig {
                 || Math.abs(first.directionalCompliance(new Vec3(0.0, 1.0, 0.0)) - 0.20) > 1.0E-6) {
             throw new IllegalStateException("Oriented self-collision SAT or directional compliance validation failed");
         }
+        WorldHitbox adjacentBody = new WorldHitbox(
+                "seg_02", 1, 1, 3, "shell", "seg_02",
+                PartKind.BODY, new Vec3(0.1, 0.2, 0.3), VolumeType.PHYSICAL,
+                new Vec3(0.5, 0.0, 0.0), new Vec3(1.0, 1.0, 1.0), new Quaternionf()
+        );
+        WorldHitbox feelerMid = new WorldHitbox(
+                "head", 0, 0, 4, "mid", "feel_1_mid",
+                PartKind.FLEXIBLE, new Vec3(0.5, 0.5, 0.5), VolumeType.PHYSICAL,
+                Vec3.ZERO, new Vec3(0.5, 0.5, 0.5), new Quaternionf()
+        );
+        WorldHitbox feelerTip = new WorldHitbox(
+                "head", 0, 0, 5, "tip", "feel_1_tip",
+                PartKind.FLEXIBLE, new Vec3(0.7, 0.7, 0.7), VolumeType.PHYSICAL,
+                Vec3.ZERO, new Vec3(0.5, 0.5, 0.5), new Quaternionf()
+        );
+        WorldHitbox otherFeeler = new WorldHitbox(
+                "head", 0, 0, 6, "tip", "feel_2_tip",
+                PartKind.FLEXIBLE, new Vec3(0.7, 0.7, 0.7), VolumeType.PHYSICAL,
+                Vec3.ZERO, new Vec3(0.5, 0.5, 0.5), new Quaternionf()
+        );
+        if (!shouldSkipSelfPair(first, adjacentBody)
+                || shouldSkipSelfPair(feelerMid, otherFeeler)
+                || !shouldSkipSelfPair(feelerMid, feelerTip)
+                || !shouldSkipSelfPair(feelerMid, first)
+                || shouldSkipSelfPair(feelerMid, overlapping)) {
+            throw new IllegalStateException("Self-collision joint exclusions or flexible-part collision rules are invalid");
+        }
     }
 
     public static int groupCount() {
@@ -312,7 +339,7 @@ public final class WormHitboxRig {
                 WorldHitbox first = hitboxes.get(i);
                 for (int j = i + 1; j < hitboxes.size(); j++) {
                     WorldHitbox second = hitboxes.get(j);
-                    if (Math.abs(first.segmentIndex() - second.segmentIndex()) <= 1) {
+                    if (shouldSkipSelfPair(first, second)) {
                         continue;
                     }
                     if (!first.bounds().intersects(second.bounds())) {
@@ -369,9 +396,69 @@ public final class WormHitboxRig {
                             overlap.normal(),
                             overlap.depth()
                     );
+                } else if (first.isFlexible() && second.isFlexible()) {
+                    motion.applyFlexibleContact(
+                            entity,
+                            first.attachment(),
+                            overlap.normal().scale(-1.0),
+                            overlap.depth()
+                    );
+                    motion.applyFlexibleContact(
+                            entity,
+                            second.attachment(),
+                            overlap.normal(),
+                            overlap.depth()
+                    );
                 }
             }
         }
+    }
+
+    private static boolean shouldSkipSelfPair(WorldHitbox first, WorldHitbox second) {
+        if (first.kind() == PartKind.BODY && second.kind() == PartKind.BODY) {
+            return Math.abs(first.segmentIndex() - second.segmentIndex()) <= 1;
+        }
+
+        if (first.isFlexible() && second.isFlexible()) {
+            int firstChain = feelerChainIndex(first.attachment());
+            int secondChain = feelerChainIndex(second.attachment());
+            if (firstChain >= 0 && firstChain == secondChain) {
+                return Math.abs(feelerLinkIndex(first.attachment())
+                        - feelerLinkIndex(second.attachment())) <= 1;
+            }
+            return false;
+        }
+
+        if (first.isFlexible() && second.kind() == PartKind.BODY) {
+            return Math.abs(first.segmentIndex() - second.segmentIndex()) <= 1;
+        }
+        if (second.isFlexible() && first.kind() == PartKind.BODY) {
+            return Math.abs(first.segmentIndex() - second.segmentIndex()) <= 1;
+        }
+        return true;
+    }
+
+    private static int feelerChainIndex(String attachment) {
+        if (attachment.startsWith("feel_1")) {
+            return 1;
+        }
+        if (attachment.startsWith("feel_2")) {
+            return 2;
+        }
+        if (attachment.startsWith("feel_3")) {
+            return 3;
+        }
+        return -1;
+    }
+
+    private static int feelerLinkIndex(String attachment) {
+        if (attachment.endsWith("_tip")) {
+            return 2;
+        }
+        if (attachment.endsWith("_mid")) {
+            return 1;
+        }
+        return 0;
     }
 
     private record ContactPair(

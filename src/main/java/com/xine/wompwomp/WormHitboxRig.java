@@ -39,8 +39,8 @@ public final class WormHitboxRig {
                 Vec3 size = cube.to().subtract(cube.from());
                 return size.x >= 0.05 && size.y >= 0.05 && size.z >= 0.05;
             });
-            if (!hasVolume) {
-                throw new IllegalStateException("Segment has no usable hitbox volume: " + name);
+            if (!hasVolume || primaryBodyCube(bone) == null) {
+                throw new IllegalStateException("Segment is missing interaction or physical volume: " + name);
             }
         }
     }

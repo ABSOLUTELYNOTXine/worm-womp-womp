@@ -153,9 +153,22 @@ public final class WormMotion {
             return;
         }
 
-        Quaternionf parentRotation = attachment.equals("tail_tip")
-                ? segmentPose(entity, NODE_COUNT - 1, 1.0F).rotation()
-                : headRotation(entity);
+        Quaternionf parentAppendageRotation = new Quaternionf();
+        Quaternionf parentRotation;
+        if (attachment.equals("tail_tip")) {
+            parentRotation = segmentPose(entity, NODE_COUNT - 1, 1.0F).rotation();
+        } else {
+            parentRotation = headRotation(entity);
+            if (attachment.startsWith("feel_") && attachment.endsWith("_tip") && jointIndex > 0) {
+                Vec3 parentAngle = springJoints[jointIndex - 1].angle;
+                parentAppendageRotation.rotationZYX(
+                        (float) parentAngle.z,
+                        (float) parentAngle.y,
+                        (float) parentAngle.x
+                );
+                parentRotation.mul(parentAppendageRotation);
+            }
+        }
         Vec3 localForce = rotate(outwardDirection.normalize(), new Quaternionf(parentRotation).conjugate());
         Vec3 torque = new Vec3(localForce.z, 0.0, -localForce.x);
         if (torque.lengthSqr() < 1.0E-8) {
@@ -174,7 +187,8 @@ public final class WormMotion {
 
         if (attachment.endsWith("_tip") && jointIndex > 0 && jointIndex < 6) {
             SpringJoint parent = springJoints[jointIndex - 1];
-            parent.velocity = clampVector(parent.velocity.add(impulse.scale(0.17)), 0.22);
+            Vec3 parentImpulse = rotate(impulse, parentAppendageRotation).scale(0.17);
+            parent.velocity = clampVector(parent.velocity.add(parentImpulse), 0.22);
         } else if (attachment.endsWith("_mid") && jointIndex < 6) {
             SpringJoint child = springJoints[jointIndex + 1];
             child.velocity = clampVector(child.velocity.add(impulse.scale(0.11)), 0.20);

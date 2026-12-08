@@ -163,24 +163,6 @@ public final class WormMotion {
         return rotationFromForward(direction);
     }
 
-    public Quaternionf segmentRotation(BobbitWormEntity entity, int nodeIndex, float partialTick) {
-        if (nodeIndex <= 0) {
-            return headRotation(entity);
-        }
-
-        int index = Math.min(NODE_COUNT - 1, nodeIndex);
-        Vec3 previous = nodePosition(entity, index - 1, partialTick);
-        Vec3 current = nodePosition(entity, index, partialTick);
-        Vec3 next = index < NODE_COUNT - 1
-                ? nodePosition(entity, index + 1, partialTick)
-                : current.subtract(previous.subtract(current));
-        Vec3 forward = previous.subtract(next);
-        if (forward.lengthSqr() < 1.0E-8) {
-            forward = previous.subtract(current);
-        }
-        return rotationFromForward(forward);
-    }
-
     public Quaternionf linkRotation(BobbitWormEntity entity, int linkIndex, float partialTick) {
         int index = Math.max(0, Math.min(NODE_COUNT - 1, linkIndex));
         Vec3 front = nodePosition(entity, index, partialTick);

@@ -29,6 +29,22 @@ public final class WormHitboxRig {
     private WormHitboxRig() {
     }
 
+    public static void validate() {
+        for (String name : SEGMENT_NAMES) {
+            WormGeometry.Bone bone = WormGeometry.findBone(name);
+            if (bone == null) {
+                throw new IllegalStateException("Missing hitbox bone: " + name);
+            }
+            boolean hasVolume = bone.cubes().stream().anyMatch(cube -> {
+                Vec3 size = cube.to().subtract(cube.from());
+                return size.x >= 0.05 && size.y >= 0.05 && size.z >= 0.05;
+            });
+            if (!hasVolume) {
+                throw new IllegalStateException("Segment has no usable hitbox volume: " + name);
+            }
+        }
+    }
+
     public static List<WorldHitbox> transform(BobbitWormEntity entity, float partialTick) {
         List<WorldHitbox> result = new ArrayList<>();
         WormGeometry.Model model = WormGeometry.model();

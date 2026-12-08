@@ -79,7 +79,7 @@ These are the current pivot coordinates in the committed `bobbit_worm.bbmodel`. 
 |---|---:|
 | root | (0, 0, 0) |
 | body | (24.5, -115.5, -1.5) |
-| head | (24.5, -23, -1.5) |
+| head | (24.5, -60, -1.5) |
 | seg_02 | (24.5, -60, -1.5) |
 | seg_03 | (24.5, -97, -1.5) |
 | seg_4 | (26, -134, -1.5) |
@@ -97,7 +97,7 @@ These are the current pivot coordinates in the committed `bobbit_worm.bbmodel`. 
 Rigging rules:
 - `root` is the stable model root.
 - `body` is the common parent for overall body orientation, including alignment for floor and wall hiding.
-- The five main body groups (`head`, `seg_02` through `seg_05`) are siblings under `body`, not nested into a transform chain. `tail` is also a sibling.
+- The five large body-segment groups (`seg_02` through `seg_06`) are siblings under `body`, not nested into a transform chain. `head` and `tail` are also siblings.
 - The body segments are placed by the procedural path controller, so avoid accumulated parent rotations from a bone chain.
 - The two maxilla groups stay independent from the main jaw groups.
 - Each feeler is an independent group.
@@ -510,4 +510,4 @@ These are genuine unresolved implementation details. They should remain open unt
 
 ---
 
-**Current implementation status (0.2.0 native procedural prototype):** GeckoLib has been removed from the build, runtime metadata and source tree. The creature is rendered directly from the packaged Blockbench source by a project-owned renderer, including a separate full-bright glow-mask pass. The root Entity uses a 0.01×0.01, no-physics AABB as a server/client tracking anchor only; it is non-pushable, non-pickable and does not participate in physical collision. Swimming alternates idle periods and short swim bursts. The body uses a six-node runtime follow simulation with fixed segment spacing, inertia and smooth noise-driven secondary motion; the client interpolates synchronized node offsets. The native hitbox rig derives oriented boxes from the actual Blockbench cubes and uses SAT overlap tests. Block contacts are resolved against Minecraft voxel shapes by correcting the corresponding body node. Player and other living-entity penetration is corrected against the articulated body hitboxes. Burrowing, wall attachment, attacks, grabbing, passenger capture, multiplayer stability and visual correctness in a live client remain unverified or not yet implemented. CI success and in-game testing must be recorded separately.
+**Current implementation status (0.2.0 native procedural prototype):** GeckoLib has been removed from the build, runtime metadata and source tree. The creature is rendered directly from the packaged Blockbench source by a project-owned renderer, including a separate full-bright glow-mask pass. The root Entity uses a 0.01×0.01, no-physics AABB as a server/client tracking anchor only; it is non-pushable, non-pickable and does not participate in physical collision. Swimming alternates idle periods and short swim bursts. The body uses a six-node runtime follow simulation with fixed segment spacing, inertia and smooth noise-driven secondary motion; the client interpolates synchronized node offsets. The native rig now has two independent volume sets: detailed per-cube interaction hitboxes, and one primary body collider per segment for physical contacts. Both derive from the same Blockbench rig and use oriented-box SAT tests. Physical contacts are resolved against Minecraft voxel shapes by correcting the corresponding body node; players and other living entities are resolved against the physical collider set. Burrowing, wall attachment, attacks, grabbing, passenger capture, multiplayer stability and visual correctness in a live client remain unverified or not yet implemented. CI success and in-game testing must be recorded separately.

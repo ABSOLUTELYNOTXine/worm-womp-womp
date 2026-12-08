@@ -21,7 +21,6 @@ public final class ModelValidationMain {
         validateSpringResponse();
         validateFlexibleContactTorque();
         validateSmoothMovement();
-        validateStraightBodyFollow();
         if (WormMotion.springJointCount() != 7) {
             throw new IllegalStateException("Expected six independently simulated feeler joints and a spring tail tip");
         }
@@ -187,27 +186,6 @@ public final class ModelValidationMain {
         }
     }
 
-    private static void validateStraightBodyFollow() {
-        Vec3 curvedNode = new Vec3(0.0, 2.0, 0.0);
-        Vec3 head = Vec3.ZERO;
-        Vec3 heading = new Vec3(0.0, 0.0, -1.0);
-        Vec3 spineTarget = head.subtract(heading.scale(WormMotion.REST_LENGTH * 3.0));
-        Vec3 straightened = WormMotion.straightenTowardHeading(
-                curvedNode, head, heading, 3, 0.46
-        );
-        Vec3 previousDirection = new Vec3(1.0, 0.0, 0.0);
-        Vec3 reversedDirection = new Vec3(-1.0, 0.0, 0.0);
-        Vec3 limited = WormMotion.limitBendDirection(
-                previousDirection,
-                reversedDirection,
-                Math.toRadians(34.0)
-        );
-        if (straightened.distanceTo(spineTarget) >= curvedNode.distanceTo(spineTarget)
-                || limited.x < Math.cos(Math.toRadians(34.0)) - 1.0E-6) {
-            throw new IllegalStateException("Body spine straightening or curvature limit failed");
-        }
-    }
-
     private static void validateCollisionSnapshot() {
         List<WormHitboxRig.WorldHitbox> backing = new ArrayList<>();
         WormHitboxRig.CollisionSnapshot snapshot = new WormHitboxRig.CollisionSnapshot(
@@ -235,6 +213,20 @@ public final class ModelValidationMain {
             BufferedImage image = ImageIO.read(input);
             if (image == null || image.getWidth() != 512 || image.getHeight() != 512) {
                 throw new IllegalStateException("Invalid or unreadable 512x512 texture: " + path);
+            }
+            if (path.endsWith("bobbit_worm_glowmask.png")) {
+                int litPixels = 0;
+                for (int y = 0; y < image.getHeight(); y++) {
+                    for (int x = 0; x < image.getWidth(); x++) {
+                        if (((image.getRGB(x, y) >>> 24) & 0xFF) > 0) {
+                            litPixels++;
+                        }
+                    }
+                }
+                if (litPixels < 100) {
+                    throw new IllegalStateException("Glow mask is missing its feeler bands: only "
+                            + litPixels + " non-transparent pixels");
+                }
             }
         }
     }

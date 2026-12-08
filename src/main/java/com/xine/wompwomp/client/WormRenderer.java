@@ -62,7 +62,6 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
 
         renderBody(body, entity, partialTick, poseStack, bufferSource, packedLight, inverseHead, false);
         renderBody(body, entity, partialTick, poseStack, bufferSource, LightTexture.FULL_BRIGHT, inverseHead, true);
-        renderBody(body, entity, partialTick, poseStack, bufferSource, LightTexture.FULL_BRIGHT, inverseHead, true);
 
         poseStack.popPose();
         renderDebugHitboxes(entity, partialTick, poseStack, bufferSource);
@@ -142,7 +141,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
     ) {
         ResourceLocation texture = emissive ? GLOW_TEXTURE : BASE_TEXTURE;
         RenderType renderType = emissive
-                ? RenderType.entityTranslucentEmissive(texture)
+                ? RenderType.eyes(texture)
                 : RenderType.entityCutoutNoCull(texture);
         VertexConsumer consumer = bufferSource.getBuffer(renderType);
 
@@ -185,7 +184,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
             translatePivot(poseStack, cubePivot);
             applyRotation(poseStack, cube.rotation());
             translatePivot(poseStack, cubePivot.scale(-1.0));
-            renderCube(cube, bone.origin(), poseStack, consumer, packedLight);
+            renderCube(cube, bone.origin(), poseStack, consumer, packedLight, emissive);
             poseStack.popPose();
         }
 
@@ -213,7 +212,8 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
             Vec3 boneOrigin,
             PoseStack poseStack,
             VertexConsumer consumer,
-            int packedLight
+            int packedLight,
+            boolean emissive
     ) {
         Vec3 from = cube.from().subtract(boneOrigin);
         Vec3 to = cube.to().subtract(boneOrigin);
@@ -221,13 +221,14 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
         boolean flatY = Math.abs(cube.to().y - cube.from().y) < 1.0E-4;
         boolean flatZ = Math.abs(cube.to().z - cube.from().z) < 1.0E-4;
         double faceSeparation = 0.04;
+        double glowSurfaceOffset = emissive ? 0.04 : 0.0;
 
         renderFace(cube.faces().get("north"), new Vec3[]{
                 new Vec3(to.x, to.y, from.z),
                 new Vec3(from.x, to.y, from.z),
                 new Vec3(from.x, from.y, from.z),
                 new Vec3(to.x, from.y, from.z)
-        }, new Vec3(0.0, 0.0, -1.0), flatZ ? faceSeparation : 0.0,
+        }, new Vec3(0.0, 0.0, -1.0), glowSurfaceOffset + (flatZ ? faceSeparation : 0.0),
                 poseStack, consumer, packedLight);
 
         renderFace(cube.faces().get("east"), new Vec3[]{
@@ -235,7 +236,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
                 new Vec3(to.x, to.y, to.z),
                 new Vec3(to.x, from.y, to.z),
                 new Vec3(to.x, from.y, from.z)
-        }, new Vec3(1.0, 0.0, 0.0), flatX ? faceSeparation : 0.0,
+        }, new Vec3(1.0, 0.0, 0.0), glowSurfaceOffset + (flatX ? faceSeparation : 0.0),
                 poseStack, consumer, packedLight);
 
         renderFace(cube.faces().get("south"), new Vec3[]{
@@ -243,7 +244,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
                 new Vec3(to.x, to.y, to.z),
                 new Vec3(to.x, from.y, to.z),
                 new Vec3(from.x, from.y, to.z)
-        }, new Vec3(0.0, 0.0, 1.0), flatZ ? faceSeparation : 0.0,
+        }, new Vec3(0.0, 0.0, 1.0), glowSurfaceOffset + (flatZ ? faceSeparation : 0.0),
                 poseStack, consumer, packedLight);
 
         renderFace(cube.faces().get("west"), new Vec3[]{
@@ -251,7 +252,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
                 new Vec3(from.x, to.y, from.z),
                 new Vec3(from.x, from.y, from.z),
                 new Vec3(from.x, from.y, to.z)
-        }, new Vec3(-1.0, 0.0, 0.0), flatX ? faceSeparation : 0.0,
+        }, new Vec3(-1.0, 0.0, 0.0), glowSurfaceOffset + (flatX ? faceSeparation : 0.0),
                 poseStack, consumer, packedLight);
 
         renderFace(cube.faces().get("up"), new Vec3[]{
@@ -259,7 +260,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
                 new Vec3(to.x, to.y, from.z),
                 new Vec3(to.x, to.y, to.z),
                 new Vec3(from.x, to.y, to.z)
-        }, new Vec3(0.0, 1.0, 0.0), flatY ? faceSeparation : 0.0,
+        }, new Vec3(0.0, 1.0, 0.0), glowSurfaceOffset + (flatY ? faceSeparation : 0.0),
                 poseStack, consumer, packedLight);
 
         renderFace(cube.faces().get("down"), new Vec3[]{
@@ -267,7 +268,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
                 new Vec3(to.x, from.y, to.z),
                 new Vec3(to.x, from.y, from.z),
                 new Vec3(from.x, from.y, from.z)
-        }, new Vec3(0.0, -1.0, 0.0), flatY ? faceSeparation : 0.0,
+        }, new Vec3(0.0, -1.0, 0.0), glowSurfaceOffset + (flatY ? faceSeparation : 0.0),
                 poseStack, consumer, packedLight);
     }
 

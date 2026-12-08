@@ -46,8 +46,19 @@ public final class WormHitboxRig {
     }
 
     public static List<WorldHitbox> transform(BobbitWormEntity entity, float partialTick) {
+        return transform(entity, partialTick, VolumeType.INTERACTION);
+    }
+
+    public static List<WorldHitbox> transformPhysical(BobbitWormEntity entity, float partialTick) {
+        return transform(entity, partialTick, VolumeType.PHYSICAL);
+    }
+
+    private static List<WorldHitbox> transform(
+            BobbitWormEntity entity,
+            float partialTick,
+            VolumeType volumeType
+    ) {
         List<WorldHitbox> result = new ArrayList<>();
-        WormGeometry.Model model = WormGeometry.model();
 
         for (String name : SEGMENT_NAMES) {
             WormGeometry.Bone bone = WormGeometry.findBone(name);
@@ -62,7 +73,15 @@ public final class WormHitboxRig {
                     ? entity.motion().headRotation(entity)
                     : entity.motion().linkRotation(entity, linkIndex, partialTick);
 
-            for (WormGeometry.Cube cube : bone.cubes()) {
+            List<WormGeometry.Cube> selectedCubes;
+            if (volumeType == VolumeType.PHYSICAL) {
+                WormGeometry.Cube primary = primaryBodyCube(bone);
+                selectedCubes = primary == null ? List.of() : List.of(primary);
+            } else {
+                selectedCubes = bone.cubes();
+            }
+
+            for (WormGeometry.Cube cube : selectedCubes) {
                 Vec3 size = cube.to().subtract(cube.from());
                 if (size.x < 0.05 || size.y < 0.05 || size.z < 0.05) {
                     continue;
@@ -80,6 +99,7 @@ public final class WormHitboxRig {
                         name,
                         nodeIndex,
                         cube.name(),
+                        volumeType,
                         worldCenter,
                         size.scale(1.0 / 32.0),
                         worldRotation
@@ -90,10 +110,27 @@ public final class WormHitboxRig {
         return List.copyOf(result);
     }
 
+    private static WormGeometry.Cube primaryBodyCube(WormGeometry.Bone bone) {
+        WormGeometry.Cube primary = null;
+        double largestVolume = 0.0;
+        for (WormGeometry.Cube cube : bone.cubes()) {
+            Vec3 size = cube.to().subtract(cube.from());
+            if (size.x < 0.05 || size.y < 0.05 || size.z < 0.05) {
+                continue;
+            }
+            double volume = size.x * size.y * size.z;
+            if (volume > largestVolume) {
+                largestVolume = volume;
+                primary = cube;
+            }
+        }
+        return primary;
+    }
+
     public static void resolveBlockContacts(BobbitWormEntity entity, WormMotion motion) {
         Map<Integer, Penetration> deepestByNode = new HashMap<>();
 
-        for (WorldHitbox hitbox : transform(entity, 1.0F)) {
+        for (WorldHitbox hitbox : transformPhysical(entity, 1.0F)) {
             AABB bounds = hitbox.bounds();
             int minX = net.minecraft.util.Mth.floor(bounds.minX);
             int minY = net.minecraft.util.Mth.floor(bounds.minY);
@@ -158,6 +195,11 @@ public final class WormHitboxRig {
         return new Vec3(vector.x, vector.y, vector.z);
     }
 
+    public enum VolumeType {
+        INTERACTION,
+        PHYSICAL
+    }
+
     public record Penetration(Vec3 normal, double depth) {
     }
 
@@ -165,6 +207,7 @@ public final class WormHitboxRig {
         private final String segment;
         private final int segmentIndex;
         private final String part;
+        private final VolumeType volumeType;
         private final Vec3 center;
         private final Vec3 halfExtents;
         private final Vec3[] axes;
@@ -174,6 +217,7 @@ public final class WormHitboxRig {
                 String segment,
                 int segmentIndex,
                 String part,
+                VolumeType volumeType,
                 Vec3 center,
                 Vec3 halfExtents,
                 Quaternionf rotation
@@ -181,6 +225,7 @@ public final class WormHitboxRig {
             this.segment = segment;
             this.segmentIndex = segmentIndex;
             this.part = part;
+            this.volumeType = volumeType;
             this.center = center;
             this.halfExtents = halfExtents;
             this.axes = new Vec3[]{
@@ -214,6 +259,10 @@ public final class WormHitboxRig {
 
         public String part() {
             return part;
+        }
+
+        public VolumeType volumeType() {
+            return volumeType;
         }
 
         public Vec3 center() {

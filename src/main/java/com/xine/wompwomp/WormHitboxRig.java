@@ -130,7 +130,7 @@ public final class WormHitboxRig {
         if (!shouldSkipSelfPair(first, adjacentBody)
                 || shouldSkipSelfPair(feelerMid, otherFeeler)
                 || !shouldSkipSelfPair(feelerMid, feelerTip)
-                || !shouldSkipSelfPair(feelerMid, first)
+                || shouldSkipSelfPair(feelerMid, first)
                 || shouldSkipSelfPair(feelerMid, overlapping)) {
             throw new IllegalStateException("Self-collision joint exclusions or flexible-part collision rules are invalid");
         }

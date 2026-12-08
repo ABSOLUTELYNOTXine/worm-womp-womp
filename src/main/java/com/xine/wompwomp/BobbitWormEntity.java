@@ -1,8 +1,6 @@
 package com.xine.wompwomp;
 
-import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.EntityType;
@@ -10,8 +8,9 @@ import net.minecraft.world.entity.MobType;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.animal.WaterAnimal;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+
+import java.util.List;
 
 public final class BobbitWormEntity extends WaterAnimal {
     private static final net.minecraft.network.syncher.EntityDataAccessor<CompoundTag> MOTION_SYNC =
@@ -28,6 +27,8 @@ public final class BobbitWormEntity extends WaterAnimal {
     private SwimState swimState = SwimState.IDLE;
     private int stateTicks = 0;
     private Vec3 swimTarget;
+    private List<Vec3> swimPath = List.of();
+    private int swimPathIndex;
     private float yawVelocity;
     private float pitchVelocity;
 
@@ -84,21 +85,13 @@ public final class BobbitWormEntity extends WaterAnimal {
             this.setDeltaMovement(drift);
             this.move(MoverType.SELF, drift);
 
-            if (this.stateTicks <= 0) {
-                Vec3 target = this.findWaterTarget();
-                if (target != null) {
-                    this.swimTarget = target;
-                    this.swimState = SwimState.SWIMMING;
-                    this.stateTicks = 100 + this.random.nextInt(60);
-                } else {
-                    this.stateTicks = 20 + this.random.nextInt(30);
-                }
+            if (this.stateTicks <= 0 && !this.startWaterRoute()) {
+                this.stateTicks = 30 + this.random.nextInt(35);
             }
             return;
         }
 
-        if (this.swimTarget == null || this.stateTicks <= 0
-                || this.position().distanceToSqr(this.swimTarget) < 2.0) {
+        if (this.stateTicks <= 0 || !this.advanceSwimPath()) {
             this.beginIdle();
             return;
         }
@@ -125,13 +118,8 @@ public final class BobbitWormEntity extends WaterAnimal {
         }
 
         Vec3 nextPosition = this.position().add(velocity);
-        AABB nextBounds = this.getBoundingBox().move(velocity);
-        BlockPos nextBlock = BlockPos.containing(nextPosition);
-        boolean waterAhead = this.level().getFluidState(nextBlock).is(FluidTags.WATER);
-        if (!waterAhead || !this.level().noCollision(this, nextBounds)) {
-            this.swimTarget = this.findWaterTarget();
-            this.setDeltaMovement(WormMotion.approachVelocity(this.getDeltaMovement(), Vec3.ZERO, 0.0075));
-            if (this.swimTarget == null) {
+        if (!WormWaterPathfinder.isNavigable(this, nextPosition)) {
+            if (!this.startWaterRoute()) {
                 this.beginIdle();
             }
             return;
@@ -141,48 +129,47 @@ public final class BobbitWormEntity extends WaterAnimal {
         this.move(MoverType.SELF, velocity);
     }
 
-    private Vec3 findWaterTarget() {
-        boolean seekingDepth = this.getY() > -30.0;
-        for (int attempt = 0; attempt < 40; attempt++) {
-            double x = this.random.nextDouble() * 2.0 - 1.0;
-            double y = seekingDepth
-                    ? -(0.65 + this.random.nextDouble() * 0.55)
-                    : (this.random.nextDouble() * 2.0 - 1.0) * 0.30;
-            double z = this.random.nextDouble() * 2.0 - 1.0;
-            Vec3 direction = new Vec3(x, y, z);
-            if (direction.lengthSqr() < 0.03) {
-                continue;
-            }
-
-            double distance = seekingDepth
-                    ? 7.0 + this.random.nextDouble() * 9.0
-                    : 5.0 + this.random.nextDouble() * 10.0;
-            Vec3 candidate = this.position().add(direction.normalize().scale(distance));
-            BlockPos blockPos = BlockPos.containing(candidate);
-            if (seekingDepth && blockPos.getY() >= this.blockPosition().getY()) {
-                continue;
-            }
-            if (!this.level().getFluidState(blockPos).is(FluidTags.WATER)) {
-                continue;
-            }
-
-            Vec3 target = new Vec3(
-                    blockPos.getX() + 0.5,
-                    blockPos.getY() + 0.5,
-                    blockPos.getZ() + 0.5
-            );
-            AABB candidateBounds = this.getBoundingBox().move(target.subtract(this.position()));
-            if (this.level().noCollision(this, candidateBounds)) {
-                return target;
-            }
+    private boolean startWaterRoute() {
+        List<Vec3> route = WormWaterPathfinder.findPath(
+                this,
+                this.random,
+                this.getY() > -30.0
+        );
+        if (route.isEmpty()) {
+            this.swimPath = List.of();
+            this.swimPathIndex = 0;
+            this.swimTarget = null;
+            return false;
         }
-        return null;
+
+        this.swimPath = route;
+        this.swimPathIndex = 0;
+        this.swimTarget = route.get(0);
+        this.swimState = SwimState.SWIMMING;
+        this.stateTicks = Math.max(180, route.size() * 20);
+        return true;
+    }
+
+    private boolean advanceSwimPath() {
+        while (this.swimPathIndex < this.swimPath.size()) {
+            Vec3 waypoint = this.swimPath.get(this.swimPathIndex);
+            if (this.position().distanceToSqr(waypoint) > 0.72 * 0.72) {
+                this.swimTarget = waypoint;
+                return true;
+            }
+            this.swimPathIndex++;
+        }
+
+        this.swimTarget = null;
+        return false;
     }
 
     private void beginIdle() {
         this.swimState = SwimState.IDLE;
-        this.stateTicks = 20 + this.random.nextInt(40);
+        this.stateTicks = 25 + this.random.nextInt(45);
         this.swimTarget = null;
+        this.swimPath = List.of();
+        this.swimPathIndex = 0;
         Vec3 velocity = WormMotion.approachVelocity(this.getDeltaMovement(), Vec3.ZERO, 0.0075);
         this.setDeltaMovement(velocity.lengthSqr() < 0.000004 ? Vec3.ZERO : velocity);
     }
@@ -288,25 +275,17 @@ public final class BobbitWormEntity extends WaterAnimal {
     @Override
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
-        tag.putInt("SwimState", this.swimState.ordinal());
         tag.putInt("StateTicks", this.stateTicks);
-        if (this.swimTarget != null) {
-            tag.putDouble("TargetX", this.swimTarget.x);
-            tag.putDouble("TargetY", this.swimTarget.y);
-            tag.putDouble("TargetZ", this.swimTarget.z);
-            tag.putBoolean("HasTarget", true);
-        }
     }
 
     @Override
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
-        int state = Mth.clamp(tag.getInt("SwimState"), 0, SwimState.values().length - 1);
-        this.swimState = SwimState.values()[state];
-        this.stateTicks = Math.max(0, tag.getInt("StateTicks"));
-        this.swimTarget = tag.getBoolean("HasTarget")
-                ? new Vec3(tag.getDouble("TargetX"), tag.getDouble("TargetY"), tag.getDouble("TargetZ"))
-                : null;
+        this.swimState = SwimState.IDLE;
+        this.stateTicks = Math.max(20, tag.getInt("StateTicks"));
+        this.swimTarget = null;
+        this.swimPath = List.of();
+        this.swimPathIndex = 0;
     }
 
     private enum SwimState {

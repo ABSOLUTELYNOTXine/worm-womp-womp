@@ -45,6 +45,10 @@ public final class BobbitWormEntity extends WaterAnimal {
     }
 
     @Override
+    public void travel(Vec3 travelVector) {
+    }
+
+    @Override
     public void tick() {
         super.tick();
         this.noPhysics = true;

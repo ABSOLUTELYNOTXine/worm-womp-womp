@@ -187,21 +187,21 @@ public final class ModelValidationMain {
         Vec3 sideways = new Vec3(1.0, 0.0, 0.0);
         Vec3 backwards = new Vec3(0.0, 0.0, 1.0);
 
-        if (!BobbitWormEntity.canThrustToward(facing, facing)
-                || BobbitWormEntity.canThrustToward(facing, sideways)
-                || BobbitWormEntity.canThrustToward(facing, backwards)) {
+        if (!SwimSteering.canThrustToward(facing, facing)
+                || SwimSteering.canThrustToward(facing, sideways)
+                || SwimSteering.canThrustToward(facing, backwards)) {
             throw new IllegalStateException("The worm must not propel while its head is turned 90 or 180 degrees away from its route");
         }
 
-        Vec3 reversedVelocity = BobbitWormEntity.constrainVelocityToForward(
+        Vec3 reversedVelocity = SwimSteering.constrainVelocityToForward(
                 new Vec3(0.0, 0.0, 0.10),
                 facing
         );
-        Vec3 lateralVelocity = BobbitWormEntity.constrainVelocityToForward(
+        Vec3 lateralVelocity = SwimSteering.constrainVelocityToForward(
                 new Vec3(0.10, 0.0, 0.0),
                 facing
         );
-        Vec3 forwardVelocity = BobbitWormEntity.constrainVelocityToForward(
+        Vec3 forwardVelocity = SwimSteering.constrainVelocityToForward(
                 new Vec3(0.10, 0.0, -0.05),
                 facing
         );

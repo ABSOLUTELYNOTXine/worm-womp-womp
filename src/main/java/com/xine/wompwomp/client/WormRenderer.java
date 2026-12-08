@@ -98,8 +98,12 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
             }
 
             int red = hitbox.kind() == WormHitboxRig.PartKind.BODY ? 45 : 255;
-            int green = hitbox.kind() == WormHitboxRig.PartKind.BODY ? 220 : 170;
-            int blue = hitbox.kind() == WormHitboxRig.PartKind.BODY ? 90 : 35;
+            int green = hitbox.kind() == WormHitboxRig.PartKind.BODY
+                    ? 220
+                    : hitbox.kind() == WormHitboxRig.PartKind.FLEXIBLE ? 105 : 170;
+            int blue = hitbox.kind() == WormHitboxRig.PartKind.BODY
+                    ? 90
+                    : hitbox.kind() == WormHitboxRig.PartKind.FLEXIBLE ? 12 : 35;
             for (int[] edge : edges) {
                 drawHitboxLine(lines, pose, corners[edge[0]], corners[edge[1]], red, green, blue);
             }

@@ -58,11 +58,47 @@ public final class WormHitboxRig {
         if (interactionPartCount() != 45 || physicalPartCount() != 45) {
             throw new IllegalStateException("Expected one oriented hitbox for each of the 45 model cubes");
         }
+        if (WormMotion.springJointCount() != 7) {
+            throw new IllegalStateException("Expected six feeler joints and one flexible tail-tip joint");
+        }
+        for (String attachment : new String[]{
+                "feel_1_mid", "feel_1_tip", "feel_2_mid", "feel_2_tip",
+                "feel_3_mid", "feel_3_tip", "tail_tip"
+        }) {
+            if (WormGeometry.findBone(attachment) == null) {
+                throw new IllegalStateException("Missing articulated flexible part: " + attachment);
+            }
+        }
         for (SegmentHitboxGroup group : GROUPS) {
             if (countCubes(group.bone()) == 0
                     || (!group.name().equals("head") && WormMotion.linkIndexForBone(group.name()) < 0)) {
                 throw new IllegalStateException("Missing shared SegmentPose mapping for " + group.name());
             }
+        }
+    }
+
+    public static void validateSelfCollisionMath() {
+        WorldHitbox first = new WorldHitbox(
+                "head", 0, 0, 0, "shell", "head",
+                PartKind.BODY, new Vec3(0.10, 0.20, 0.30), VolumeType.PHYSICAL,
+                Vec3.ZERO, new Vec3(1.0, 1.0, 1.0), new Quaternionf()
+        );
+        WorldHitbox overlapping = new WorldHitbox(
+                "seg_4", 3, 2, 1, "shell", "seg_4",
+                PartKind.BODY, new Vec3(0.20, 0.30, 0.40), VolumeType.PHYSICAL,
+                new Vec3(1.25, 0.0, 0.0), new Vec3(1.0, 1.0, 1.0), new Quaternionf()
+        );
+        WorldHitbox separated = new WorldHitbox(
+                "tail", 6, 5, 2, "shell", "tail",
+                PartKind.BODY, new Vec3(0.20, 0.30, 0.40), VolumeType.PHYSICAL,
+                new Vec3(3.0, 0.0, 0.0), new Vec3(1.0, 1.0, 1.0), new Quaternionf()
+        );
+        Optional<Penetration> overlap = first.penetration(overlapping);
+        if (overlap.isEmpty() || Math.abs(overlap.get().depth() - 0.75) > 1.0E-6
+                || first.penetration(separated).isPresent()
+                || Math.abs(first.directionalCompliance(new Vec3(1.0, 0.0, 0.0)) - 0.10) > 1.0E-6
+                || Math.abs(first.directionalCompliance(new Vec3(0.0, 1.0, 0.0)) - 0.20) > 1.0E-6) {
+            throw new IllegalStateException("Oriented self-collision SAT or directional compliance validation failed");
         }
     }
 

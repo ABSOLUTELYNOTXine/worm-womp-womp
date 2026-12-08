@@ -12,9 +12,10 @@ public final class ModelValidationMain {
     public static void main(String[] args) throws IOException {
         WormGeometry.validate();
         WormHitboxRig.validate();
-        if (WormHitboxRig.interactionPartCount() != 45
+        if (WormHitboxRig.groupCount() != 7
+                || WormHitboxRig.interactionPartCount() != 45
                 || WormHitboxRig.physicalPartCount() != 45) {
-            throw new IllegalStateException("Expected 45 interaction and 45 physical per-cube hitboxes");
+            throw new IllegalStateException("Expected seven model groups and 45 shared per-cube OBBs");
         }
 
         String[] segments = {
@@ -56,7 +57,7 @@ public final class ModelValidationMain {
         }
 
         System.out.println(
-                "Worm Womp Womp model validation passed: 16 bones, 45 cubes, 45 multipart hitboxes, "
+                "Worm Womp Womp model validation passed: 16 bones, 45 cubes, seven shared segment-pose groups, 45 oriented hitboxes, "
                         + segments.length + " articulated sections, and two readable 512x512 PNG textures."
         );
     }

@@ -163,14 +163,46 @@ public final class WormMotion {
         return rotationFromForward(direction);
     }
 
-    public Quaternionf linkRotation(BobbitWormEntity entity, int linkIndex, float partialTick) {
-        int index = Math.max(0, Math.min(NODE_COUNT - 1, linkIndex));
-        Vec3 front = nodePosition(entity, index, partialTick);
-        Vec3 back = index < NODE_COUNT - 1
+    public SegmentPose segmentPose(BobbitWormEntity entity, int segmentIndex, float partialTick) {
+        int index = Math.max(0, Math.min(NODE_COUNT - 1, segmentIndex));
+        Vec3 start = nodePosition(entity, index, partialTick);
+        Vec3 end = index < NODE_COUNT - 1
                 ? nodePosition(entity, index + 1, partialTick)
-                : front.add(front.subtract(nodePosition(entity, index - 1, partialTick)));
-        Vec3 forward = front.subtract(back);
-        return rotationFromForward(forward);
+                : start.add(start.subtract(nodePosition(entity, index - 1, partialTick)));
+        Vec3 direction = end.subtract(start);
+        Quaternionf rotation = new Quaternionf();
+        if (direction.lengthSqr() > 1.0E-8) {
+            rotation.rotationTo(
+                    new Vector3f(0.0F, -1.0F, 0.0F),
+                    new Vector3f((float) direction.x, (float) direction.y, (float) direction.z).normalize()
+            );
+        }
+        return new SegmentPose(start, end, rotation);
+    }
+
+    public SegmentPose poseForBone(BobbitWormEntity entity, String boneName, float partialTick) {
+        if ("head".equals(boneName)) {
+            Vec3 start = nodePosition(entity, 0, partialTick);
+            Vec3 direction = entity.getLookAngle();
+            return new SegmentPose(start, start.add(direction), headRotation(entity));
+        }
+        int segmentIndex = linkIndexForBone(boneName);
+        return segmentIndex < 0 ? null : segmentPose(entity, segmentIndex, partialTick);
+    }
+
+    public Quaternionf linkRotation(BobbitWormEntity entity, int linkIndex, float partialTick) {
+        return segmentPose(entity, linkIndex, partialTick).rotation();
+    }
+
+    public record SegmentPose(Vec3 start, Vec3 end, Quaternionf rotation) {
+        public SegmentPose {
+            rotation = new Quaternionf(rotation);
+        }
+
+        @Override
+        public Quaternionf rotation() {
+            return new Quaternionf(this.rotation);
+        }
     }
 
     public static int linkIndexForBone(String name) {

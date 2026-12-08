@@ -3,8 +3,10 @@ package com.xine.wompwomp.client;
 import com.xine.wompwomp.BobbitWormEntity;
 import com.xine.wompwomp.WormGeometry;
 import com.xine.wompwomp.WormMotion;
+import com.xine.wompwomp.WormHitboxRig;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.texture.OverlayTexture;
@@ -62,7 +64,65 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
         renderBody(body, entity, partialTick, poseStack, bufferSource, LightTexture.FULL_BRIGHT, inverseHead, true);
 
         poseStack.popPose();
+        renderDebugHitboxes(entity, partialTick, poseStack, bufferSource);
         super.render(entity, entityYaw, partialTick, poseStack, bufferSource, packedLight);
+    }
+
+    private void renderDebugHitboxes(
+            BobbitWormEntity entity,
+            float partialTick,
+            PoseStack poseStack,
+            MultiBufferSource bufferSource
+    ) {
+        if (!Minecraft.getInstance().getEntityRenderDispatcher().shouldRenderHitBoxes()) {
+            return;
+        }
+
+        VertexConsumer lines = bufferSource.getBuffer(RenderType.lines());
+        PoseStack.Pose pose = poseStack.last();
+        Vec3 origin = entity.getPosition(partialTick);
+        int[][] edges = {
+                {0, 1}, {0, 2}, {1, 3}, {2, 3},
+                {4, 5}, {4, 6}, {5, 7}, {6, 7},
+                {0, 4}, {1, 5}, {2, 6}, {3, 7}
+        };
+
+        for (WormHitboxRig.WorldHitbox hitbox : WormHitboxRig.transform(entity, partialTick)) {
+            Vec3[] corners = new Vec3[8];
+            for (int i = 0; i < corners.length; i++) {
+                corners[i] = hitbox.corner(
+                        (i & 1) == 0 ? -1 : 1,
+                        (i & 2) == 0 ? -1 : 1,
+                        (i & 4) == 0 ? -1 : 1
+                ).subtract(origin);
+            }
+
+            int red = hitbox.kind() == WormHitboxRig.PartKind.BODY ? 45 : 255;
+            int green = hitbox.kind() == WormHitboxRig.PartKind.BODY ? 220 : 170;
+            int blue = hitbox.kind() == WormHitboxRig.PartKind.BODY ? 90 : 35;
+            for (int[] edge : edges) {
+                drawHitboxLine(lines, pose, corners[edge[0]], corners[edge[1]], red, green, blue);
+            }
+        }
+    }
+
+    private static void drawHitboxLine(
+            VertexConsumer consumer,
+            PoseStack.Pose pose,
+            Vec3 first,
+            Vec3 second,
+            int red,
+            int green,
+            int blue
+    ) {
+        consumer.vertex(pose.pose(), (float) first.x, (float) first.y, (float) first.z)
+                .color(red, green, blue, 255)
+                .normal(pose.normal(), 0.0F, 1.0F, 0.0F)
+                .endVertex();
+        consumer.vertex(pose.pose(), (float) second.x, (float) second.y, (float) second.z)
+                .color(red, green, blue, 255)
+                .normal(pose.normal(), 0.0F, 1.0F, 0.0F)
+                .endVertex();
     }
 
     private void renderBody(
@@ -82,17 +142,13 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
         VertexConsumer consumer = bufferSource.getBuffer(renderType);
 
         for (WormGeometry.Bone child : body.children()) {
-            int nodeIndex = WormMotion.nodeIndexForBone(child.name());
-            if (nodeIndex >= 0) {
-                Vec3 node = entity.motion().nodePosition(entity, nodeIndex, partialTick);
+            WormMotion.SegmentPose segmentPose =
+                    entity.motion().poseForBone(entity, child.name(), partialTick);
+            if (segmentPose != null) {
                 Vec3 bodyOrigin = entity.getPosition(partialTick)
                         .add(rotate(new Vec3(0.0, -55.5 / 16.0, 0.0), entity.motion().headRotation(entity)));
-                Vec3 localOffset = rotate(node.subtract(bodyOrigin), inverseHead).scale(16.0);
-                int linkIndex = WormMotion.linkIndexForBone(child.name());
-                Quaternionf segmentRotation = linkIndex < 0
-                        ? entity.motion().headRotation(entity)
-                        : entity.motion().linkRotation(entity, linkIndex, partialTick);
-                Quaternionf localRotation = new Quaternionf(inverseHead).mul(segmentRotation);
+                Vec3 localOffset = rotate(segmentPose.start().subtract(bodyOrigin), inverseHead).scale(16.0);
+                Quaternionf localRotation = new Quaternionf(inverseHead).mul(segmentPose.rotation());
 
                 poseStack.pushPose();
                 poseStack.translate(localOffset.x, localOffset.y, localOffset.z);

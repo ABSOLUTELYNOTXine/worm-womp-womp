@@ -4,7 +4,7 @@ A deep-ocean creature project for **Minecraft 1.20.1 Forge**.
 
 The creature is a large segmented marine ambush predator. The long-term design requires fully runtime-computed body movement, accurate articulated hitboxes, physical collision response, sensory feelers, burrowing and grabbing. Authored animation clips and keyframes are strictly prohibited.
 
-## Current prototype: 0.2.3 native procedural swimmer
+## Current prototype: 0.2.4 native procedural swimmer
 
 The first prototype establishes the creature in the world as a swimming entity.
 
@@ -14,11 +14,12 @@ The first prototype establishes the creature in the world as a swimming entity.
 - Continuous search swimming with short pauses while burrowing is not yet implemented
 - Project-owned Blockbench renderer with runtime bone transforms using the Blockbench ZYX rotation order
 - Six-node body follow simulation with per-link orientation, segment spacing, inertia and noise-driven secondary motion
-- 45 cached Forge multipart hitbox entities, one per Blockbench cube, including nested jaws, maxillae and feelers
-- 45 per-cube physical OBBs following the same individual model parts
-- Individual multipart pick targets with damage forwarded from each part to the parent worm
-- SAT physical contact against block collision shapes; physical push/repulsion against living entities is not implemented yet
-- A 0.01×0.01 no-physics parent anchor with 45 cached, independently selectable Forge multipart parts
+- One shared Kraken-style collision rig with seven articulated model groups and 45 per-cube OBBs
+- The renderer and collision rig use the same interpolated SegmentPose for each body section
+- One immutable server collision snapshot per tick; entity and block collision queries reuse the same 45 OBBs
+- F3+B draws the exact oriented model-part hitboxes: green for body parts and amber for details
+- No child PartEntity objects or per-part entity IDs
+- A 0.01×0.01 no-physics parent tracking anchor; model OBBs are the custom collision geometry
 - A dedicated 64-block render-distance check, independent of the tiny tracking AABB
 - Third-party entity occlusion culling bypass for the long articulated model; normal camera-frustum culling remains enabled
 - Full-bright emissive glow pass without depth writes
@@ -60,9 +61,9 @@ gradle --no-daemon build
 
 The GitHub Actions workflow builds on `windows-2022` with Java 17 and uploads the resulting mod JAR as a workflow artifact.
 
-## Not in 0.2.3 yet
+## Not in 0.2.4 yet
 
-Burrowing, wall hiding, terrain modification, the dedicated Abyss biome, marine snow, detection, attacks, grabbing and passenger capture remain planned work. The current physical collider pass resolves contact with block collision shapes. Multipart pick targets forward damage to the parent worm, but separate physical push/repulsion against players and other living entities is not implemented yet. This still needs in-game multiplayer testing and tuning.
+Burrowing, wall hiding, terrain modification, the dedicated Abyss biome, marine snow, detection, attacks, grabbing and passenger capture remain planned work. The current rig exposes exact OBB overlap and ray-segment queries from the same model geometry used by the renderer. Player and living-entity separation uses the immutable server snapshot. Vanilla crosshair selection and damage routing through individual OBBs are not yet connected. This still needs in-game multiplayer testing and tuning.
 
 ## Project specification
 

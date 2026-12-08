@@ -189,7 +189,7 @@ public final class WormMotion {
 
         if (attachment.endsWith("_tip") && jointIndex > 0 && jointIndex < 6) {
             SpringJoint parent = springJoints[jointIndex - 1];
-            Vec3 parentImpulse = rotate(impulse, parentAppendageRotation(jointIndex)).scale(0.22);
+            Vec3 parentImpulse = rotate(impulse, parentAppendageRotation(jointIndex)).scale(0.34);
             parent.velocity = clampVector(parent.velocity.add(parentImpulse), 0.32);
         } else if (attachment.endsWith("_mid") && jointIndex < 6) {
             SpringJoint child = springJoints[jointIndex + 1];

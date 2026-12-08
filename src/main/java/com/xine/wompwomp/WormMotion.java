@@ -100,7 +100,7 @@ public final class WormMotion {
         );
     }
 
-    private static Vec3 resolveContactVelocity(Vec3 velocity, Vec3 contactNormal) {
+    static Vec3 resolveContactVelocity(Vec3 velocity, Vec3 contactNormal) {
         double normalVelocity = velocity.dot(contactNormal);
         Vec3 tangentVelocity = velocity
                 .subtract(contactNormal.scale(normalVelocity))

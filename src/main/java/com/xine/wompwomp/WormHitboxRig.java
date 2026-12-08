@@ -61,6 +61,10 @@ public final class WormHitboxRig {
         if (WormMotion.springJointCount() != 7) {
             throw new IllegalStateException("Expected six feeler joints and one flexible tail-tip joint");
         }
+        if (complianceFor("seg_03", "seg_03", "shell", PartKind.BODY).lengthSqr() != 0.0
+                || complianceFor("tail", "tail", "base", PartKind.BODY).lengthSqr() == 0.0) {
+            throw new IllegalStateException("Shell cubes must be rigid while non-shell body structures retain their material profiles");
+        }
         for (String attachment : new String[]{
                 "feel_1_mid", "feel_1_tip", "feel_2_mid", "feel_2_tip",
                 "feel_3_mid", "feel_3_tip", "tail_tip"

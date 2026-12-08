@@ -51,7 +51,7 @@ public final class WormMotion {
         ensureInitialized(entity);
         previousHeading = currentHeading;
         currentHeading = smoothDirection(currentHeading, entity.getLookAngle(), 0.58);
-        tickSpringJoints();
+        tickSpringJoints(entity, swimming);
 
         double phase = (entity.getUUID().getLeastSignificantBits() & 0xFFFFL) * 0.00017;
         WormShellPhysics.advance(
@@ -195,12 +195,15 @@ public final class WormMotion {
         return SPRING_JOINT_COUNT;
     }
 
-    private void tickSpringJoints() {
+    private void tickSpringJoints(BobbitWormEntity entity, boolean swimming) {
+        double phaseOffset = (entity.getUUID().getLeastSignificantBits() & 0xFFFFL) * 0.00011;
+        double activity = Math.min(1.0, entity.getDeltaMovement().length() / 0.155);
         for (int i = 0; i < SPRING_JOINT_COUNT; i++) {
-            SpringJoint joint = springJoints[i];
-            Vec3 target = i < 6 && (i & 1) == 1
-                    ? springJoints[i - 1].angle.scale(0.55)
+            Vec3 parentAngle = i < 6 && (i & 1) == 1
+                    ? springJoints[i - 1].angle
                     : Vec3.ZERO;
+            Vec3 target = springMotionTarget(i, entity.tickCount, phaseOffset, swimming, activity, parentAngle);
+            SpringJoint joint = springJoints[i];
             SpringState next = stepSpring(
                     joint.angle,
                     joint.velocity,
@@ -212,6 +215,35 @@ public final class WormMotion {
             joint.angle = next.angle();
             joint.velocity = next.velocity();
         }
+    }
+
+    static Vec3 springMotionTarget(
+            int jointIndex,
+            double tick,
+            double phaseOffset,
+            boolean swimming,
+            double activity,
+            Vec3 parentAngle
+    ) {
+        if (jointIndex < 0 || jointIndex >= SPRING_JOINT_COUNT) {
+            return Vec3.ZERO;
+        }
+        double intensity = swimming ? 0.075 + Math.min(1.0, activity) * 0.055 : 0.014;
+        if (jointIndex == 6) {
+            intensity *= 0.65;
+        } else if ((jointIndex & 1) == 1) {
+            intensity *= 0.72;
+        }
+        double phase = tick * (swimming ? 0.085 : 0.038) + phaseOffset + jointIndex * 1.83;
+        Vec3 wave = new Vec3(
+                Math.sin(phase) * intensity,
+                Math.sin(phase * 0.83 + 1.17) * intensity * 0.62,
+                Math.cos(phase * 0.71 + jointIndex) * intensity * 0.38
+        );
+        Vec3 follow = jointIndex < 6 && (jointIndex & 1) == 1
+                ? parentAngle.scale(0.55)
+                : Vec3.ZERO;
+        return follow.add(wave);
     }
 
     static SpringState stepSpring(

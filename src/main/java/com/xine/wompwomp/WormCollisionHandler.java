@@ -82,6 +82,9 @@ public final class WormCollisionHandler {
                         contact.normal().scale(-1.0),
                         contact.depth()
                 );
+                if (entry.getKey().startsWith("feel_")) {
+                    worm.recordFeelerEntityContact();
+                }
             }
         }
 

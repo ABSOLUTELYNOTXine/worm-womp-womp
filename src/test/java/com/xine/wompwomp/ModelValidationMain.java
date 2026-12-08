@@ -149,6 +149,7 @@ public final class ModelValidationMain {
         float firstTurnStep = WormMotion.smoothTurnVelocity(0.0F, 90.0F, 2.8F, 0.34F);
         float brakingStep = WormMotion.smoothTurnVelocity(1.0F, -60.0F, 2.8F, 0.34F);
         Vec3 accelerated = WormMotion.approachVelocity(Vec3.ZERO, new Vec3(1.0, 0.0, 0.0), 0.0065);
+        Vec3 braked = WormMotion.approachVelocity(new Vec3(0.1, 0.0, 0.0), Vec3.ZERO, 0.0075);
         Vec3[] body = {
                 Vec3.ZERO,
                 new Vec3(-1.0, 0.0, 0.0),
@@ -166,6 +167,7 @@ public final class ModelValidationMain {
         if (firstTurnStep <= 0.0F || firstTurnStep > 0.34F
                 || brakingStep >= 1.0F
                 || Math.abs(accelerated.x - 0.0065) > 1.0E-8
+                || Math.abs(braked.x - 0.0925) > 1.0E-8
                 || avoided.x >= 0.98
                 || limitedBend.x < Math.cos(Math.toRadians(72.0)) - 1.0E-6) {
             throw new IllegalStateException("Smooth steering, acceleration or self-avoidance constraints failed");

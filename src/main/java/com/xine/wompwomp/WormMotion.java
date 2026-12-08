@@ -204,10 +204,34 @@ public final class WormMotion {
             Vec3 target = i < 6 && (i & 1) == 1
                     ? springJoints[i - 1].angle.scale(0.34)
                     : Vec3.ZERO;
-            Vec3 acceleration = target.subtract(joint.angle).scale(joint.stiffness);
-            joint.velocity = clampVector(joint.velocity.add(acceleration).scale(joint.damping), 0.24);
-            joint.angle = clampVector(joint.angle.add(joint.velocity), joint.maximumAngle);
+            SpringState next = stepSpring(
+                    joint.angle,
+                    joint.velocity,
+                    target,
+                    joint.stiffness,
+                    joint.damping,
+                    joint.maximumAngle
+            );
+            joint.angle = next.angle();
+            joint.velocity = next.velocity();
         }
+    }
+
+    static SpringState stepSpring(
+            Vec3 angle,
+            Vec3 velocity,
+            Vec3 target,
+            double stiffness,
+            double damping,
+            double maximumAngle
+    ) {
+        Vec3 acceleration = target.subtract(angle).scale(stiffness);
+        Vec3 nextVelocity = clampVector(velocity.add(acceleration).scale(damping), 0.24);
+        Vec3 nextAngle = clampVector(angle.add(nextVelocity), maximumAngle);
+        return new SpringState(nextAngle, nextVelocity);
+    }
+
+    record SpringState(Vec3 angle, Vec3 velocity) {
     }
 
     private static Vec3 clampVector(Vec3 value, double limit) {

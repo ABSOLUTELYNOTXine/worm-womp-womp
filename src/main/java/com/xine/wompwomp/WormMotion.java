@@ -44,12 +44,8 @@ public final class WormMotion {
             initialized = true;
         }
 
-        for (int i = 0; i < NODE_COUNT; i++) {
-            previousPositions[i] = positions[i];
-        }
+        previousPositions[0] = positions[0];
         positions[0] = head;
-
-        double speedFactor = swimming ? 1.0 : 0.34;
         double phase = (entity.getUUID().getLeastSignificantBits() & 0xFFFFL) * 0.00017;
 
         for (int i = 1; i < NODE_COUNT; i++) {
@@ -68,6 +64,7 @@ public final class WormMotion {
             Vec3 vertical = tangent.cross(lateral).normalize();
 
             Vec3 velocity = current.subtract(previousPositions[i]).scale(swimming ? 0.84 : 0.76);
+            previousPositions[i] = current;
             Vec3 desired = positions[i - 1].subtract(tangent.scale(REST_LENGTH));
             double noiseTime = entity.tickCount * 0.013 + phase + i * 2.731;
             double lateralDrive = smoothNoise(noiseTime) * (swimming ? 0.010 : 0.004);

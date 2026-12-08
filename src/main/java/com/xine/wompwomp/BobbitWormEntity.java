@@ -61,6 +61,7 @@ public final class BobbitWormEntity extends WaterAnimal {
 
         this.tickSwimBehavior();
         this.motion.tickServer(this, this.swimState == SwimState.SWIMMING);
+        WormHitboxRig.resolveBlockContacts(this, this.motion);
         if ((this.tickCount & 1) == 0) {
             this.entityData.set(MOTION_SYNC, this.motion.writeSyncData(this));
         }

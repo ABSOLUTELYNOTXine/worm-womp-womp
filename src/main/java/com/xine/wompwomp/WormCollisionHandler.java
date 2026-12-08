@@ -15,7 +15,7 @@ import java.util.Map;
 
 @Mod.EventBusSubscriber(modid = WormWompWomp.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class WormCollisionHandler {
-    private static final int MAX_CORRECTION_PASSES = 4;
+    private static final int MAX_CORRECTION_PASSES = 8;
     private static final double CONTACT_EPSILON = 0.002;
     private static final double SEARCH_RADIUS = 23.0;
 

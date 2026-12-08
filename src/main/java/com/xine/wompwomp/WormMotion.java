@@ -270,6 +270,21 @@ public final class WormMotion {
     record SpringState(Vec3 angle, Vec3 velocity) {
     }
 
+    static float smoothTurnVelocity(float currentVelocity, float angularError, float maximumRate, float acceleration) {
+        float brakingRate = (float) Math.sqrt(Math.max(0.0F, 2.0F * acceleration * Math.abs(angularError)));
+        float targetVelocity = Math.copySign(Math.min(maximumRate, brakingRate), angularError);
+        return currentVelocity + net.minecraft.util.Mth.clamp(targetVelocity - currentVelocity, -acceleration, acceleration);
+    }
+
+    static Vec3 approachVelocity(Vec3 current, Vec3 target, double maximumAcceleration) {
+        Vec3 difference = target.subtract(current);
+        double distance = difference.length();
+        if (distance <= maximumAcceleration || distance < 1.0E-8) {
+            return target;
+        }
+        return current.add(difference.scale(maximumAcceleration / distance));
+    }
+
     private static Vec3 clampVector(Vec3 value, double limit) {
         return new Vec3(
                 Math.max(-limit, Math.min(limit, value.x)),

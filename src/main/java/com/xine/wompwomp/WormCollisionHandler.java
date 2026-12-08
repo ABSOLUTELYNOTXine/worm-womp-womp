@@ -87,7 +87,7 @@ public final class WormCollisionHandler {
 
         for (int pass = 0; pass < MAX_CORRECTION_PASSES; pass++) {
             AABB targetBounds = target.getBoundingBox();
-            Contact best = null;
+            BodyContact best = null;
 
             for (BobbitWormEntity worm : worms) {
                 for (WormHitboxRig.WorldHitbox hitbox : worm.collisionSnapshot().hitboxes()) {
@@ -102,7 +102,7 @@ public final class WormCollisionHandler {
 
                     WormHitboxRig.Penetration overlap = penetration.get();
                     if (best == null || overlap.depth() > best.depth()) {
-                        best = new Contact(overlap.normal(), overlap.depth());
+                        best = new BodyContact(worm, hitbox, overlap.normal(), overlap.depth());
                     }
                 }
             }
@@ -128,9 +128,24 @@ public final class WormCollisionHandler {
             if (inwardVelocity < 0.0) {
                 target.setDeltaMovement(velocity.subtract(best.normal().scale(inwardVelocity)));
             }
+            Vec3 wormCorrectionDirection = best.normal().scale(-1.0);
+            best.worm().motion().applyContact(
+                    best.worm(),
+                    best.hitbox().contactNode(),
+                    wormCorrectionDirection.scale(Math.min(best.depth() + CONTACT_EPSILON, 0.20)),
+                    best.hitbox().directionalCompliance(wormCorrectionDirection)
+            );
         }
     }
 
     private record Contact(Vec3 normal, double depth) {
+    }
+
+    private record BodyContact(
+            BobbitWormEntity worm,
+            WormHitboxRig.WorldHitbox hitbox,
+            Vec3 normal,
+            double depth
+    ) {
     }
 }

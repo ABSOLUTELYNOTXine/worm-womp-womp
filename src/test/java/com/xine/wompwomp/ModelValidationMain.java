@@ -278,8 +278,54 @@ public final class ModelValidationMain {
     }
 
     private static void validateTipGlowMask(BufferedImage image) {
-        String[] tipBones = {"feel_1_tip", "feel_2_tip", "feel_3_tip"};
+        int[][] expectedPixels = {
+                {138, 230, 93, 208, 217}, {139, 230, 92, 208, 221},
+                {138, 231, 92, 209, 215}, {139, 231, 92, 208, 219},
+                {68, 238, 93, 207, 223}, {69, 238, 95, 206, 221},
+                {68, 239, 93, 207, 219}, {69, 239, 95, 207, 219},
+                {62, 246, 95, 206, 221}, {63, 246, 95, 206, 221},
+                {62, 247, 93, 207, 219}, {63, 247, 95, 207, 219},
+                {244, 248, 92, 208, 219}, {245, 248, 92, 209, 213},
+                {244, 249, 92, 208, 221}, {245, 249, 93, 208, 215},
+                {98, 250, 84, 212, 219}, {99, 250, 53, 225, 233},
+                {100, 250, 53, 225, 233}, {101, 250, 84, 212, 219},
+                {98, 251, 82, 214, 215}, {99, 251, 52, 227, 229},
+                {100, 251, 52, 227, 229}, {101, 251, 82, 214, 215}
+        };
+        int[][] expectedTipFaces = {
+                {138, 230, 140, 259}, {68, 238, 70, 267},
+                {62, 246, 64, 268}, {244, 248, 246, 270},
+                {98, 250, 100, 272}, {100, 250, 102, 272}
+        };
         int totalLitPixels = 0;
+
+        for (int[] pixel : expectedPixels) {
+            int actual = image.getRGB(pixel[0], pixel[1]);
+            int expected = (255 << 24) | (pixel[2] << 16) | (pixel[3] << 8) | pixel[4];
+            if (actual != expected) {
+                throw new IllegalStateException(
+                        "Original feeler glow pixel changed at " + pixel[0] + "," + pixel[1]
+                );
+            }
+        }
+
+        for (int[] face : expectedTipFaces) {
+            int count = 0;
+            for (int y = face[1]; y < face[3]; y++) {
+                for (int x = face[0]; x < face[2]; x++) {
+                    if (((image.getRGB(x, y) >>> 24) & 0xFF) > 0) {
+                        count++;
+                    }
+                }
+            }
+            if (count != 4) {
+                throw new IllegalStateException(
+                        "Each original tip UV face must contain exactly four luminous pixels; found " + count
+                );
+            }
+        }
+
+        String[] tipBones = {"feel_1_tip", "feel_2_tip", "feel_3_tip"};
 
         for (String boneName : tipBones) {
             WormGeometry.Bone tip = WormGeometry.findBone(boneName);

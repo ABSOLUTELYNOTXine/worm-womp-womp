@@ -406,6 +406,9 @@ public final class WormMotion {
     }
 
     public Vec3 appendageRotation(String name, BobbitWormEntity entity, float partialTick) {
+        if ("feel_1".equals(name) || "feel_2".equals(name) || "feel_3".equals(name)) {
+            return Vec3.ZERO;
+        }
         if (name.startsWith("feel_")) {
             int joint = springJointIndex(name);
             if (joint < 0) {

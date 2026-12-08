@@ -24,15 +24,11 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
-import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.MobSpawnSettings;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.material.FluidTags;
 import net.minecraft.world.phys.AABB;
 import net.minecraftforge.common.ForgeSpawnEggItem;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.EntityAttributeCreationEvent;
-import net.minecraftforge.event.world.BiomeLoadingEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -59,7 +55,6 @@ public final class WormWompWomp {
         ModContent.TABS.register(modBus);
         modBus.addListener(this::commonSetup);
         modBus.addListener(WormWompWomp::registerAttributes);
-        MinecraftForge.EVENT_BUS.addListener(WormWompWomp::onBiomeLoad);
     }
 
     private void commonSetup(FMLCommonSetupEvent event) {
@@ -73,20 +68,6 @@ public final class WormWompWomp {
 
     private static void registerAttributes(EntityAttributeCreationEvent event) {
         event.put(ModEntities.BOBBIT_WORM.get(), WormEntity.createAttributes().build());
-    }
-
-    private static void onBiomeLoad(BiomeLoadingEvent event) {
-        Biome.BiomeCategory category = event.getCategory();
-        boolean deepOcean = category == Biome.BiomeCategory.DEEP_OCEAN
-                || category == Biome.BiomeCategory.DEEP_LUKEWARM_OCEAN
-                || category == Biome.BiomeCategory.DEEP_COLD_OCEAN
-                || category == Biome.BiomeCategory.DEEP_FROZEN_OCEAN;
-        if (deepOcean) {
-            event.getSpawns().addSpawn(
-                    MobCategory.WATER_CREATURE,
-                    new MobSpawnSettings.SpawnerData(ModEntities.BOBBIT_WORM.get(), 1, 1, 1)
-            );
-        }
     }
 
     public static final class ModEntities {

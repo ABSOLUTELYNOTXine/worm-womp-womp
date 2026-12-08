@@ -17,7 +17,7 @@ The first prototype establishes the creature in the world as a swimming entity.
 - 45 cached Forge multipart hitbox entities, one per Blockbench cube, including nested jaws, maxillae and feelers
 - 45 per-cube physical OBBs following the same individual model parts
 - Individual multipart pick targets with damage forwarded from each part to the parent worm
-- SAT physical contact against block shapes and living entities
+- SAT physical contact against block collision shapes; physical push/repulsion against living entities is not implemented yet
 - A 0.01×0.01 no-physics parent anchor with 45 cached, independently selectable Forge multipart parts
 - A dedicated 64-block render-distance check, independent of the tiny tracking AABB
 - Third-party entity occlusion culling bypass for the long articulated model; normal camera-frustum culling remains enabled
@@ -60,9 +60,9 @@ gradle --no-daemon build
 
 The GitHub Actions workflow builds on `windows-2022` with Java 17 and uploads the resulting mod JAR as a workflow artifact.
 
-## Not in 0.2.2 yet
+## Not in 0.2.3 yet
 
-Burrowing, wall hiding, terrain modification, the dedicated Abyss biome, marine snow, detection, attacks, grabbing and passenger capture remain planned work. The current physical collider pass handles block-shape contact and living-entity penetration. It is an initial implementation and still needs in-game multiplayer testing and tuning.
+Burrowing, wall hiding, terrain modification, the dedicated Abyss biome, marine snow, detection, attacks, grabbing and passenger capture remain planned work. The current physical collider pass resolves contact with block collision shapes. Multipart pick targets forward damage to the parent worm, but separate physical push/repulsion against players and other living entities is not implemented yet. This still needs in-game multiplayer testing and tuning.
 
 ## Project specification
 

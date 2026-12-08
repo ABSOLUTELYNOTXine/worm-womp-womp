@@ -36,8 +36,24 @@ public final class ModelValidationMain {
             throw new IllegalStateException("Unexpected base texture size");
         }
 
-        validateTexture("/assets/womp_womp/textures/entity/bobbit_worm.png");
-        validateTexture("/assets/womp_womp/textures/entity/bobbit_worm_glowmask.png");
+        String[] texturePaths = {
+                "/assets/womp_womp/textures/entity/bobbit_worm.png",
+                "/assets/womp_womp/textures/entity/bobbit_worm_glowmask.png"
+        };
+        StringBuilder textureErrors = new StringBuilder();
+        for (String texturePath : texturePaths) {
+            try {
+                validateTexture(texturePath);
+            } catch (IOException | RuntimeException failure) {
+                if (textureErrors.length() > 0) {
+                    textureErrors.append("; ");
+                }
+                textureErrors.append(texturePath).append(": ").append(failure.getMessage());
+            }
+        }
+        if (textureErrors.length() > 0) {
+            throw new IllegalStateException("Texture validation failed: " + textureErrors);
+        }
 
         System.out.println(
                 "Worm Womp Womp model validation passed: 16 bones, 45 cubes, 45 multipart hitboxes, "

@@ -57,7 +57,10 @@ public final class WormHitboxRig {
 
             int nodeIndex = WormMotion.nodeIndexForBone(name);
             Vec3 bonePosition = entity.motion().nodePosition(entity, nodeIndex, partialTick);
-            Quaternionf boneRotation = entity.motion().segmentRotation(entity, nodeIndex, partialTick);
+            int linkIndex = WormMotion.linkIndexForBone(name);
+            Quaternionf boneRotation = linkIndex < 0
+                    ? entity.motion().headRotation(entity)
+                    : entity.motion().linkRotation(entity, linkIndex, partialTick);
 
             for (WormGeometry.Cube cube : bone.cubes()) {
                 Vec3 size = cube.to().subtract(cube.from());

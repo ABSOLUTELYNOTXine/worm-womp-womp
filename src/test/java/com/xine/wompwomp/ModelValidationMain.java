@@ -1,15 +1,20 @@
 package com.xine.wompwomp;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.io.InputStream;
+
 public final class ModelValidationMain {
     private ModelValidationMain() {
     }
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws IOException {
         WormGeometry.validate();
         WormHitboxRig.validate();
         if (WormHitboxRig.interactionPartCount() != 45
-                || WormHitboxRig.physicalPartCount() != 10) {
-            throw new IllegalStateException("Unexpected interaction or physical collider count");
+                || WormHitboxRig.physicalPartCount() != 45) {
+            throw new IllegalStateException("Expected 45 interaction and 45 physical per-cube hitboxes");
         }
 
         String[] segments = {
@@ -31,9 +36,24 @@ public final class ModelValidationMain {
             throw new IllegalStateException("Unexpected base texture size");
         }
 
+        validateTexture("/assets/womp_womp/textures/entity/bobbit_worm.png");
+        validateTexture("/assets/womp_womp/textures/entity/bobbit_worm_glowmask.png");
+
         System.out.println(
-                "Worm Womp Womp model validation passed: 16 bones, 45 cubes, "
-                        + segments.length + " articulated sections, interaction and physical volumes."
+                "Worm Womp Womp model validation passed: 16 bones, 45 cubes, 45 multipart hitboxes, "
+                        + segments.length + " articulated sections, and two readable 512x512 PNG textures."
         );
+    }
+
+    private static void validateTexture(String path) throws IOException {
+        try (InputStream input = ModelValidationMain.class.getResourceAsStream(path)) {
+            if (input == null) {
+                throw new IllegalStateException("Missing texture resource: " + path);
+            }
+            BufferedImage image = ImageIO.read(input);
+            if (image == null || image.getWidth() != 512 || image.getHeight() != 512) {
+                throw new IllegalStateException("Invalid or unreadable 512x512 texture: " + path);
+            }
+        }
     }
 }

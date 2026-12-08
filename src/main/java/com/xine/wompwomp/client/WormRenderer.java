@@ -1,0 +1,265 @@
+package com.xine.wompwomp.client;
+
+import com.xine.wompwomp.BobbitWormEntity;
+import com.xine.wompwomp.WormGeometry;
+import com.xine.wompwomp.WormMotion;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.OverlayTexture;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.entity.EntityRenderer;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+
+import java.util.Map;
+
+public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
+    private static final ResourceLocation BASE_TEXTURE =
+            new ResourceLocation("womp_womp", "textures/entity/bobbit_worm.png");
+    private static final ResourceLocation GLOW_TEXTURE =
+            new ResourceLocation("womp_womp", "textures/entity/bobbit_worm_glowmask.png");
+
+    private final WormGeometry.Model model;
+
+    public WormRenderer(EntityRendererProvider.Context context) {
+        super(context);
+        this.model = WormGeometry.model();
+        this.shadowRadius = 0.0F;
+    }
+
+    @Override
+    public ResourceLocation getTextureLocation(BobbitWormEntity entity) {
+        return BASE_TEXTURE;
+    }
+
+    @Override
+    public void render(
+            BobbitWormEntity entity,
+            float entityYaw,
+            float partialTick,
+            PoseStack poseStack,
+            MultiBufferSource bufferSource,
+            int packedLight
+    ) {
+        WormGeometry.Bone body = WormGeometry.findBone("body");
+        if (body == null) {
+            return;
+        }
+
+        Quaternionf headRotation = entity.motion().headRotation(entity);
+        Quaternionf inverseHead = new Quaternionf(headRotation).conjugate();
+        Vec3 bodyOffset = rotate(new Vec3(0.0, -55.5 / 16.0, 0.0), headRotation);
+        poseStack.pushPose();
+        poseStack.translate(bodyOffset.x, bodyOffset.y, bodyOffset.z);
+        poseStack.mulPose(headRotation);
+        poseStack.scale(1.0F / 16.0F, 1.0F / 16.0F, 1.0F / 16.0F);
+
+        renderBody(body, entity, partialTick, poseStack, bufferSource, packedLight, inverseHead, false);
+        renderBody(body, entity, partialTick, poseStack, bufferSource, LightTexture.FULL_BRIGHT, inverseHead, true);
+
+        poseStack.popPose();
+        super.render(entity, entityYaw, partialTick, poseStack, bufferSource, packedLight);
+    }
+
+    private void renderBody(
+            WormGeometry.Bone body,
+            BobbitWormEntity entity,
+            float partialTick,
+            PoseStack poseStack,
+            MultiBufferSource bufferSource,
+            int packedLight,
+            Quaternionf inverseHead,
+            boolean emissive
+    ) {
+        ResourceLocation texture = emissive ? GLOW_TEXTURE : BASE_TEXTURE;
+        VertexConsumer consumer = bufferSource.getBuffer(RenderType.entityCutoutNoCull(texture));
+
+        for (WormGeometry.Bone child : body.children()) {
+            int nodeIndex = WormMotion.nodeIndexForBone(child.name());
+            if (nodeIndex >= 0) {
+                Vec3 node = entity.motion().nodePosition(entity, nodeIndex, partialTick);
+                Vec3 bodyOrigin = entity.getPosition(partialTick)
+                        .add(rotate(new Vec3(0.0, -55.5 / 16.0, 0.0), entity.motion().headRotation(entity)));
+                Vec3 localOffset = rotate(node.subtract(bodyOrigin), inverseHead).scale(16.0);
+                Quaternionf segmentRotation = entity.motion().segmentRotation(entity, nodeIndex, partialTick);
+                Quaternionf localRotation = new Quaternionf(inverseHead).mul(segmentRotation);
+
+                poseStack.pushPose();
+                poseStack.translate(localOffset.x, localOffset.y, localOffset.z);
+                poseStack.mulPose(localRotation);
+                renderBoneContents(child, entity, partialTick, poseStack, consumer, packedLight, emissive);
+                poseStack.popPose();
+            } else {
+                poseStack.pushPose();
+                translatePivot(poseStack, child.origin().subtract(body.origin()));
+                applyRotation(poseStack, child.rotation());
+                renderBoneContents(child, entity, partialTick, poseStack, consumer, packedLight, emissive);
+                poseStack.popPose();
+            }
+        }
+    }
+
+    private void renderBoneContents(
+            WormGeometry.Bone bone,
+            BobbitWormEntity entity,
+            float partialTick,
+            PoseStack poseStack,
+            VertexConsumer consumer,
+            int packedLight,
+            boolean emissive
+    ) {
+        for (WormGeometry.Cube cube : bone.cubes()) {
+            poseStack.pushPose();
+            Vec3 cubePivot = cube.origin().subtract(bone.origin());
+            translatePivot(poseStack, cubePivot);
+            applyRotation(poseStack, cube.rotation());
+            translatePivot(poseStack, cubePivot.scale(-1.0));
+            renderCube(cube, bone.origin(), poseStack, consumer, packedLight);
+            poseStack.popPose();
+        }
+
+        for (WormGeometry.Bone child : bone.children()) {
+            poseStack.pushPose();
+            translatePivot(poseStack, child.origin().subtract(bone.origin()));
+            applyRotation(poseStack, child.rotation());
+
+            Vec3 appendage = entity.motion().appendageRotation(child.name(), entity, partialTick);
+            if (appendage.lengthSqr() > 0.0) {
+                poseStack.mulPose(new Quaternionf().rotationXYZ(
+                        (float) appendage.x,
+                        (float) appendage.y,
+                        (float) appendage.z
+                ));
+            }
+
+            renderBoneContents(child, entity, partialTick, poseStack, consumer, packedLight, emissive);
+            poseStack.popPose();
+        }
+    }
+
+    private void renderCube(
+            WormGeometry.Cube cube,
+            Vec3 boneOrigin,
+            PoseStack poseStack,
+            VertexConsumer consumer,
+            int packedLight
+    ) {
+        Vec3 from = cube.from().subtract(boneOrigin);
+        Vec3 to = cube.to().subtract(boneOrigin);
+
+        renderFace(cube.faces().get("north"), new Vec3[]{
+                new Vec3(to.x, to.y, from.z),
+                new Vec3(from.x, to.y, from.z),
+                new Vec3(from.x, from.y, from.z),
+                new Vec3(to.x, from.y, from.z)
+        }, new Vec3(0.0, 0.0, -1.0), poseStack, consumer, packedLight);
+
+        renderFace(cube.faces().get("east"), new Vec3[]{
+                new Vec3(to.x, to.y, from.z),
+                new Vec3(to.x, to.y, to.z),
+                new Vec3(to.x, from.y, to.z),
+                new Vec3(to.x, from.y, from.z)
+        }, new Vec3(1.0, 0.0, 0.0), poseStack, consumer, packedLight);
+
+        renderFace(cube.faces().get("south"), new Vec3[]{
+                new Vec3(from.x, to.y, to.z),
+                new Vec3(to.x, to.y, to.z),
+                new Vec3(to.x, from.y, to.z),
+                new Vec3(from.x, from.y, to.z)
+        }, new Vec3(0.0, 0.0, 1.0), poseStack, consumer, packedLight);
+
+        renderFace(cube.faces().get("west"), new Vec3[]{
+                new Vec3(from.x, to.y, to.z),
+                new Vec3(from.x, to.y, from.z),
+                new Vec3(from.x, from.y, from.z),
+                new Vec3(from.x, from.y, to.z)
+        }, new Vec3(-1.0, 0.0, 0.0), poseStack, consumer, packedLight);
+
+        renderFace(cube.faces().get("up"), new Vec3[]{
+                new Vec3(from.x, to.y, from.z),
+                new Vec3(to.x, to.y, from.z),
+                new Vec3(to.x, to.y, to.z),
+                new Vec3(from.x, to.y, to.z)
+        }, new Vec3(0.0, 1.0, 0.0), poseStack, consumer, packedLight);
+
+        renderFace(cube.faces().get("down"), new Vec3[]{
+                new Vec3(from.x, from.y, to.z),
+                new Vec3(to.x, from.y, to.z),
+                new Vec3(to.x, from.y, from.z),
+                new Vec3(from.x, from.y, from.z)
+        }, new Vec3(0.0, -1.0, 0.0), poseStack, consumer, packedLight);
+    }
+
+    private void renderFace(
+            WormGeometry.Face face,
+            Vec3[] vertices,
+            Vec3 normal,
+            PoseStack poseStack,
+            VertexConsumer consumer,
+            int packedLight
+    ) {
+        if (face == null) {
+            return;
+        }
+
+        float u1 = (float) (face.u1() / model.textureWidth());
+        float v1 = (float) (face.v1() / model.textureHeight());
+        float u2 = (float) (face.u2() / model.textureWidth());
+        float v2 = (float) (face.v2() / model.textureHeight());
+        float[][] uv = {
+                {u1, v1},
+                {u2, v1},
+                {u2, v2},
+                {u1, v2}
+        };
+
+        PoseStack.Pose pose = poseStack.last();
+        for (int i = 0; i < 4; i++) {
+            Vec3 point = vertices[i];
+            consumer.vertex(
+                            pose.pose(),
+                            (float) (point.x / 1.0),
+                            (float) (point.y / 1.0),
+                            (float) (point.z / 1.0)
+                    )
+                    .color(255, 255, 255, 255)
+                    .uv(uv[i][0], uv[i][1])
+                    .overlayCoords(OverlayTexture.NO_OVERLAY)
+                    .uv2(packedLight)
+                    .normal(
+                            pose.normal(),
+                            (float) normal.x,
+                            (float) normal.y,
+                            (float) normal.z
+                    )
+                    .endVertex();
+        }
+    }
+
+    private static void translatePivot(PoseStack poseStack, Vec3 pivotPixels) {
+        poseStack.translate(pivotPixels.x, pivotPixels.y, pivotPixels.z);
+    }
+
+    private static void applyRotation(PoseStack poseStack, Vec3 degrees) {
+        if (degrees.lengthSqr() <= 1.0E-8) {
+            return;
+        }
+        poseStack.mulPose(new Quaternionf().rotationXYZ(
+                (float) Math.toRadians(degrees.x),
+                (float) Math.toRadians(degrees.y),
+                (float) Math.toRadians(degrees.z)
+        ));
+    }
+
+    private static Vec3 rotate(Vec3 value, Quaternionf rotation) {
+        Vector3f vector = new Vector3f((float) value.x, (float) value.y, (float) value.z);
+        rotation.transform(vector);
+        return new Vec3(vector.x, vector.y, vector.z);
+    }
+}

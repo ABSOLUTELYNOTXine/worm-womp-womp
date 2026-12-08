@@ -56,4 +56,12 @@ tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }
 
+tasks.register('verifyModel', JavaExec) {
+    dependsOn testClasses
+    group = 'verification'
+    description = 'Loads the packaged Blockbench rig and validates all articulated volumes.'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.xine.wompwomp.ModelValidationMain'
+}
+
 jar.finalizedBy('reobfJar')

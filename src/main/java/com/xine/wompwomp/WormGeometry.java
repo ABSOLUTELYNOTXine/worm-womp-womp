@@ -68,9 +68,10 @@ public final class WormGeometry {
     }
 
     private static void validateFeelerTip(String name, Vec3 expectedRotation) {
-        Bone feeler = findBone(name);
-        Cube mid = findCube(feeler, "mid");
-        Cube tip = findCube(feeler, "tip");
+        Bone midBone = findBone(name + "_mid");
+        Bone tipBone = findBone(name + "_tip");
+        Cube mid = midBone == null ? null : findCube(midBone, "mid");
+        Cube tip = tipBone == null ? null : findCube(tipBone, "tip");
         if (mid == null || tip == null) {
             throw new IllegalStateException("Missing mid or tip cube in " + name);
         }

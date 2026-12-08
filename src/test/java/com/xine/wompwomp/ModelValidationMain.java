@@ -7,6 +7,10 @@ public final class ModelValidationMain {
     public static void main(String[] args) {
         WormGeometry.validate();
         WormHitboxRig.validate();
+        if (WormHitboxRig.interactionPartCount() != 45
+                || WormHitboxRig.physicalPartCount() != 10) {
+            throw new IllegalStateException("Unexpected interaction or physical collider count");
+        }
 
         String[] segments = {
                 "head", "seg_02", "seg_03", "seg_4", "seg_05", "seg_06", "tail"

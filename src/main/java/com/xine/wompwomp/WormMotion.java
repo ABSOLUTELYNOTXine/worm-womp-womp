@@ -194,9 +194,10 @@ public final class WormMotion {
             child.velocity = clampVector(child.velocity.add(impulse.scale(0.11)), 0.20);
         }
 
-        if (attachment.startsWith("feel_")) {
-            lastFeelerContactTick = entity.tickCount;
-        }
+    }
+
+    public void recordFeelerEntityContact(BobbitWormEntity entity) {
+        lastFeelerContactTick = entity.tickCount;
     }
 
     public boolean hasRecentFeelerContact(BobbitWormEntity entity, int maximumAgeTicks) {

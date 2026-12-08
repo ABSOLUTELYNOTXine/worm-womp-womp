@@ -208,11 +208,6 @@ public final class BobbitWormEntity extends WaterAnimal {
         return true;
     }
 
-    @Override
-    public boolean isPickable() {
-        return true;
-    }
-
     public WormHitboxRig.CollisionSnapshot collisionSnapshot() {
         return this.collisionSnapshot;
     }

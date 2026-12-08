@@ -34,15 +34,7 @@ public final class WormMotion {
             forward = forward.normalize();
         }
 
-        if (!initialized) {
-            positions[0] = head;
-            previousPositions[0] = head;
-            for (int i = 1; i < NODE_COUNT; i++) {
-                positions[i] = head.subtract(forward.scale(REST_LENGTH * i));
-                previousPositions[i] = positions[i];
-            }
-            initialized = true;
-        }
+        ensureInitialized(entity);
 
         previousPositions[0] = positions[0];
         positions[0] = head;
@@ -129,12 +121,38 @@ public final class WormMotion {
 
     public Vec3 nodePosition(BobbitWormEntity entity, int index, float partialTick) {
         int safeIndex = Math.max(0, Math.min(NODE_COUNT - 1, index));
+        if (!entity.level().isClientSide) {
+            ensureInitialized(entity);
+            return positions[safeIndex];
+        }
+
         Vec3 base = entity.getPosition(partialTick);
         if (safeIndex == 0) {
             return base;
         }
-
         return base.add(previousOffsets[safeIndex].lerp(currentOffsets[safeIndex], partialTick));
+    }
+
+    private void ensureInitialized(BobbitWormEntity entity) {
+        if (initialized) {
+            return;
+        }
+
+        Vec3 head = entity.position();
+        Vec3 forward = entity.getLookAngle();
+        if (forward.lengthSqr() < 1.0E-8) {
+            forward = new Vec3(0.0, 0.0, -1.0);
+        } else {
+            forward = forward.normalize();
+        }
+
+        positions[0] = head;
+        previousPositions[0] = head;
+        for (int i = 1; i < NODE_COUNT; i++) {
+            positions[i] = head.subtract(forward.scale(REST_LENGTH * i));
+            previousPositions[i] = positions[i];
+        }
+        initialized = true;
     }
 
     public Quaternionf headRotation(BobbitWormEntity entity) {

@@ -4,7 +4,7 @@ A deep-ocean creature project for **Minecraft 1.20.1 Forge**.
 
 The creature is a large segmented marine ambush predator. The long-term design requires fully runtime-computed body movement, accurate articulated hitboxes, physical collision response, sensory feelers, burrowing and grabbing. Authored animation clips and keyframes are strictly prohibited.
 
-## Current prototype: 0.2.0 native procedural swimmer
+## Current prototype: 0.2.1 native procedural swimmer
 
 The first prototype establishes the creature in the world as a swimming entity.
 
@@ -16,6 +16,8 @@ The first prototype establishes the creature in the world as a swimming entity.
 - Six-node body follow simulation with per-link orientation, segment spacing, inertia and noise-driven secondary motion
 - Separate model-derived interaction hitboxes and per-segment physical colliders using oriented-box SAT
 - A 0.01×0.01 no-physics entity anchor that does not participate in collisions
+- A dedicated 64-block render-distance check, independent of the tiny tracking AABB
+- Third-party entity occlusion culling bypass for the long articulated model; normal camera-frustum culling remains enabled
 - Separate full-bright emissive pass for the glow-mask texture
 - No authored animation clips, keyframes or canned movement sequences
 

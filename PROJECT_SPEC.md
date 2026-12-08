@@ -392,9 +392,13 @@ Normal body contact uses soft, local repulsion. The head and jaws use separate g
 
 ### Multiplayer synchronization is an open engineering issue
 
-The exact architecture for synchronizing a multi-hitbox entity in multiplayer has not been finalized. This is being discussed with Astemir to avoid desynchronization between the visible procedural body, its segment hitboxes and server-side interactions.
+The first native implementation is in place:
+- the body is simulated on the server;
+- six body-node offsets are sent through SynchedEntityData every second tick;
+- the client interpolates those offsets for rendering;
+- block and living-entity collision queries use server-side OBBs derived from the same segment transforms.
 
-Do not lock in a final multi-hitbox implementation until that guidance has been reviewed and tested. In particular, the relationship between server-authoritative hitbox positions, client-side visual interpolation and collision queries must be settled deliberately.
+This is a starting transport and collision implementation, not a claim that multiplayer is fully validated. Test packet behavior, client interpolation, chunk unload / reload and collision consistency before treating the synchronization design as final.
 
 ## 14. Swimming
 
@@ -479,8 +483,9 @@ These are genuine unresolved implementation details. They should remain open unt
 8. The final dimensions and implementation of the approximate 9×9 detection area.
 9. The duration and reset behavior for the long-presence detection trigger.
 10. The exact selection and navigation method used while searching for a valid burrow.
-11. The multi-hitbox synchronization architecture, pending review and testing with Astemir.
-12. Persistence and cleanup behavior when a chunk unloads while the creature is buried or relocating.\n13. Final biome name, vertical range and controlled Voronoi region-generation parameters.\n14. Final identities, textures and roles of the two custom deep-ocean terrain blocks.\n15. Marine-snow particle appearance, spawn density and movement tuning.\n16. Whether a dedicated Bloom pass is feasible and worth maintaining for the feelers; emissive-only rendering remains the baseline.
+11. Multiplayer validation of the current SynchedEntityData node synchronization, OBB interpolation and collision consistency across chunk unload / reload.
+12. Persistence and cleanup behavior when a chunk unloads while the creature is buried or relocating.
+13. Final biome name, vertical range and controlled Voronoi region-generation parameters.\n14. Final identities, textures and roles of the two custom deep-ocean terrain blocks.\n15. Marine-snow particle appearance, spawn density and movement tuning.\n16. Whether a dedicated Bloom pass is feasible and worth maintaining for the feelers; emissive-only rendering remains the baseline.
 
 ## 18. Project Principles
 
@@ -490,7 +495,7 @@ These are genuine unresolved implementation details. They should remain open unt
 - All motion and poses must be procedural. No pre-authored animation clips.
 - Fully procedural means runtime-computed motion only: no authored clips, keyframes, timelines, canned poses or fixed-loop substitutes.
 - The final creature requires precise per-part interaction hitboxes and separate physical collision volumes that follow the procedural body.
-- Rendering libraries may render the rig and emissive textures, but they must not own or play movement.
+- The Blockbench model loader, renderer, procedural transform system and hitbox rig are project-owned. Do not add GeckoLib or another external animation framework.
 
 - Five large segments are the current model foundation.
 - Do not replace the segment system with one huge AABB.
@@ -505,4 +510,4 @@ These are genuine unresolved implementation details. They should remain open unt
 
 ---
 
-**Current implementation status (native procedural prototype):** GeckoLib has been removed from the build and runtime metadata. The creature is now rendered directly from the packaged Blockbench source by a project-owned renderer, including a separate full-bright glow-mask pass. The root Entity is a 0.01×0.01, no-physics tracking anchor and does not participate in entity collisions. Swimming uses intermittent idle and swim states rather than constant random movement. The body uses a six-node runtime follow simulation with segment spacing, inertia and smooth noise-driven secondary motion; the client receives synchronized node offsets. The native hitbox rig derives oriented boxes from the actual Blockbench segment cubes and uses SAT overlap tests. A server-side player tick resolver corrects player penetration against those body hitboxes. Block collision response, non-player entity collision, burrowing, wall attachment, attacks and capture are not yet implemented. CI success and in-game visual stability must be recorded separately.
+**Current implementation status (0.2.0 native procedural prototype):** GeckoLib has been removed from the build, runtime metadata and source tree. The creature is rendered directly from the packaged Blockbench source by a project-owned renderer, including a separate full-bright glow-mask pass. The root Entity uses a 0.01×0.01, no-physics AABB as a server/client tracking anchor only; it is non-pushable, non-pickable and does not participate in physical collision. Swimming alternates idle periods and short swim bursts. The body uses a six-node runtime follow simulation with fixed segment spacing, inertia and smooth noise-driven secondary motion; the client interpolates synchronized node offsets. The native hitbox rig derives oriented boxes from the actual Blockbench cubes and uses SAT overlap tests. Block contacts are resolved against Minecraft voxel shapes by correcting the corresponding body node. Player and other living-entity penetration is corrected against the articulated body hitboxes. Burrowing, wall attachment, attacks, grabbing, passenger capture, multiplayer stability and visual correctness in a live client remain unverified or not yet implemented. CI success and in-game testing must be recorded separately.

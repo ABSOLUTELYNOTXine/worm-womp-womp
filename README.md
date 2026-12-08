@@ -4,17 +4,18 @@ A deep-ocean creature project for **Minecraft 1.20.1 Forge**.
 
 The creature is a large segmented marine ambush predator. The long-term design requires fully runtime-computed body movement, accurate articulated hitboxes, physical collision response, sensory feelers, burrowing and grabbing. Authored animation clips and keyframes are strictly prohibited.
 
-## Current prototype: native procedural swimmer
+## Current prototype: 0.2.0 native procedural swimmer
 
 The first prototype establishes the creature in the world as a swimming entity.
 
-- Forge 1.20.1 with no GeckoLib dependency
+- Forge 1.20.1 with no GeckoLib or other model-animation dependency
 - Registered Bobbit Worm entity and a creative-tab spawn egg
 - Natural spawning in deep-ocean biomes, below Y = -30
 - Intermittent swimming bursts separated by idle periods
-- Native Blockbench model renderer with runtime body-segment transforms
+- Project-owned Blockbench renderer with runtime bone transforms
 - Six-node body follow simulation with segment spacing, inertia and noise-driven secondary motion
-- Model-derived oriented hitboxes with SAT overlap tests and player penetration correction
+- Model-derived oriented hitboxes using SAT against block shapes and living entities
+- A 0.01×0.01 no-physics entity anchor that does not participate in collisions
 - Separate full-bright emissive pass for the glow-mask texture
 - No authored animation clips, keyframes or canned movement sequences
 
@@ -30,7 +31,7 @@ All creature movement must be calculated live at runtime. No authored animation 
 
 The finished creature must have accurate per-part interaction hitboxes **and** separate physical collision volumes that follow the procedural body. One large entity AABB is not sufficient.
 
-GeckoLib or another rendering library may only assist with geometry / rig rendering and effects such as emissive textures. It must not own or play movement. The simple bone sway in 0.1.0 is temporary test movement, not the accepted final system.
+The model loader, renderer, procedural transform system and hitbox rig are project-owned. No external model-animation or rendering library is used. The entity's root AABB is only a tiny server/client tracking anchor; all creature contact is handled by the articulated body hitboxes.
 
 ## Model and textures
 
@@ -52,9 +53,9 @@ gradle --no-daemon build
 
 The GitHub Actions workflow builds on `windows-2022` with Java 17 and uploads the resulting mod JAR as a workflow artifact.
 
-## Not in 0.1.0 yet
+## Not in 0.2.0 yet
 
-Burrowing, wall hiding, terrain modification, the dedicated Abyss biome, marine snow, detection, attacks, grabbing, passenger capture and runtime segment hitboxes remain planned work. The current prototype has a no-physics 0.01×0.01 root tracking anchor. Its separate body hitboxes are generated from the Blockbench cubes and resolve player penetration. Block collision response, non-player entity collision, burrowing, wall hiding, attacks, grabbing and capture remain future stages.
+Burrowing, wall hiding, terrain modification, the dedicated Abyss biome, marine snow, detection, attacks, grabbing and passenger capture remain planned work. The current hitbox pass already handles block-shape contact and living-entity penetration, but it is an initial implementation and still needs in-game multiplayer testing and tuning.
 
 ## Project specification
 

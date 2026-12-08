@@ -532,7 +532,7 @@ public final class WormHitboxRig {
     }
 
     public static void resolveBlockContacts(BobbitWormEntity entity, WormMotion motion) {
-        Map<Integer, BlockContact> deepestByNode = new HashMap<>();
+        Map<Integer, BlockContact> deepestByPart = new HashMap<>();
         Map<String, BlockContact> flexibleContacts = new HashMap<>();
         for (WorldHitbox hitbox : transformPhysical(entity, 1.0F)) {
             if (!hitbox.isSolidContact()) {
@@ -582,10 +582,10 @@ public final class WormHitboxRig {
                             );
                         }
                     } else {
-                        BlockContact current = deepestByNode.get(hitbox.contactNode());
+                        BlockContact current = deepestByPart.get(hitbox.partIndex());
                         if (current == null || penetration.get().depth() > current.penetration().depth()) {
-                            deepestByNode.put(
-                                    hitbox.contactNode(),
+                            deepestByPart.put(
+                                    hitbox.partIndex(),
                                     new BlockContact(hitbox, penetration.get())
                             );
                         }
@@ -594,14 +594,13 @@ public final class WormHitboxRig {
             }
         }
 
-        for (Map.Entry<Integer, BlockContact> entry : deepestByNode.entrySet()) {
-            BlockContact blockContact = entry.getValue();
+        for (BlockContact blockContact : deepestByPart.values()) {
             Penetration contact = blockContact.penetration();
             Vec3 correctionDirection = contact.normal().scale(-1.0);
             double correction = Math.min(MAX_BLOCK_CORRECTION, contact.depth() + CONTACT_EPSILON);
             motion.applyContact(
                     entity,
-                    entry.getKey(),
+                    blockContact.hitbox().contactNode(),
                     correctionDirection.scale(correction),
                     blockContact.hitbox().directionalCompliance(correctionDirection)
             );

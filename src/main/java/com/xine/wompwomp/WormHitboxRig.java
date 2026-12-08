@@ -397,7 +397,7 @@ public final class WormHitboxRig {
                             first.attachment(),
                             overlap.normal().scale(-1.0),
                             overlap.depth(),
-                            first.supportPoint(overlap.normal().scale(-1.0)),
+                            first.supportPoint(overlap.normal()),
                             first.attachmentPivot(),
                             first.attachmentRotation()
                     );
@@ -407,7 +407,7 @@ public final class WormHitboxRig {
                             second.attachment(),
                             overlap.normal(),
                             overlap.depth(),
-                            second.supportPoint(overlap.normal()),
+                            second.supportPoint(overlap.normal().scale(-1.0)),
                             second.attachmentPivot(),
                             second.attachmentRotation()
                     );
@@ -580,7 +580,7 @@ public final class WormHitboxRig {
                     contact.hitbox().attachment(),
                     penetration.normal().scale(-1.0),
                     penetration.depth(),
-                    contact.hitbox().supportPoint(penetration.normal().scale(-1.0)),
+                    contact.hitbox().supportPoint(penetration.normal()),
                     contact.hitbox().attachmentPivot(),
                     contact.hitbox().attachmentRotation()
             );

@@ -12,7 +12,7 @@ The first prototype establishes the creature in the world as a swimming entity.
 - Registered Bobbit Worm entity and a creative-tab spawn egg
 - Natural spawning in deep-ocean biomes, below Y = -30
 - Continuous search swimming with short pauses while burrowing is not yet implemented
-- Project-owned Blockbench renderer with runtime bone transforms
+- Project-owned Blockbench renderer with runtime bone transforms using the Blockbench ZYX rotation order
 - Six-node body follow simulation with per-link orientation, segment spacing, inertia and noise-driven secondary motion
 - 45 model-derived interaction OBBs, including nested jaw, maxilla and feeler parts
 - Ten separate body-only physical OBBs for the head, five body sections and tail

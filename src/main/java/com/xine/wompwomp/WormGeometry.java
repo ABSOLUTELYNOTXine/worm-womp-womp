@@ -101,10 +101,10 @@ public final class WormGeometry {
     }
 
     private static Bounds transformedBounds(Cube cube) {
-        Quaternionf rotation = new Quaternionf().rotationXYZ(
-                (float) Math.toRadians(cube.rotation().x),
+        Quaternionf rotation = new Quaternionf().rotationZYX(
+                (float) Math.toRadians(cube.rotation().z),
                 (float) Math.toRadians(cube.rotation().y),
-                (float) Math.toRadians(cube.rotation().z)
+                (float) Math.toRadians(cube.rotation().x)
         );
         double minX = Double.POSITIVE_INFINITY;
         double minY = Double.POSITIVE_INFINITY;

@@ -520,4 +520,4 @@ The current native validation checks that every `rail_` cube pivot matches its o
 
 The articulated rig has 45 interaction OBBs and ten separate physical OBBs. Interaction OBBs follow every cube in the hierarchy, including jaws, maxillae and feelers. Physical OBBs cover only the main body shell, head collar and tail body. Do not merge these two sets or inflate the tiny root tracking AABB to substitute for them.
 
-The glow mask uses a bright, pixel-aligned core with several lower-alpha halo rings. Its core RGB values match the corresponding base-texture pixels. The emissive pass uses a no-depth-write render type, while the base model remains responsible for depth.
+All saved Blockbench group, cube and procedural appendage transforms use Blockbench's default ZYX Euler order. The renderer, interaction OBBs, physical OBBs and pivot validation share the same rotation composition. The glow mask uses a bright, pixel-aligned core with several lower-alpha halo rings. Its core RGB values match the corresponding base-texture pixels. The emissive pass uses a no-depth-write render type, while the base model remains responsible for depth.

@@ -308,18 +308,18 @@ public final class WormHitboxRig {
     }
 
     private static Quaternionf rotation(Vec3 degrees) {
-        return new Quaternionf().rotationXYZ(
-                (float) Math.toRadians(degrees.x),
+        return new Quaternionf().rotationZYX(
+                (float) Math.toRadians(degrees.z),
                 (float) Math.toRadians(degrees.y),
-                (float) Math.toRadians(degrees.z)
+                (float) Math.toRadians(degrees.x)
         );
     }
 
     private static Quaternionf rotationRadians(Vec3 radians) {
-        return new Quaternionf().rotationXYZ(
-                (float) radians.x,
+        return new Quaternionf().rotationZYX(
+                (float) radians.z,
                 (float) radians.y,
-                (float) radians.z
+                (float) radians.x
         );
     }
 

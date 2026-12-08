@@ -26,6 +26,43 @@ public final class WormGeometry {
         return MODEL;
     }
 
+    public static void validate() {
+        String[] requiredBones = {
+                "root", "body", "head", "jaw_l", "jaw_r", "max_l", "max_r",
+                "feel_1", "feel_2", "feel_3", "seg_02", "seg_03", "seg_4", "seg_05", "seg_06", "tail"
+        };
+        for (String name : requiredBones) {
+            if (findBone(name) == null) {
+                throw new IllegalStateException("Missing required Blockbench bone: " + name);
+            }
+        }
+        if (countBones(MODEL.root()) != 16 || countCubes(MODEL.root()) != 45) {
+            throw new IllegalStateException(
+                    "Unexpected Blockbench rig layout: bones=" + countBones(MODEL.root())
+                            + ", cubes=" + countCubes(MODEL.root())
+            );
+        }
+        if (MODEL.textureWidth() <= 0 || MODEL.textureHeight() <= 0) {
+            throw new IllegalStateException("Invalid Blockbench texture dimensions");
+        }
+    }
+
+    private static int countBones(Bone bone) {
+        int count = 1;
+        for (Bone child : bone.children()) {
+            count += countBones(child);
+        }
+        return count;
+    }
+
+    private static int countCubes(Bone bone) {
+        int count = bone.cubes().size();
+        for (Bone child : bone.children()) {
+            count += countCubes(child);
+        }
+        return count;
+    }
+
     private static Model load() {
         try (InputStream input = WormGeometry.class.getResourceAsStream(RESOURCE)) {
             if (input == null) {

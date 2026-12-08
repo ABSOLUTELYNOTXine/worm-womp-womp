@@ -170,9 +170,6 @@ public final class WormMotion {
                 outwardDirection
         );
         if (torque.lengthSqr() < 1.0E-8) {
-            torque = new Vec3(localForce.z, -localForce.x * 0.22, -localForce.x);
-        }
-        if (torque.lengthSqr() < 1.0E-8) {
             return;
         }
 

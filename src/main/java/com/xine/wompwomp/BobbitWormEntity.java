@@ -19,8 +19,8 @@ public final class BobbitWormEntity extends WaterAnimal {
                     net.minecraft.network.syncher.EntityDataSerializers.COMPOUND_TAG
             );
 
-    private static final double SWIM_SPEED = 0.105;
-    private static final double MAX_SPEED = 0.13;
+    private static final double SWIM_SPEED = 0.155;
+    private static final double MAX_SPEED = 0.185;
     private final WormMotion motion = new WormMotion();
     private WormHitboxRig.CollisionSnapshot collisionSnapshot = WormHitboxRig.CollisionSnapshot.empty();
 
@@ -86,7 +86,7 @@ public final class BobbitWormEntity extends WaterAnimal {
             this.move(MoverType.SELF, drift);
 
             if (this.stateTicks <= 0 && !this.startWaterRoute()) {
-                this.stateTicks = 30 + this.random.nextInt(35);
+                this.stateTicks = 12 + this.random.nextInt(12);
             }
             return;
         }
@@ -117,7 +117,7 @@ public final class BobbitWormEntity extends WaterAnimal {
         }
 
         Vec3 desiredVelocity = heading.scale(SWIM_SPEED);
-        Vec3 velocity = WormMotion.approachVelocity(this.getDeltaMovement(), desiredVelocity, 0.0065);
+        Vec3 velocity = WormMotion.approachVelocity(this.getDeltaMovement(), desiredVelocity, 0.0105);
         velocity = SwimSteering.constrainVelocityToForward(velocity, heading);
         if (velocity.length() > MAX_SPEED) {
             velocity = velocity.normalize().scale(MAX_SPEED);
@@ -152,14 +152,14 @@ public final class BobbitWormEntity extends WaterAnimal {
         this.swimPathIndex = 0;
         this.swimTarget = route.get(0);
         this.swimState = SwimState.SWIMMING;
-        this.stateTicks = Math.max(180, route.size() * 20);
+        this.stateTicks = Math.max(260, route.size() * 30);
         return true;
     }
 
     private boolean advanceSwimPath() {
         while (this.swimPathIndex < this.swimPath.size()) {
             Vec3 waypoint = this.swimPath.get(this.swimPathIndex);
-            if (this.position().distanceToSqr(waypoint) > 0.72 * 0.72) {
+            if (this.position().distanceToSqr(waypoint) > 0.50 * 0.50) {
                 this.swimTarget = waypoint;
                 return true;
             }
@@ -172,7 +172,7 @@ public final class BobbitWormEntity extends WaterAnimal {
 
     private void beginIdle() {
         this.swimState = SwimState.IDLE;
-        this.stateTicks = 25 + this.random.nextInt(45);
+        this.stateTicks = 10 + this.random.nextInt(15);
         this.swimTarget = null;
         this.swimPath = List.of();
         this.swimPathIndex = 0;
@@ -190,8 +190,8 @@ public final class BobbitWormEntity extends WaterAnimal {
         float yawError = Mth.wrapDegrees(targetYaw - this.getYRot());
         float pitchError = Mth.wrapDegrees(targetPitch - this.getXRot());
 
-        this.yawVelocity = WormMotion.smoothTurnVelocity(this.yawVelocity, yawError, 2.8F, 0.34F);
-        this.pitchVelocity = WormMotion.smoothTurnVelocity(this.pitchVelocity, pitchError, 1.8F, 0.22F);
+        this.yawVelocity = WormMotion.smoothTurnVelocity(this.yawVelocity, yawError, 3.6F, 0.52F);
+        this.pitchVelocity = WormMotion.smoothTurnVelocity(this.pitchVelocity, pitchError, 2.6F, 0.34F);
         this.setYRot(this.getYRot() + this.yawVelocity);
         this.setXRot(Mth.clamp(this.getXRot() + this.pitchVelocity, -82.0F, 82.0F));
     }

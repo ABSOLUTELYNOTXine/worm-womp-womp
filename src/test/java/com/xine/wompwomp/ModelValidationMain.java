@@ -184,9 +184,9 @@ public final class ModelValidationMain {
     }
 
     private static void validateSmoothMovement() {
-        float firstTurnStep = WormMotion.smoothTurnVelocity(0.0F, 90.0F, 2.8F, 0.34F);
-        float brakingStep = WormMotion.smoothTurnVelocity(1.0F, -60.0F, 2.8F, 0.34F);
-        Vec3 accelerated = WormMotion.approachVelocity(Vec3.ZERO, new Vec3(1.0, 0.0, 0.0), 0.0065);
+        float firstTurnStep = WormMotion.smoothTurnVelocity(0.0F, 90.0F, 3.6F, 0.52F);
+        float brakingStep = WormMotion.smoothTurnVelocity(1.0F, -60.0F, 3.6F, 0.52F);
+        Vec3 accelerated = WormMotion.approachVelocity(Vec3.ZERO, new Vec3(1.0, 0.0, 0.0), 0.0105);
         Vec3 braked = WormMotion.approachVelocity(new Vec3(0.1, 0.0, 0.0), Vec3.ZERO, 0.0075);
         Vec3[] body = {
                 Vec3.ZERO,
@@ -208,7 +208,7 @@ public final class ModelValidationMain {
         Vec3 selfSafe = WormMotion.avoidSelfHeading(Vec3.ZERO, new Vec3(1.0, 0.0, 0.0), directlyAhead);
         if (firstTurnStep <= 0.0F || firstTurnStep > 0.52F
                 || brakingStep >= 1.0F
-                || Math.abs(accelerated.x - 0.0065) > 1.0E-8
+                || Math.abs(accelerated.x - 0.0105) > 1.0E-8
                 || Math.abs(braked.x - 0.0925) > 1.0E-8
                 || avoided.x >= 0.98
                 || selfSafe.dot(new Vec3(1.0, 0.0, 0.0)) >= Math.cos(Math.toRadians(35.0))) {

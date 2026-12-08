@@ -1,0 +1,135 @@
+package com.xine.wompwomp;
+
+import net.minecraft.world.phys.Vec3;
+
+public final class WormShellPhysics {
+    private static final int CONSTRAINT_PASSES = 12;
+    private static final double MAX_BEND_ANGLE = Math.toRadians(105.0);
+
+    private WormShellPhysics() {
+    }
+
+    public static void advance(
+            Vec3[] positions,
+            Vec3[] previousPositions,
+            Vec3 head,
+            Vec3 heading,
+            boolean swimming,
+            double speed,
+            long tick,
+            double phaseOffset
+    ) {
+        if (positions == null || previousPositions == null
+                || positions.length != WormMotion.NODE_COUNT
+                || previousPositions.length != WormMotion.NODE_COUNT) {
+            throw new IllegalArgumentException("Shell physics requires exactly six current and previous nodes");
+        }
+
+        Vec3 forward = normalizeOr(heading, new Vec3(0.0, 0.0, -1.0));
+        positions[0] = head;
+        previousPositions[0] = head;
+
+        double activity = clamp(speed / 0.105, 0.0, 1.0);
+        double damping = swimming ? 0.91 : 0.82;
+        double baseWave = swimming ? 0.0012 + activity * 0.0022 : 0.00008;
+
+        for (int i = 1; i < positions.length; i++) {
+            Vec3 current = positions[i];
+            Vec3 tangent = normalizeOr(positions[i - 1].subtract(current), forward);
+            Vec3 referenceUp = Math.abs(tangent.y) > 0.92
+                    ? new Vec3(1.0, 0.0, 0.0)
+                    : new Vec3(0.0, 1.0, 0.0);
+            Vec3 lateral = tangent.cross(referenceUp);
+            if (lateral.lengthSqr() < 1.0E-8) {
+                lateral = new Vec3(1.0, 0.0, 0.0);
+            } else {
+                lateral = lateral.normalize();
+            }
+            Vec3 vertical = normalizeOr(lateral.cross(tangent), new Vec3(0.0, 1.0, 0.0));
+
+            Vec3 velocity = current.subtract(previousPositions[i]).scale(damping);
+            previousPositions[i] = current;
+
+            double progress = (double) i / (positions.length - 1);
+            double envelope = 0.25 + progress * 0.75;
+            double phase = tick * 0.135 - i * 0.74 + phaseOffset;
+            double lateralDrive = Math.sin(phase) * baseWave * envelope;
+            double verticalDrive = Math.sin(phase * 0.91 + 1.15) * baseWave * 0.12 * envelope;
+            positions[i] = current
+                    .add(velocity)
+                    .add(lateral.scale(lateralDrive))
+                    .add(vertical.scale(verticalDrive));
+        }
+
+        for (int pass = 0; pass < CONSTRAINT_PASSES; pass++) {
+            positions[0] = head;
+            solveLinkDistances(positions, forward);
+            solveBendLimits(positions, forward);
+        }
+        positions[0] = head;
+    }
+
+    private static void solveLinkDistances(Vec3[] positions, Vec3 forward) {
+        for (int i = 1; i < positions.length; i++) {
+            Vec3 delta = positions[i].subtract(positions[i - 1]);
+            double distance = delta.length();
+            Vec3 direction = normalizeOr(
+                    delta,
+                    i == 1 ? forward.scale(-1.0) : positions[i - 1].subtract(positions[i - 2])
+            );
+            double error = distance - WormMotion.REST_LENGTH;
+            if (i == 1) {
+                positions[i] = positions[i].subtract(direction.scale(error));
+            } else {
+                Vec3 correction = direction.scale(error * 0.5);
+                positions[i - 1] = positions[i - 1].add(correction);
+                positions[i] = positions[i].subtract(correction);
+            }
+        }
+    }
+
+    private static void solveBendLimits(Vec3[] positions, Vec3 forward) {
+        for (int i = 2; i < positions.length; i++) {
+            Vec3 previousDirection = normalizeOr(
+                    positions[i - 1].subtract(positions[i - 2]),
+                    forward.scale(-1.0)
+            );
+            Vec3 direction = normalizeOr(
+                    positions[i].subtract(positions[i - 1]),
+                    previousDirection
+            );
+            Vec3 limitedDirection = limitBend(previousDirection, direction);
+            positions[i] = positions[i - 1].add(limitedDirection.scale(WormMotion.REST_LENGTH));
+        }
+    }
+
+    private static Vec3 limitBend(Vec3 previousDirection, Vec3 candidateDirection) {
+        Vec3 previous = normalizeOr(previousDirection, new Vec3(0.0, 0.0, 1.0));
+        Vec3 candidate = normalizeOr(candidateDirection, previous);
+        double dot = clamp(previous.dot(candidate), -1.0, 1.0);
+        double minimumDot = Math.cos(MAX_BEND_ANGLE);
+        if (dot >= minimumDot) {
+            return candidate;
+        }
+
+        Vec3 perpendicular = candidate.subtract(previous.scale(dot));
+        if (perpendicular.lengthSqr() < 1.0E-8) {
+            perpendicular = previous.cross(new Vec3(0.0, 1.0, 0.0));
+            if (perpendicular.lengthSqr() < 1.0E-8) {
+                perpendicular = previous.cross(new Vec3(1.0, 0.0, 0.0));
+            }
+        }
+        return normalizeOr(
+                previous.scale(minimumDot).add(perpendicular.normalize().scale(Math.sin(MAX_BEND_ANGLE))),
+                previous
+        );
+    }
+
+    private static Vec3 normalizeOr(Vec3 value, Vec3 fallback) {
+        return value.lengthSqr() < 1.0E-8 ? fallback.normalize() : value.normalize();
+    }
+
+    private static double clamp(double value, double minimum, double maximum) {
+        return Math.max(minimum, Math.min(maximum, value));
+    }
+}

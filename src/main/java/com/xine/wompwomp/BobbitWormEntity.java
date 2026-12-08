@@ -28,6 +28,8 @@ public final class BobbitWormEntity extends WaterAnimal {
     private SwimState swimState = SwimState.IDLE;
     private int stateTicks = 0;
     private Vec3 swimTarget;
+    private float yawVelocity;
+    private float pitchVelocity;
 
     public BobbitWormEntity(EntityType<? extends WaterAnimal> type, Level level) {
         super(type, level);
@@ -75,7 +77,7 @@ public final class BobbitWormEntity extends WaterAnimal {
         }
 
         if (this.swimState == SwimState.IDLE) {
-            Vec3 drift = this.getDeltaMovement().scale(0.76);
+            Vec3 drift = this.getDeltaMovement().scale(0.88);
             if (drift.lengthSqr() < 0.000004) {
                 drift = Vec3.ZERO;
             }
@@ -107,7 +109,8 @@ public final class BobbitWormEntity extends WaterAnimal {
             return;
         }
 
-        this.turnToward(toTarget);
+        Vec3 safeHeading = this.motion.avoidSelfHeading(this, toTarget.normalize());
+        this.turnToward(safeHeading);
         Vec3 heading = this.getLookAngle();
         if (heading.lengthSqr() < 1.0E-8) {
             heading = toTarget.normalize();
@@ -116,7 +119,7 @@ public final class BobbitWormEntity extends WaterAnimal {
         }
 
         Vec3 desiredVelocity = heading.scale(SWIM_SPEED);
-        Vec3 velocity = this.getDeltaMovement().scale(0.88).add(desiredVelocity.scale(0.12));
+        Vec3 velocity = approachVelocity(this.getDeltaMovement(), desiredVelocity, 0.0065);
         if (velocity.length() > MAX_SPEED) {
             velocity = velocity.normalize().scale(MAX_SPEED);
         }
@@ -127,7 +130,7 @@ public final class BobbitWormEntity extends WaterAnimal {
         boolean waterAhead = this.level().getFluidState(nextBlock).is(FluidTags.WATER);
         if (!waterAhead || !this.level().noCollision(this, nextBounds)) {
             this.swimTarget = this.findWaterTarget();
-            this.setDeltaMovement(this.getDeltaMovement().scale(0.35));
+            this.setDeltaMovement(approachVelocity(this.getDeltaMovement(), Vec3.ZERO, 0.0075));
             if (this.swimTarget == null) {
                 this.beginIdle();
             }
@@ -185,13 +188,34 @@ public final class BobbitWormEntity extends WaterAnimal {
     }
 
     private void turnToward(Vec3 direction) {
+        if (direction.lengthSqr() < 1.0E-8) {
+            return;
+        }
         double horizontal = Math.sqrt(direction.x * direction.x + direction.z * direction.z);
         float targetYaw = (float) (Mth.atan2(direction.z, direction.x) * (180.0 / Math.PI)) - 90.0F;
         float targetPitch = (float) (-(Mth.atan2(direction.y, horizontal) * (180.0 / Math.PI)));
-        this.setYRot(Mth.approachDegrees(this.getYRot(), targetYaw, 3.0F));
-        this.setXRot(Mth.approachDegrees(this.getXRot(), targetPitch, 2.2F));
-        this.yRotO = this.getYRot();
-        this.xRotO = this.getXRot();
+        float yawError = Mth.wrapDegrees(targetYaw - this.getYRot());
+        float pitchError = Mth.wrapDegrees(targetPitch - this.getXRot());
+
+        this.yawVelocity = smoothTurnVelocity(this.yawVelocity, yawError, 2.8F, 0.34F);
+        this.pitchVelocity = smoothTurnVelocity(this.pitchVelocity, pitchError, 1.8F, 0.22F);
+        this.setYRot(this.getYRot() + this.yawVelocity);
+        this.setXRot(Mth.clamp(this.getXRot() + this.pitchVelocity, -82.0F, 82.0F));
+    }
+
+    static float smoothTurnVelocity(float currentVelocity, float angularError, float maximumRate, float acceleration) {
+        float brakingRate = (float) Math.sqrt(Math.max(0.0F, 2.0F * acceleration * Math.abs(angularError)));
+        float targetVelocity = Math.copySign(Math.min(maximumRate, brakingRate), angularError);
+        return currentVelocity + Mth.clamp(targetVelocity - currentVelocity, -acceleration, acceleration);
+    }
+
+    static Vec3 approachVelocity(Vec3 current, Vec3 target, double maximumAcceleration) {
+        Vec3 difference = target.subtract(current);
+        double distance = difference.length();
+        if (distance <= maximumAcceleration || distance < 1.0E-8) {
+            return target;
+        }
+        return current.add(difference.scale(maximumAcceleration / distance));
     }
 
     @Override

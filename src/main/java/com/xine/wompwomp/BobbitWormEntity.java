@@ -265,6 +265,10 @@ public final class BobbitWormEntity extends WaterAnimal {
         return this.motion.lastFeelerContactTick();
     }
 
+    public void recordFeelerEntityContact() {
+        this.motion.recordFeelerEntityContact(this);
+    }
+
     public static net.minecraft.world.entity.ai.attributes.AttributeSupplier.Builder createAttributes() {
         return createMobAttributes()
                 .add(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH, 40.0)

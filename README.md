@@ -4,7 +4,7 @@ A deep-ocean creature project for **Minecraft 1.20.1 Forge**.
 
 The creature is a large segmented marine ambush predator. The long-term design requires fully runtime-computed body movement, accurate articulated hitboxes, physical collision response, sensory feelers, burrowing and grabbing. Authored animation clips and keyframes are strictly prohibited.
 
-## Current prototype: 0.2.5 native procedural swimmer
+## Current prototype: 0.3.0 native procedural swimmer with articulated contact physics
 
 The first prototype establishes the creature in the world as a swimming entity.
 
@@ -14,10 +14,13 @@ The first prototype establishes the creature in the world as a swimming entity.
 - Continuous search swimming with short pauses while burrowing is not yet implemented
 - Project-owned Blockbench renderer with runtime bone transforms using the Blockbench ZYX rotation order
 - Six-node body follow simulation with per-link orientation, segment spacing, inertia and noise-driven secondary motion
-- One shared Kraken-style collision rig with seven articulated model groups and 45 per-cube OBBs
-- The renderer and collision rig use the same interpolated SegmentPose for each body section
-- One immutable 45-OBB server snapshot per tick for player and living-entity contacts; block contacts use the same model-derived OBB/SAT path
-- F3+B draws the exact oriented model-part hitboxes: green for body parts and amber for details
+- One shared Kraken-style collision rig with seven body sections and 45 per-cube OBBs
+- OBB-vs-OBB SAT prevents non-adjacent body sections from passing through one another; adjacent sections remain free to articulate at their joints
+- Directional compliance profiles vary contact response from the stiff head to the more yielding rear sections
+- Each sensory feeler is split into a fixed base and two independently spring-driven links; player, mob and block contact bends the links, which return through damped spring motion
+- The orange tail tip has its own low-stiffness spring joint and yields to blocks and living entities without treating the whole tail as a rigid wall
+- One immutable model-derived server collision snapshot per tick is reused for living-entity contacts; block and self-contact use the same OBB/SAT transforms
+- F3+B draws exact oriented model-part hitboxes: green for main body, amber for details and orange for flexible appendages
 - No child PartEntity objects or per-part entity IDs
 - A 0.01×0.01 no-physics parent tracking anchor; model OBBs are the custom collision geometry
 - A dedicated 64-block render-distance check, independent of the tiny tracking AABB
@@ -47,7 +50,7 @@ The model loader, renderer, procedural transform system and collision rig are pr
 - `bobbit_worm.png`: base texture
 - `bobbit_worm_glow.png`: glow-mask source rendered by the native full-bright emissive pass
 
-The committed model contains **45 cubes and 16 bone groups**. Its Blockbench source is packaged as a runtime resource; both rendering and hitbox geometry are derived from the same model.
+The committed model contains **45 cubes and 23 bone groups**, including six additional feeler joints and one independent tail-tip joint. Its Blockbench source is packaged as a runtime resource; both rendering and hitbox geometry are derived from the same model.
 
 ## Build
 
@@ -61,9 +64,9 @@ gradle --no-daemon build
 
 The GitHub Actions workflow builds on `windows-2022` with Java 17 and uploads the resulting mod JAR as a workflow artifact.
 
-## Not in 0.2.5 yet
+## Not in 0.3.0 yet
 
-Burrowing, wall hiding, terrain modification, the dedicated Abyss biome, marine snow, detection, attacks, grabbing and passenger capture remain planned work. The current rig exposes exact OBB overlap and ray-segment queries from the same model geometry used by the renderer. Player and living-entity separation uses the immutable server snapshot. Block-contact correction damps tangential node velocity and removes inward normal velocity with low restitution. Vanilla crosshair selection and damage routing through individual OBBs are not yet connected. This still needs in-game multiplayer testing and tuning.
+Burrowing, wall hiding, terrain modification, the dedicated Abyss biome, marine snow, detection, attacks, grabbing and passenger capture remain planned work. The current rig exposes exact OBB overlap and ray-segment queries from the same model geometry used by the renderer. Player and living-entity separation uses the immutable server snapshot. Block-contact correction uses segment-specific compliance and velocity response. Self-collision resolves non-adjacent OBB overlap, while flexible feelers and the tail tip receive spring impulses instead of pushing living entities away as rigid obstacles. Feelers expose a server-side recent-contact signal for future aggression logic, but the aggression/attack behavior is not connected yet. Vanilla crosshair selection and damage routing through individual OBBs are not yet connected. This still needs in-game and multiplayer testing and tuning.
 
 ## Project specification
 

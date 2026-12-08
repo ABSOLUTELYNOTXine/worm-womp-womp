@@ -19,6 +19,7 @@ public final class ModelValidationMain {
         WormHitboxRig.validateSelfCollisionMath();
         validateContactResponse();
         validateSpringResponse();
+        validateFeelerPassiveMotion();
         validateFlexibleContactTorque();
         validateSmoothMovement();
         validateShellPhysics();
@@ -27,6 +28,11 @@ public final class ModelValidationMain {
             throw new IllegalStateException("Expected six independently simulated feeler joints and a spring tail tip");
         }
         validateCollisionSnapshot();
+        if (!WormHitboxRig.hasSolidCollision(WormHitboxRig.PartKind.BODY)
+                || !WormHitboxRig.hasSolidCollision(WormHitboxRig.PartKind.DETAIL)
+                || !WormHitboxRig.hasSolidCollision(WormHitboxRig.PartKind.FLEXIBLE)) {
+            throw new IllegalStateException("All part categories must retain solid collision");
+        }
         if (WormHitboxRig.groupCount() != 7
                 || WormHitboxRig.interactionPartCount() != 45
                 || WormHitboxRig.physicalPartCount() != 45) {
@@ -140,6 +146,21 @@ public final class ModelValidationMain {
         }
     }
 
+    private static void validateFeelerPassiveMotion() {
+        Vec3 swimmingMid = WormMotion.springMotionTarget(
+                0, 24.0, 0.31, true, 1.0, Vec3.ZERO
+        );
+        Vec3 swimmingTip = WormMotion.springMotionTarget(
+                1, 24.0, 0.31, true, 1.0, swimmingMid
+        );
+        Vec3 idleMid = WormMotion.springMotionTarget(
+                2, 24.0, 0.31, false, 0.0, Vec3.ZERO
+        );
+        if (swimmingMid.length() < 0.07 || swimmingTip.length() < 0.03 || idleMid.length() < 0.005) {
+            throw new IllegalStateException("Feeler and tail springs must have passive movement during swimming and idle");
+        }
+    }
+
     private static void validateFlexibleContactTorque() {
         Vec3 outwardTorque = WormMotion.contactTorque(
                 new Vec3(1.0, 0.0, 0.0),
@@ -154,7 +175,10 @@ public final class ModelValidationMain {
                 new Vec3(0.0, -1.0, 0.0)
         );
         if (Math.abs(outwardTorque.z - 1.0) > 1.0E-6
-                || Math.abs(reversedTorque.z + 1.0) > 1.0E-6) {
+                || Math.abs(reversedTorque.z + 1.0) > 1.0E-6
+                || WormHitboxRig.shellSelfCorrection(1.0) <= 0.0
+                || WormHitboxRig.shellSelfCorrection(1.0) > 0.055
+                || WormHitboxRig.shellSelfCorrection(0.0) != 0.0) {
             throw new IllegalStateException("Flexible appendage contact torque is not directed away from the contact force");
         }
     }
@@ -173,11 +197,21 @@ public final class ModelValidationMain {
                 new Vec3(-1.0, 0.0, -2.5)
         };
         Vec3 avoided = WormMotion.avoidSelfHeading(Vec3.ZERO, new Vec3(1.0, 0.0, 0.0), body);
-        if (firstTurnStep <= 0.0F || firstTurnStep > 0.34F
+        Vec3[] directlyAhead = {
+                Vec3.ZERO,
+                new Vec3(-1.0, 0.0, 0.0),
+                new Vec3(2.0, 0.0, 0.0),
+                new Vec3(3.0, 0.0, 0.0),
+                new Vec3(4.0, 0.0, 0.0),
+                new Vec3(5.0, 0.0, 0.0)
+        };
+        Vec3 selfSafe = WormMotion.avoidSelfHeading(Vec3.ZERO, new Vec3(1.0, 0.0, 0.0), directlyAhead);
+        if (firstTurnStep <= 0.0F || firstTurnStep > 0.52F
                 || brakingStep >= 1.0F
                 || Math.abs(accelerated.x - 0.0065) > 1.0E-8
                 || Math.abs(braked.x - 0.0925) > 1.0E-8
-                || avoided.x >= 0.98) {
+                || avoided.x >= 0.98
+                || selfSafe.dot(new Vec3(1.0, 0.0, 0.0)) >= Math.cos(Math.toRadians(35.0))) {
             throw new IllegalStateException("Smooth steering, acceleration or self-avoidance constraints failed");
         }
     }

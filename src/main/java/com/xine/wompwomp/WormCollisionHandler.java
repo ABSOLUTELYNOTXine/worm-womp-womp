@@ -57,7 +57,7 @@ public final class WormCollisionHandler {
             Contact best = null;
 
             for (BobbitWormEntity worm : worms) {
-                for (WormHitboxRig.WorldHitbox hitbox : WormHitboxRig.transform(worm, 1.0F)) {
+                for (WormHitboxRig.WorldHitbox hitbox : WormHitboxRig.transformPhysical(worm, 1.0F)) {
                     if (!hitbox.bounds().intersects(targetBounds)) {
                         continue;
                     }

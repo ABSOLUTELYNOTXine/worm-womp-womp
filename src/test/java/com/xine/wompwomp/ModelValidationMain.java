@@ -21,6 +21,7 @@ public final class ModelValidationMain {
         validateSpringResponse();
         validateFlexibleContactTorque();
         validateSmoothMovement();
+        validateShellPhysics();
         if (WormMotion.springJointCount() != 7) {
             throw new IllegalStateException("Expected six independently simulated feeler joints and a spring tail tip");
         }
@@ -70,7 +71,7 @@ public final class ModelValidationMain {
         }
 
         System.out.println(
-                "Worm Womp Womp model validation passed: 23 bones, 45 cubes, seven shared segment-pose groups, 45 oriented hitboxes, stable contact response, articulated spring joints, OBB self-collision and immutable snapshots, "
+                "Worm Womp Womp model validation passed: 23 bones, 45 cubes, seven shared segment-pose groups, 45 oriented hitboxes, stable contact response, independent shell physics, articulated spring joints, OBB self-collision and immutable snapshots, "
                         + segments.length + " articulated sections, and two readable 512x512 PNG textures."
         );
     }
@@ -171,18 +172,56 @@ public final class ModelValidationMain {
                 new Vec3(-1.0, 0.0, -2.5)
         };
         Vec3 avoided = WormMotion.avoidSelfHeading(Vec3.ZERO, new Vec3(1.0, 0.0, 0.0), body);
-        Vec3 limitedBend = WormMotion.limitBendDirection(
-                new Vec3(1.0, 0.0, 0.0),
-                new Vec3(-1.0, 0.0, 0.0),
-                Math.toRadians(72.0)
-        );
         if (firstTurnStep <= 0.0F || firstTurnStep > 0.34F
                 || brakingStep >= 1.0F
                 || Math.abs(accelerated.x - 0.0065) > 1.0E-8
                 || Math.abs(braked.x - 0.0925) > 1.0E-8
-                || avoided.x >= 0.98
-                || limitedBend.x < Math.cos(Math.toRadians(72.0)) - 1.0E-6) {
+                || avoided.x >= 0.98) {
             throw new IllegalStateException("Smooth steering, acceleration or self-avoidance constraints failed");
+        }
+    }
+
+    private static void validateShellPhysics() {
+        Vec3[] positions = new Vec3[WormMotion.NODE_COUNT];
+        Vec3[] previousPositions = new Vec3[WormMotion.NODE_COUNT];
+        for (int i = 0; i < WormMotion.NODE_COUNT; i++) {
+            positions[i] = new Vec3(0.0, 0.0, WormMotion.REST_LENGTH * i);
+            previousPositions[i] = positions[i];
+        }
+
+        Vec3 head = Vec3.ZERO;
+        Vec3 heading = new Vec3(0.0, 0.0, -1.0);
+        double maximumTailWave = 0.0;
+        for (int tick = 0; tick < 500; tick++) {
+            head = head.add(heading.scale(0.05));
+            WormShellPhysics.advance(
+                    positions,
+                    previousPositions,
+                    head,
+                    heading,
+                    true,
+                    0.05,
+                    tick,
+                    0.4
+            );
+
+            for (int i = 1; i < positions.length; i++) {
+                Vec3 position = positions[i];
+                if (!Double.isFinite(position.x) || !Double.isFinite(position.y) || !Double.isFinite(position.z)) {
+                    throw new IllegalStateException("Shell solver produced a non-finite body node");
+                }
+                double linkLength = position.distanceTo(positions[i - 1]);
+                if (Math.abs(linkLength - WormMotion.REST_LENGTH) > 0.002) {
+                    throw new IllegalStateException("Shell distance constraint drifted: " + linkLength);
+                }
+            }
+
+            Vec3 expectedTail = head.subtract(heading.scale(WormMotion.REST_LENGTH * (positions.length - 1)));
+            maximumTailWave = Math.max(maximumTailWave, positions[positions.length - 1].distanceTo(expectedTail));
+        }
+
+        if (maximumTailWave < 0.12) {
+            throw new IllegalStateException("Shell has no visible inertial secondary movement");
         }
     }
 

@@ -48,58 +48,22 @@ public final class WormMotion {
     }
 
     public void tickServer(BobbitWormEntity entity, boolean swimming) {
-        Vec3 head = entity.position();
         ensureInitialized(entity);
         previousHeading = currentHeading;
         currentHeading = smoothDirection(currentHeading, entity.getLookAngle(), 0.58);
-        Vec3 forward = currentHeading;
         tickSpringJoints();
 
-        previousPositions[0] = positions[0];
-        positions[0] = head;
         double phase = (entity.getUUID().getLeastSignificantBits() & 0xFFFFL) * 0.00017;
-
-        for (int i = 1; i < NODE_COUNT; i++) {
-            Vec3 current = positions[i];
-            Vec3 towardHead = positions[i - 1].subtract(current);
-            if (towardHead.lengthSqr() < 1.0E-8) {
-                towardHead = forward;
-            }
-            Vec3 tangent = towardHead.normalize();
-            Vec3 lateral = tangent.cross(new Vec3(0.0, 1.0, 0.0));
-            if (lateral.lengthSqr() < 1.0E-8) {
-                lateral = new Vec3(1.0, 0.0, 0.0);
-            } else {
-                lateral = lateral.normalize();
-            }
-            Vec3 vertical = tangent.cross(lateral).normalize();
-
-            Vec3 velocity = current.subtract(previousPositions[i]).scale(swimming ? 0.84 : 0.76);
-            previousPositions[i] = current;
-            Vec3 desired = positions[i - 1].subtract(tangent.scale(REST_LENGTH));
-            double noiseTime = entity.tickCount * 0.013 + phase + i * 2.731;
-            double lateralDrive = smoothNoise(noiseTime) * (swimming ? 0.010 : 0.004);
-            double verticalDrive = smoothNoise(noiseTime + 13.17) * (swimming ? 0.0035 : 0.0018);
-            Vec3 muscleForce = lateral.scale(lateralDrive).add(vertical.scale(verticalDrive));
-
-            Vec3 predicted = current
-                    .add(velocity)
-                    .add(desired.subtract(current).scale(swimming ? 0.24 : 0.20))
-                    .add(muscleForce);
-            Vec3 link = predicted.subtract(positions[i - 1]);
-            if (link.lengthSqr() < 1.0E-8) {
-                link = tangent.scale(-REST_LENGTH);
-            }
-            Vec3 previousLinkDirection = i == 1
-                    ? forward.scale(-1.0)
-                    : positions[i - 1].subtract(positions[i - 2]).normalize();
-            Vec3 limitedDirection = limitBendDirection(
-                    previousLinkDirection,
-                    link.normalize(),
-                    Math.toRadians(72.0)
-            );
-            positions[i] = positions[i - 1].add(limitedDirection.scale(REST_LENGTH));
-        }
+        WormShellPhysics.advance(
+                positions,
+                previousPositions,
+                entity.position(),
+                currentHeading,
+                swimming,
+                entity.getDeltaMovement().length(),
+                entity.tickCount,
+                phase
+        );
     }
 
     public void applyContact(BobbitWormEntity entity, int nodeIndex, Vec3 correction) {

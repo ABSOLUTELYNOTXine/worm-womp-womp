@@ -136,9 +136,9 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
             Vec3 appendage = entity.motion().appendageRotation(child.name(), entity, partialTick);
             if (appendage.lengthSqr() > 0.0) {
                 poseStack.mulPose(new Quaternionf().rotationZYX(
-                        (float) appendage.x,
+                        (float) appendage.z,
                         (float) appendage.y,
-                        (float) appendage.z
+                        (float) appendage.x
                 ));
             }
 

@@ -4,6 +4,10 @@ import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 public final class ModelValidationMain {
     private ModelValidationMain() {
@@ -12,6 +16,8 @@ public final class ModelValidationMain {
     public static void main(String[] args) throws IOException {
         WormGeometry.validate();
         WormHitboxRig.validate();
+        validateContactResponse();
+        validateCollisionSnapshot();
         if (WormHitboxRig.groupCount() != 7
                 || WormHitboxRig.interactionPartCount() != 45
                 || WormHitboxRig.physicalPartCount() != 45) {
@@ -57,9 +63,41 @@ public final class ModelValidationMain {
         }
 
         System.out.println(
-                "Worm Womp Womp model validation passed: 16 bones, 45 cubes, seven shared segment-pose groups, 45 oriented hitboxes, "
+                "Worm Womp Womp model validation passed: 16 bones, 45 cubes, seven shared segment-pose groups, 45 oriented hitboxes, stable contact response and immutable snapshots, "
                         + segments.length + " articulated sections, and two readable 512x512 PNG textures."
         );
+    }
+
+    private static void validateContactResponse() {
+        Vec3 normal = new Vec3(0.0, 1.0, 0.0);
+        Vec3 inward = WormMotion.resolveContactVelocity(new Vec3(0.0, -1.0, 0.0), normal);
+        Vec3 tangent = WormMotion.resolveContactVelocity(new Vec3(2.0, 0.0, 0.0), normal);
+        Vec3 outward = WormMotion.resolveContactVelocity(new Vec3(0.0, 1.0, 0.0), normal);
+
+        if (Math.abs(inward.y - 0.025) > 1.0E-8
+                || Math.abs(tangent.x - 1.68) > 1.0E-8
+                || Math.abs(outward.y - 1.0) > 1.0E-8) {
+            throw new IllegalStateException("Segment contact friction or normal restitution changed unexpectedly");
+        }
+    }
+
+    private static void validateCollisionSnapshot() {
+        List<WormHitboxRig.WorldHitbox> backing = new ArrayList<>();
+        WormHitboxRig.CollisionSnapshot snapshot = new WormHitboxRig.CollisionSnapshot(
+                backing,
+                new AABB(0.0, 0.0, 0.0, 1.0, 1.0, 1.0),
+                12
+        );
+        backing.add(null);
+        if (!snapshot.hitboxes().isEmpty() || snapshot.tick() != 12) {
+            throw new IllegalStateException("Collision snapshot was not detached from its mutable source list");
+        }
+
+        try {
+            snapshot.hitboxes().add(null);
+            throw new IllegalStateException("Collision snapshot hitbox list is mutable");
+        } catch (UnsupportedOperationException expected) {
+        }
     }
 
     private static void validateTexture(String path) throws IOException {

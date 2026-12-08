@@ -36,17 +36,17 @@ public final class ClientEvents {
         private static final ResourceLocation ANIMATIONS = new ResourceLocation(WormWompWomp.MOD_ID, "animations/bobbit_worm.animation.json");
 
         @Override
-        public ResourceLocation getModelLocation(WormWompWomp.WormEntity entity) {
+        public ResourceLocation getModelResource(WormWompWomp.WormEntity entity) {
             return MODEL;
         }
 
         @Override
-        public ResourceLocation getTextureLocation(WormWompWomp.WormEntity entity) {
+        public ResourceLocation getTextureResource(WormWompWomp.WormEntity entity) {
             return TEXTURE;
         }
 
         @Override
-        public ResourceLocation getAnimationFileLocation(WormWompWomp.WormEntity entity) {
+        public ResourceLocation getAnimationResource(WormWompWomp.WormEntity entity) {
             return ANIMATIONS;
         }
 

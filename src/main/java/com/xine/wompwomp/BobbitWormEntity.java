@@ -1,0 +1,239 @@
+package com.xine.wompwomp;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobType;
+import net.minecraft.world.entity.MoverType;
+import net.minecraft.world.entity.animal.WaterAnimal;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+
+public final class BobbitWormEntity extends WaterAnimal {
+    private static final net.minecraft.network.syncher.EntityDataAccessor<CompoundTag> MOTION_SYNC =
+            net.minecraft.network.syncher.SynchedEntityData.defineId(
+                    BobbitWormEntity.class,
+                    net.minecraft.network.syncher.EntityDataSerializers.COMPOUND_TAG
+            );
+
+    private static final double SWIM_SPEED = 0.105;
+    private static final double MAX_SPEED = 0.13;
+    private final WormMotion motion = new WormMotion();
+
+    private SwimState swimState = SwimState.IDLE;
+    private int stateTicks = 90;
+    private Vec3 swimTarget;
+
+    public BobbitWormEntity(EntityType<? extends WaterAnimal> type, Level level) {
+        super(type, level);
+        this.noPhysics = true;
+        this.setNoGravity(true);
+    }
+
+    @Override
+    protected void defineSynchedData() {
+        super.defineSynchedData();
+        this.entityData.define(MOTION_SYNC, new CompoundTag());
+    }
+
+    @Override
+    protected void registerGoals() {
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        this.noPhysics = true;
+        this.setNoGravity(true);
+
+        if (this.level().isClientSide) {
+            this.motion.readSyncData(this.entityData.get(MOTION_SYNC));
+            return;
+        }
+
+        this.tickSwimBehavior();
+        this.motion.tickServer(this, this.swimState == SwimState.SWIMMING);
+        if ((this.tickCount & 1) == 0) {
+            this.entityData.set(MOTION_SYNC, this.motion.writeSyncData(this));
+        }
+    }
+
+    private void tickSwimBehavior() {
+        if (this.stateTicks > 0) {
+            this.stateTicks--;
+        }
+
+        if (this.swimState == SwimState.IDLE) {
+            Vec3 drift = this.getDeltaMovement().scale(0.76);
+            if (drift.lengthSqr() < 0.000004) {
+                drift = Vec3.ZERO;
+            }
+            this.setDeltaMovement(drift);
+            this.move(MoverType.SELF, drift);
+
+            if (this.stateTicks <= 0) {
+                Vec3 target = this.findWaterTarget();
+                if (target != null) {
+                    this.swimTarget = target;
+                    this.swimState = SwimState.SWIMMING;
+                    this.stateTicks = 65 + this.random.nextInt(65);
+                } else {
+                    this.stateTicks = 35 + this.random.nextInt(55);
+                }
+            }
+            return;
+        }
+
+        if (this.swimTarget == null || this.stateTicks <= 0
+                || this.position().distanceToSqr(this.swimTarget) < 2.0) {
+            this.beginIdle();
+            return;
+        }
+
+        Vec3 toTarget = this.swimTarget.subtract(this.position());
+        if (toTarget.lengthSqr() < 1.0E-8) {
+            this.beginIdle();
+            return;
+        }
+
+        Vec3 direction = toTarget.normalize();
+        Vec3 desiredVelocity = direction.scale(SWIM_SPEED);
+        Vec3 velocity = this.getDeltaMovement().scale(0.88).add(desiredVelocity.scale(0.12));
+        if (velocity.length() > MAX_SPEED) {
+            velocity = velocity.normalize().scale(MAX_SPEED);
+        }
+
+        Vec3 nextPosition = this.position().add(velocity);
+        AABB nextBounds = this.getBoundingBox().move(velocity);
+        BlockPos nextBlock = BlockPos.containing(nextPosition);
+        boolean waterAhead = this.level().getFluidState(nextBlock).is(FluidTags.WATER);
+        if (!waterAhead || !this.level().noCollision(this, nextBounds)) {
+            this.swimTarget = this.findWaterTarget();
+            this.setDeltaMovement(this.getDeltaMovement().scale(0.35));
+            if (this.swimTarget == null) {
+                this.beginIdle();
+            }
+            return;
+        }
+
+        this.setDeltaMovement(velocity);
+        this.move(MoverType.SELF, velocity);
+        this.turnToward(velocity);
+    }
+
+    private Vec3 findWaterTarget() {
+        for (int attempt = 0; attempt < 28; attempt++) {
+            double x = this.random.nextDouble() * 2.0 - 1.0;
+            double y = (this.random.nextDouble() * 2.0 - 1.0) * 0.38;
+            double z = this.random.nextDouble() * 2.0 - 1.0;
+            Vec3 direction = new Vec3(x, y, z);
+            if (direction.lengthSqr() < 0.03) {
+                continue;
+            }
+
+            double distance = 5.0 + this.random.nextDouble() * 8.0;
+            Vec3 candidate = this.position().add(direction.normalize().scale(distance));
+            BlockPos blockPos = BlockPos.containing(candidate);
+            if (!this.level().getFluidState(blockPos).is(FluidTags.WATER)) {
+                continue;
+            }
+
+            AABB candidateBounds = this.getBoundingBox().move(candidate.subtract(this.position()));
+            if (this.level().noCollision(this, candidateBounds)) {
+                return new Vec3(candidate.x + 0.5, candidate.y + 0.5, candidate.z + 0.5);
+            }
+        }
+        return null;
+    }
+
+    private void beginIdle() {
+        this.swimState = SwimState.IDLE;
+        this.stateTicks = 90 + this.random.nextInt(130);
+        this.swimTarget = null;
+        Vec3 velocity = this.getDeltaMovement().scale(0.52);
+        this.setDeltaMovement(velocity.lengthSqr() < 0.000004 ? Vec3.ZERO : velocity);
+    }
+
+    private void turnToward(Vec3 direction) {
+        double horizontal = Math.sqrt(direction.x * direction.x + direction.z * direction.z);
+        float targetYaw = (float) (Mth.atan2(direction.z, direction.x) * (180.0 / Math.PI)) - 90.0F;
+        float targetPitch = (float) (-(Mth.atan2(direction.y, horizontal) * (180.0 / Math.PI)));
+        this.setYRot(Mth.approachDegrees(this.getYRot(), targetYaw, 3.0F));
+        this.setXRot(Mth.approachDegrees(this.getXRot(), targetPitch, 2.2F));
+        this.yRotO = this.getYRot();
+        this.xRotO = this.getXRot();
+    }
+
+    @Override
+    public MobType getMobType() {
+        return MobType.WATER;
+    }
+
+    @Override
+    public boolean isPushable() {
+        return false;
+    }
+
+    @Override
+    public boolean canBeCollidedWith() {
+        return false;
+    }
+
+    @Override
+    public boolean isPickable() {
+        return false;
+    }
+
+    @Override
+    public AABB getBoundingBoxForCulling() {
+        Vec3 forward = this.getLookAngle();
+        Vec3 tail = forward.scale(-18.0);
+        return super.getBoundingBoxForCulling()
+                .expandTowards(tail.x, tail.y, tail.z)
+                .inflate(3.0, 3.0, 3.0);
+    }
+
+    public WormMotion motion() {
+        return this.motion;
+    }
+
+    public static net.minecraft.world.entity.ai.attributes.AttributeSupplier.Builder createAttributes() {
+        return createMobAttributes()
+                .add(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH, 40.0)
+                .add(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED, 0.0)
+                .add(net.minecraft.world.entity.ai.attributes.Attributes.KNOCKBACK_RESISTANCE, 1.0);
+    }
+
+    @Override
+    protected void addAdditionalSaveData(CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        tag.putInt("SwimState", this.swimState.ordinal());
+        tag.putInt("StateTicks", this.stateTicks);
+        if (this.swimTarget != null) {
+            tag.putDouble("TargetX", this.swimTarget.x);
+            tag.putDouble("TargetY", this.swimTarget.y);
+            tag.putDouble("TargetZ", this.swimTarget.z);
+            tag.putBoolean("HasTarget", true);
+        }
+    }
+
+    @Override
+    protected void readAdditionalSaveData(CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        int state = Mth.clamp(tag.getInt("SwimState"), 0, SwimState.values().length - 1);
+        this.swimState = SwimState.values()[state];
+        this.stateTicks = Math.max(0, tag.getInt("StateTicks"));
+        this.swimTarget = tag.getBoolean("HasTarget")
+                ? new Vec3(tag.getDouble("TargetX"), tag.getDouble("TargetY"), tag.getDouble("TargetZ"))
+                : null;
+    }
+
+    private enum SwimState {
+        IDLE,
+        SWIMMING
+    }
+}

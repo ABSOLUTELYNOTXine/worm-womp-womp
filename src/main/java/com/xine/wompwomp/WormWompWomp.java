@@ -1,7 +1,9 @@
 package com.xine.wompwomp;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
@@ -25,20 +27,18 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.level.levelgen.Heightmap;
-import net.minecraft.world.level.material.FluidTags;
 import net.minecraft.world.phys.AABB;
 import net.minecraftforge.common.ForgeSpawnEggItem;
 import net.minecraftforge.event.entity.EntityAttributeCreationEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
-import software.bernie.geckolib.core.animatable.GeoEntity;
-import software.bernie.geckolib.core.animation.AnimatableInstanceCache;
+import software.bernie.geckolib.animatable.GeoEntity;
+import software.bernie.geckolib.core.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.core.animation.AnimatableManager;
 import software.bernie.geckolib.core.animation.AnimationController;
 import software.bernie.geckolib.core.object.PlayState;
@@ -73,6 +73,7 @@ public final class WormWompWomp {
     public static final class ModEntities {
         private static final DeferredRegister<EntityType<?>> TYPES =
                 DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, MOD_ID);
+
         public static final RegistryObject<EntityType<WormEntity>> BOBBIT_WORM = TYPES.register(
                 "bobbit_worm",
                 () -> EntityType.Builder.of(WormEntity::new, MobCategory.WATER_CREATURE)
@@ -87,11 +88,13 @@ public final class WormWompWomp {
         private static final DeferredRegister<Item> ITEMS =
                 DeferredRegister.create(ForgeRegistries.ITEMS, MOD_ID);
         private static final DeferredRegister<CreativeModeTab> TABS =
-                DeferredRegister.create(ForgeRegistries.CREATIVE_MODE_TABS, MOD_ID);
+                DeferredRegister.create(Registries.CREATIVE_MODE_TAB, MOD_ID);
+
         private static final RegistryObject<Item> BOBBIT_WORM_SPAWN_EGG = ITEMS.register(
                 "bobbit_worm_spawn_egg",
                 () -> new ForgeSpawnEggItem(ModEntities.BOBBIT_WORM, 0x33242A, 0x12EFFF, new Item.Properties())
         );
+
         private static final RegistryObject<CreativeModeTab> MAIN_TAB = TABS.register(
                 "main",
                 () -> CreativeModeTab.builder()

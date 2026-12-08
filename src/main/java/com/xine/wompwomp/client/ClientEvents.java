@@ -8,8 +8,8 @@ import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.EntityRenderersEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
-import software.bernie.geckolib.core.animatable.model.GeoModel;
 import software.bernie.geckolib.core.animation.AnimationState;
+import software.bernie.geckolib.model.GeoModel;
 import software.bernie.geckolib.renderer.GeoEntityRenderer;
 import software.bernie.geckolib.renderer.layer.AutoGlowingGeoLayer;
 
@@ -36,29 +36,28 @@ public final class ClientEvents {
         private static final ResourceLocation ANIMATIONS = new ResourceLocation(WormWompWomp.MOD_ID, "animations/bobbit_worm.animation.json");
 
         @Override
-        public ResourceLocation getModelResource(WormWompWomp.WormEntity entity) {
+        public ResourceLocation getModelLocation(WormWompWomp.WormEntity entity) {
             return MODEL;
         }
 
         @Override
-        public ResourceLocation getTextureResource(WormWompWomp.WormEntity entity) {
+        public ResourceLocation getTextureLocation(WormWompWomp.WormEntity entity) {
             return TEXTURE;
         }
 
         @Override
-        public ResourceLocation getAnimationResource(WormWompWomp.WormEntity entity) {
+        public ResourceLocation getAnimationFileLocation(WormWompWomp.WormEntity entity) {
             return ANIMATIONS;
         }
 
         @Override
         public void setCustomAnimations(WormWompWomp.WormEntity entity, long instanceId, AnimationState<WormWompWomp.WormEntity> state) {
-            super.setCustomAnimations(entity, instanceId, state);
             float time = entity.tickCount + state.getPartialTick();
             float speed = (float) entity.getDeltaMovement().horizontalDistance();
             float activity = Mth.clamp(speed * 3.5F, 0.18F, 1.0F);
 
             getBone("root").ifPresent(root ->
-                    root.setPosY(32.0F + Mth.sin(time * 0.075F) * (0.7F + activity * 1.1F)));
+                    root.setPosY(Mth.sin(time * 0.075F) * (0.7F + activity * 1.1F)));
             getBone("body").ifPresent(body -> body.setRotX(Mth.HALF_PI));
 
             String[] sections = {"head", "seg_02", "seg_03", "seg_4", "seg_05", "seg_06", "tail"};
@@ -68,7 +67,7 @@ public final class ClientEvents {
                 float lateral = Mth.sin(phase) * (0.012F + activity * 0.07F);
                 float vertical = Mth.cos(phase * 0.82F) * (0.006F + activity * 0.025F);
                 getBone(sections[index]).ifPresent(segment -> {
-                    segment.setRotY(lateral);
+                    segment.setRotZ(lateral);
                     segment.setRotX(vertical);
                 });
             }

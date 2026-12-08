@@ -51,7 +51,7 @@ The model loader, renderer, procedural transform system and collision rig are pr
 
 - `bobbit_worm.bbmodel`: current Blockbench source
 - `bobbit_worm.png`: base texture
-- `bobbit_worm_glow.png`: glow-mask source rendered by the native full-bright emissive pass
+- `bobbit_worm_glowmask.png`: feeler glow mask rendered by the native additive full-bright pass
 
 The committed model contains **45 cubes and 23 bone groups**, including six additional feeler joints and one independent tail-tip joint. Its Blockbench source is packaged as a runtime resource; both rendering and hitbox geometry are derived from the same model.
 

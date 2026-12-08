@@ -16,7 +16,11 @@ public final class ModelValidationMain {
     public static void main(String[] args) throws IOException {
         WormGeometry.validate();
         WormHitboxRig.validate();
+        WormHitboxRig.validateSelfCollisionMath();
         validateContactResponse();
+        if (WormMotion.springJointCount() != 7) {
+            throw new IllegalStateException("Expected six independently simulated feeler joints and a spring tail tip");
+        }
         validateCollisionSnapshot();
         if (WormHitboxRig.groupCount() != 7
                 || WormHitboxRig.interactionPartCount() != 45
@@ -63,7 +67,7 @@ public final class ModelValidationMain {
         }
 
         System.out.println(
-                "Worm Womp Womp model validation passed: 16 bones, 45 cubes, seven shared segment-pose groups, 45 oriented hitboxes, stable contact response and immutable snapshots, "
+                "Worm Womp Womp model validation passed: 23 bones, 45 cubes, seven shared segment-pose groups, 45 oriented hitboxes, stable contact response, articulated spring joints, OBB self-collision and immutable snapshots, "
                         + segments.length + " articulated sections, and two readable 512x512 PNG textures."
         );
     }

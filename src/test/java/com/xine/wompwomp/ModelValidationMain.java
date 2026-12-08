@@ -21,7 +21,7 @@ public final class ModelValidationMain {
         validateSpringResponse();
         validateFlexibleContactTorque();
         validateSmoothMovement();
-        validateStraightBodyFollow();
+        validateBodyCurlLimit();
         if (WormMotion.springJointCount() != 7) {
             throw new IllegalStateException("Expected six independently simulated feeler joints and a spring tail tip");
         }
@@ -187,24 +187,27 @@ public final class ModelValidationMain {
         }
     }
 
-    private static void validateStraightBodyFollow() {
-        Vec3 curvedNode = new Vec3(0.0, 2.0, 0.0);
-        Vec3 head = Vec3.ZERO;
-        Vec3 heading = new Vec3(0.0, 0.0, -1.0);
-        Vec3 spineTarget = head.subtract(heading.scale(WormMotion.REST_LENGTH * 3.0));
-        Vec3 straightened = WormMotion.straightenTowardHeading(
-                curvedNode, head, heading, 3, 0.46
+    private static void validateBodyCurlLimit() {
+        Vec3 backward = new Vec3(0.0, 0.0, -1.0);
+        Vec3 naturalCurve = new Vec3(Math.sin(Math.toRadians(58.0)), 0.0,
+                -Math.cos(Math.toRadians(58.0)));
+        Vec3 preserved = WormMotion.limitBodyCurl(
+                backward, naturalCurve, 1
         );
-        Vec3 previousDirection = new Vec3(1.0, 0.0, 0.0);
-        Vec3 reversedDirection = new Vec3(-1.0, 0.0, 0.0);
-        Vec3 limited = WormMotion.limitBendDirection(
-                previousDirection,
-                reversedDirection,
-                Math.toRadians(34.0)
+        Vec3 foldedBack = new Vec3(0.0, 0.0, 1.0);
+        Vec3 limitedTail = WormMotion.limitBodyCurl(
+                backward, foldedBack, 5
         );
-        if (straightened.distanceTo(spineTarget) >= curvedNode.distanceTo(spineTarget)
-                || limited.x < Math.cos(Math.toRadians(34.0)) - 1.0E-6) {
-            throw new IllegalStateException("Body spine straightening or curvature limit failed");
+        double preservedAngle = Math.acos(Math.max(-1.0, Math.min(1.0,
+                preserved.dot(backward)));
+        double tailAngle = Math.acos(Math.max(-1.0, Math.min(1.0,
+                limitedTail.dot(backward)));
+        double tailLimit = Math.toRadians(118.0);
+        if (preservedAngle < Math.toRadians(57.9)
+                || preservedAngle > Math.toRadians(58.1)
+                || tailAngle > tailLimit + 1.0E-6
+                || tailAngle < tailLimit - 1.0E-4) {
+            throw new IllegalStateException("Natural body curvature was flattened or allowed to fold into a curl");
         }
     }
 

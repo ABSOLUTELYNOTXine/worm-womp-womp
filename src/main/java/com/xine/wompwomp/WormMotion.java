@@ -128,8 +128,8 @@ public final class WormMotion {
 
     static Vec3 resolveContactVelocity(Vec3 velocity, Vec3 contactNormal, double compliance) {
         double materialCompliance = Math.max(0.0, Math.min(1.0, compliance));
-        double friction = Math.min(0.52, CONTACT_FRICTION + materialCompliance * 0.34);
-        double restitution = Math.min(0.12, CONTACT_RESTITUTION + materialCompliance * 0.07);
+        double friction = CONTACT_FRICTION + materialCompliance * 0.34;
+        double restitution = CONTACT_RESTITUTION * (1.0 - materialCompliance * 0.75);
         double normalVelocity = velocity.dot(contactNormal);
         Vec3 tangentVelocity = velocity
                 .subtract(contactNormal.scale(normalVelocity))

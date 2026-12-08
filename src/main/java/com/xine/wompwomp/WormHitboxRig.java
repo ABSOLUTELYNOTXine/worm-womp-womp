@@ -370,8 +370,8 @@ public final class WormHitboxRig {
                     }
 
                     ContactPair pair = new ContactPair(
-                            first.segmentIndex(),
-                            second.segmentIndex(),
+                            first.partIndex(),
+                            second.partIndex(),
                             first.attachment(),
                             second.attachment()
                     );
@@ -517,8 +517,8 @@ public final class WormHitboxRig {
     }
 
     private record ContactPair(
-            int firstGroup,
-            int secondGroup,
+            int firstPart,
+            int secondPart,
             String firstAttachment,
             String secondAttachment
     ) {

@@ -36,14 +36,14 @@ public final class WormHitboxRig {
         if (countCubes(WormGeometry.model().root()) != 45 || interactionPartCount() != 45) {
             throw new IllegalStateException("Every Blockbench cube must have an interaction hitbox");
         }
-        if (physicalPartCount() != 10) {
-            throw new IllegalStateException("The physical rig must contain ten dedicated body colliders");
+        if (physicalPartCount() != 45) {
+            throw new IllegalStateException("Every Blockbench cube must have a physical collider");
         }
 
         for (String name : BODY_SECTIONS) {
             WormGeometry.Bone bone = WormGeometry.findBone(name);
-            if (bone == null || physicalCubesFor(bone).isEmpty()) {
-                throw new IllegalStateException("Missing physical body colliders for " + name);
+            if (bone == null || countCubes(bone) == 0) {
+                throw new IllegalStateException("Missing per-part hitboxes for " + name);
             }
             if (WormMotion.nodeIndexForBone(name) < 0
                     || WormMotion.contactNodeIndexForBone(name) < 0) {
@@ -60,17 +60,22 @@ public final class WormHitboxRig {
     }
 
     public static int physicalPartCount() {
-        int count = 0;
-        for (String name : BODY_SECTIONS) {
-            WormGeometry.Bone bone = WormGeometry.findBone(name);
-            if (bone != null) {
-                count += physicalCubesFor(bone).size();
-            }
-        }
-        return count;
+        return countCubes(WormGeometry.model().root());
     }
 
     public static List<WorldHitbox> transform(BobbitWormEntity entity, float partialTick) {
+        return transform(entity, partialTick, VolumeType.INTERACTION);
+    }
+
+    public static List<WorldHitbox> transformPhysical(BobbitWormEntity entity, float partialTick) {
+        return transform(entity, partialTick, VolumeType.PHYSICAL);
+    }
+
+    private static List<WorldHitbox> transform(
+            BobbitWormEntity entity,
+            float partialTick,
+            VolumeType volumeType
+    ) {
         List<WorldHitbox> result = new ArrayList<>();
         WormGeometry.Bone body = WormGeometry.findBone("body");
         if (body == null) {
@@ -82,35 +87,53 @@ public final class WormHitboxRig {
                 continue;
             }
             BoneTransform transform = sectionTransform(entity, section.name(), partialTick);
-            appendInteractionVolumes(section, section.name(), transform, entity, partialTick, result);
+            appendInteractionVolumes(
+                    section, section.name(), transform, entity, partialTick, volumeType, result
+            );
         }
         return List.copyOf(result);
     }
 
-    public static List<WorldHitbox> transformPhysical(BobbitWormEntity entity, float partialTick) {
-        List<WorldHitbox> result = new ArrayList<>();
+    public static WormPart[] createParts(BobbitWormEntity parent) {
+        List<WormPart> parts = new ArrayList<>();
         WormGeometry.Bone body = WormGeometry.findBone("body");
         if (body == null) {
-            return List.of();
+            return new WormPart[0];
         }
 
         for (WormGeometry.Bone section : body.children()) {
-            if (!BODY_SECTIONS.contains(section.name())) {
-                continue;
-            }
-            BoneTransform transform = sectionTransform(entity, section.name(), partialTick);
-            for (WormGeometry.Cube cube : physicalCubesFor(section)) {
-                result.add(createHitbox(
-                        section.name(),
-                        WormMotion.contactNodeIndexForBone(section.name()),
-                        cube,
-                        section,
-                        transform,
-                        VolumeType.PHYSICAL
-                ));
+            if (BODY_SECTIONS.contains(section.name())) {
+                appendParts(section, section.name(), parent, parts);
             }
         }
-        return List.copyOf(result);
+        return parts.toArray(WormPart[]::new);
+    }
+
+    private static void appendParts(
+            WormGeometry.Bone bone,
+            String rootSection,
+            BobbitWormEntity parent,
+            List<WormPart> result
+    ) {
+        for (WormGeometry.Cube cube : bone.cubes()) {
+            result.add(new WormPart(parent, rootSection, cube.name()));
+        }
+        for (WormGeometry.Bone child : bone.children()) {
+            appendParts(child, rootSection, parent, result);
+        }
+    }
+
+    public static void updateParts(BobbitWormEntity entity, float partialTick) {
+        List<WorldHitbox> hitboxes = transform(entity, partialTick);
+        WormPart[] parts = entity.wormParts();
+        if (parts.length != hitboxes.size()) {
+            throw new IllegalStateException(
+                    "Multipart rig mismatch: parts=" + parts.length + ", hitboxes=" + hitboxes.size()
+            );
+        }
+        for (int i = 0; i < parts.length; i++) {
+            parts[i].updateBounds(hitboxes.get(i).bounds());
+        }
     }
 
     public static Optional<RayHit> raycastInteraction(
@@ -149,6 +172,7 @@ public final class WormHitboxRig {
             BoneTransform transform,
             BobbitWormEntity entity,
             float partialTick,
+            VolumeType volumeType,
             List<WorldHitbox> result
     ) {
         for (WormGeometry.Cube cube : bone.cubes()) {
@@ -158,7 +182,7 @@ public final class WormHitboxRig {
                     cube,
                     bone,
                     transform,
-                    VolumeType.INTERACTION
+                    volumeType
             ));
         }
 
@@ -174,6 +198,7 @@ public final class WormHitboxRig {
                     new BoneTransform(childPosition, childRotation),
                     entity,
                     partialTick,
+                    volumeType,
                     result
             );
         }
@@ -225,25 +250,6 @@ public final class WormHitboxRig {
                 size.scale(1.0 / 32.0),
                 worldRotation
         );
-    }
-
-    private static List<WormGeometry.Cube> physicalCubesFor(WormGeometry.Bone bone) {
-        List<WormGeometry.Cube> result = new ArrayList<>();
-        for (WormGeometry.Cube cube : bone.cubes()) {
-            boolean include = switch (bone.name()) {
-                case "head" -> cube.name().equals("shell") || cube.name().equals("collar");
-                case "seg_02", "seg_03", "seg_4", "seg_05", "seg_06" ->
-                        cube.name().equals("shell");
-                case "tail" -> cube.name().equals("neck")
-                        || cube.name().equals("base")
-                        || cube.name().equals("tip");
-                default -> false;
-            };
-            if (include) {
-                result.add(cube);
-            }
-        }
-        return result;
     }
 
     public static void resolveBlockContacts(BobbitWormEntity entity, WormMotion motion) {

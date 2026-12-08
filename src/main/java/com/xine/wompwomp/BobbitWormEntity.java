@@ -12,7 +12,6 @@ import net.minecraft.world.entity.animal.WaterAnimal;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.entity.PartEntity;
 
 public final class BobbitWormEntity extends WaterAnimal {
     private static final net.minecraft.network.syncher.EntityDataAccessor<CompoundTag> MOTION_SYNC =
@@ -24,7 +23,7 @@ public final class BobbitWormEntity extends WaterAnimal {
     private static final double SWIM_SPEED = 0.105;
     private static final double MAX_SPEED = 0.13;
     private final WormMotion motion = new WormMotion();
-    private final WormPart[] wormParts;
+    private WormHitboxRig.CollisionSnapshot collisionSnapshot = WormHitboxRig.CollisionSnapshot.empty();
 
     private SwimState swimState = SwimState.IDLE;
     private int stateTicks = 0;
@@ -35,8 +34,6 @@ public final class BobbitWormEntity extends WaterAnimal {
         this.noPhysics = true;
         this.noCulling = true;
         this.setNoGravity(true);
-        this.wormParts = WormHitboxRig.createParts(this);
-        WormHitboxRig.updateParts(this, 1.0F);
     }
 
     @Override
@@ -61,17 +58,14 @@ public final class BobbitWormEntity extends WaterAnimal {
 
         if (this.level().isClientSide) {
             this.motion.readSyncData(this.entityData.get(MOTION_SYNC));
-            WormHitboxRig.updateParts(this, 1.0F);
             return;
         }
 
         this.tickSwimBehavior();
         this.motion.tickServer(this, this.swimState == SwimState.SWIMMING);
         WormHitboxRig.resolveBlockContacts(this, this.motion);
-        WormHitboxRig.updateParts(this, 1.0F);
-        if ((this.tickCount & 1) == 0) {
-            this.entityData.set(MOTION_SYNC, this.motion.writeSyncData(this));
-        }
+        this.collisionSnapshot = WormHitboxRig.scan(this);
+        this.entityData.set(MOTION_SYNC, this.motion.writeSyncData(this));
     }
 
     private void tickSwimBehavior() {
@@ -112,8 +106,15 @@ public final class BobbitWormEntity extends WaterAnimal {
             return;
         }
 
-        Vec3 direction = toTarget.normalize();
-        Vec3 desiredVelocity = direction.scale(SWIM_SPEED);
+        this.turnToward(toTarget);
+        Vec3 heading = this.getLookAngle();
+        if (heading.lengthSqr() < 1.0E-8) {
+            heading = toTarget.normalize();
+        } else {
+            heading = heading.normalize();
+        }
+
+        Vec3 desiredVelocity = heading.scale(SWIM_SPEED);
         Vec3 velocity = this.getDeltaMovement().scale(0.88).add(desiredVelocity.scale(0.12));
         if (velocity.length() > MAX_SPEED) {
             velocity = velocity.normalize().scale(MAX_SPEED);
@@ -134,7 +135,6 @@ public final class BobbitWormEntity extends WaterAnimal {
 
         this.setDeltaMovement(velocity);
         this.move(MoverType.SELF, velocity);
-        this.turnToward(velocity);
     }
 
     private Vec3 findWaterTarget() {
@@ -213,28 +213,33 @@ public final class BobbitWormEntity extends WaterAnimal {
         return true;
     }
 
-    @Override
-    public boolean isMultipartEntity() {
-        return true;
+    public WormHitboxRig.CollisionSnapshot collisionSnapshot() {
+        return this.collisionSnapshot;
     }
 
-    @Override
-    public PartEntity<?>[] getParts() {
-        return this.wormParts;
-    }
-
-    @Override
-    public void setId(int id) {
-        super.setId(id);
-        if (this.wormParts != null) {
-            for (int i = 0; i < this.wormParts.length; i++) {
-                this.wormParts[i].setId(id + i + 1);
+    public boolean intersectsHitboxes(AABB targetBounds) {
+        for (WormHitboxRig.WorldHitbox hitbox : this.collisionSnapshot.hitboxes()) {
+            if (hitbox.bounds().intersects(targetBounds) && hitbox.penetration(targetBounds).isPresent()) {
+                return true;
             }
         }
+        return false;
     }
 
-    public WormPart[] wormParts() {
-        return this.wormParts;
+    public java.util.Optional<WormHitboxRig.RayHit> clipHitboxes(Vec3 start, Vec3 end, float partialTick) {
+        Vec3 direction = end.subtract(start);
+        return WormHitboxRig.raycastInteraction(
+                this,
+                start,
+                direction,
+                direction.length(),
+                partialTick
+        );
+    }
+
+    @Override
+    public boolean isPickable() {
+        return false;
     }
 
     @Override

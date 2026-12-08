@@ -21,8 +21,6 @@ public final class BobbitWormEntity extends WaterAnimal {
 
     private static final double SWIM_SPEED = 0.105;
     private static final double MAX_SPEED = 0.13;
-    private static final double MAX_THRUST_ANGLE = Math.toRadians(35.0);
-    private static final double MIN_THRUST_ALIGNMENT = Math.cos(MAX_THRUST_ANGLE);
     private final WormMotion motion = new WormMotion();
     private WormHitboxRig.CollisionSnapshot collisionSnapshot = WormHitboxRig.CollisionSnapshot.empty();
 
@@ -113,14 +111,14 @@ public final class BobbitWormEntity extends WaterAnimal {
             heading = heading.normalize();
         }
 
-        if (!canThrustToward(heading, safeHeading)) {
+        if (!SwimSteering.canThrustToward(heading, safeHeading)) {
             this.setDeltaMovement(Vec3.ZERO);
             return;
         }
 
         Vec3 desiredVelocity = heading.scale(SWIM_SPEED);
         Vec3 velocity = WormMotion.approachVelocity(this.getDeltaMovement(), desiredVelocity, 0.0065);
-        velocity = constrainVelocityToForward(velocity, heading);
+        velocity = SwimSteering.constrainVelocityToForward(velocity, heading);
         if (velocity.length() > MAX_SPEED) {
             velocity = velocity.normalize().scale(MAX_SPEED);
         }
@@ -135,22 +133,6 @@ public final class BobbitWormEntity extends WaterAnimal {
 
         this.setDeltaMovement(velocity);
         this.move(MoverType.SELF, velocity);
-    }
-
-    static boolean canThrustToward(Vec3 facing, Vec3 desiredHeading) {
-        if (facing.lengthSqr() < 1.0E-8 || desiredHeading.lengthSqr() < 1.0E-8) {
-            return false;
-        }
-        return facing.normalize().dot(desiredHeading.normalize()) >= MIN_THRUST_ALIGNMENT;
-    }
-
-    static Vec3 constrainVelocityToForward(Vec3 velocity, Vec3 facing) {
-        if (facing.lengthSqr() < 1.0E-8) {
-            return Vec3.ZERO;
-        }
-        Vec3 forward = facing.normalize();
-        double forwardSpeed = Math.max(0.0, velocity.dot(forward));
-        return forward.scale(Math.min(MAX_SPEED, forwardSpeed));
     }
 
     private boolean startWaterRoute() {

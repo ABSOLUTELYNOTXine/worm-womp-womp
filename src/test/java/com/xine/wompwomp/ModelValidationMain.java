@@ -101,7 +101,7 @@ public final class ModelValidationMain {
         Vec3 velocity = Vec3.ZERO;
         for (int i = 0; i < 120; i++) {
             WormMotion.SpringState state = WormMotion.stepSpring(
-                    angle, velocity, Vec3.ZERO, 0.118, 0.77, 0.82
+                    angle, velocity, Vec3.ZERO, 0.22, 0.82, 0.68
             );
             angle = state.angle();
             velocity = state.velocity();
@@ -114,13 +114,13 @@ public final class ModelValidationMain {
                 Vec3.ZERO,
                 new Vec3(2.0, -2.0, 2.0),
                 Vec3.ZERO,
-                0.118,
-                0.77,
-                0.82
+                0.22,
+                0.82,
+                0.68
         );
-        if (Math.abs(bounded.angle().x) > 0.82
-                || Math.abs(bounded.angle().y) > 0.82
-                || Math.abs(bounded.angle().z) > 0.82) {
+        if (Math.abs(bounded.angle().x) > 0.68
+                || Math.abs(bounded.angle().y) > 0.68
+                || Math.abs(bounded.angle().z) > 0.68) {
             throw new IllegalStateException("Spring joint exceeded its configured articulation limit");
         }
     }

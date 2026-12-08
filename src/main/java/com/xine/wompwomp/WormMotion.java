@@ -181,6 +181,28 @@ public final class WormMotion {
         return rotationFromForward(forward);
     }
 
+    public Quaternionf linkRotation(BobbitWormEntity entity, int linkIndex, float partialTick) {
+        int index = Math.max(0, Math.min(NODE_COUNT - 1, linkIndex));
+        Vec3 front = nodePosition(entity, index, partialTick);
+        Vec3 back = index < NODE_COUNT - 1
+                ? nodePosition(entity, index + 1, partialTick)
+                : front.add(front.subtract(nodePosition(entity, index - 1, partialTick)));
+        Vec3 forward = front.subtract(back);
+        return rotationFromForward(forward);
+    }
+
+    public static int linkIndexForBone(String name) {
+        return switch (name) {
+            case "seg_02" -> 0;
+            case "seg_03" -> 1;
+            case "seg_4" -> 2;
+            case "seg_05" -> 3;
+            case "seg_06" -> 4;
+            case "tail" -> 5;
+            default -> -1;
+        };
+    }
+
     public Vec3 appendageRotation(String name, BobbitWormEntity entity, float partialTick) {
         double tick = entity.tickCount + partialTick;
         double phase = (entity.getUUID().getLeastSignificantBits() & 0xFFFFL) * 0.00011;

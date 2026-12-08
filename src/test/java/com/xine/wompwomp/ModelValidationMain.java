@@ -19,6 +19,8 @@ public final class ModelValidationMain {
         WormHitboxRig.validateSelfCollisionMath();
         validateContactResponse();
         validateSpringResponse();
+        validateFlexibleContactTorque();
+        validateSmoothMovement();
         if (WormMotion.springJointCount() != 7) {
             throw new IllegalStateException("Expected six independently simulated feeler joints and a spring tail tip");
         }
@@ -100,7 +102,7 @@ public final class ModelValidationMain {
         Vec3 velocity = Vec3.ZERO;
         for (int i = 0; i < 120; i++) {
             WormMotion.SpringState state = WormMotion.stepSpring(
-                    angle, velocity, Vec3.ZERO, 0.118, 0.77, 0.82
+                    angle, velocity, Vec3.ZERO, 0.22, 0.82, 0.68
             );
             angle = state.angle();
             velocity = state.velocity();
@@ -113,14 +115,62 @@ public final class ModelValidationMain {
                 Vec3.ZERO,
                 new Vec3(2.0, -2.0, 2.0),
                 Vec3.ZERO,
-                0.118,
-                0.77,
-                0.82
+                0.22,
+                0.82,
+                0.68
         );
-        if (Math.abs(bounded.angle().x) > 0.82
-                || Math.abs(bounded.angle().y) > 0.82
-                || Math.abs(bounded.angle().z) > 0.82) {
+        if (Math.abs(bounded.angle().x) > 0.68
+                || Math.abs(bounded.angle().y) > 0.68
+                || Math.abs(bounded.angle().z) > 0.68) {
             throw new IllegalStateException("Spring joint exceeded its configured articulation limit");
+        }
+    }
+
+    private static void validateFlexibleContactTorque() {
+        Vec3 outwardTorque = WormMotion.contactTorque(
+                new Vec3(1.0, 0.0, 0.0),
+                Vec3.ZERO,
+                new org.joml.Quaternionf(),
+                new Vec3(0.0, 1.0, 0.0)
+        );
+        Vec3 reversedTorque = WormMotion.contactTorque(
+                new Vec3(1.0, 0.0, 0.0),
+                Vec3.ZERO,
+                new org.joml.Quaternionf(),
+                new Vec3(0.0, -1.0, 0.0)
+        );
+        if (Math.abs(outwardTorque.z - 1.0) > 1.0E-6
+                || Math.abs(reversedTorque.z + 1.0) > 1.0E-6) {
+            throw new IllegalStateException("Flexible appendage contact torque is not directed away from the contact force");
+        }
+    }
+
+    private static void validateSmoothMovement() {
+        float firstTurnStep = WormMotion.smoothTurnVelocity(0.0F, 90.0F, 2.8F, 0.34F);
+        float brakingStep = WormMotion.smoothTurnVelocity(1.0F, -60.0F, 2.8F, 0.34F);
+        Vec3 accelerated = WormMotion.approachVelocity(Vec3.ZERO, new Vec3(1.0, 0.0, 0.0), 0.0065);
+        Vec3 braked = WormMotion.approachVelocity(new Vec3(0.1, 0.0, 0.0), Vec3.ZERO, 0.0075);
+        Vec3[] body = {
+                Vec3.ZERO,
+                new Vec3(-1.0, 0.0, 0.0),
+                new Vec3(2.0, 0.0, 0.0),
+                new Vec3(1.0, 0.0, -1.0),
+                new Vec3(0.0, 0.0, -2.0),
+                new Vec3(-1.0, 0.0, -2.5)
+        };
+        Vec3 avoided = WormMotion.avoidSelfHeading(Vec3.ZERO, new Vec3(1.0, 0.0, 0.0), body);
+        Vec3 limitedBend = WormMotion.limitBendDirection(
+                new Vec3(1.0, 0.0, 0.0),
+                new Vec3(-1.0, 0.0, 0.0),
+                Math.toRadians(72.0)
+        );
+        if (firstTurnStep <= 0.0F || firstTurnStep > 0.34F
+                || brakingStep >= 1.0F
+                || Math.abs(accelerated.x - 0.0065) > 1.0E-8
+                || Math.abs(braked.x - 0.0925) > 1.0E-8
+                || avoided.x >= 0.98
+                || limitedBend.x < Math.cos(Math.toRadians(72.0)) - 1.0E-6) {
+            throw new IllegalStateException("Smooth steering, acceleration or self-avoidance constraints failed");
         }
     }
 

@@ -61,6 +61,10 @@ public final class WormHitboxRig {
         if (WormMotion.springJointCount() != 7) {
             throw new IllegalStateException("Expected six feeler joints and one flexible tail-tip joint");
         }
+        if (complianceFor("seg_03", "seg_03", "shell", PartKind.BODY).lengthSqr() != 0.0
+                || complianceFor("tail", "tail", "base", PartKind.BODY).lengthSqr() == 0.0) {
+            throw new IllegalStateException("Shell cubes must be rigid while non-shell body structures retain their material profiles");
+        }
         for (String attachment : new String[]{
                 "feel_1_mid", "feel_1_tip", "feel_2_mid", "feel_2_tip",
                 "feel_3_mid", "feel_3_tip", "tail_tip"
@@ -96,9 +100,12 @@ public final class WormHitboxRig {
         Optional<Penetration> overlap = first.penetration(overlapping);
         if (overlap.isEmpty() || Math.abs(overlap.get().depth() - 0.75) > 1.0E-6
                 || first.penetration(separated).isPresent()
+                || !first.isRigidShell()
+                || Math.abs(first.supportPoint(overlap.orElseThrow().normal()).x - 1.0) > 1.0E-6
+                || Math.abs(overlapping.supportPoint(overlap.orElseThrow().normal().scale(-1.0)).x - 0.25) > 1.0E-6
                 || Math.abs(first.directionalCompliance(new Vec3(1.0, 0.0, 0.0)) - 0.10) > 1.0E-6
                 || Math.abs(first.directionalCompliance(new Vec3(0.0, 1.0, 0.0)) - 0.20) > 1.0E-6) {
-            throw new IllegalStateException("Oriented self-collision SAT or directional compliance validation failed");
+            throw new IllegalStateException("Oriented self-collision, rigid shell, contact points or directional compliance validation failed");
         }
         WorldHitbox adjacentBody = new WorldHitbox(
                 "seg_02", 1, 1, 3, "shell", "seg_02",
@@ -283,11 +290,13 @@ public final class WormHitboxRig {
                 cube.name(),
                 attachment,
                 kind,
-                complianceFor(group.name(), attachment, kind),
+                complianceFor(group.name(), attachment, cube.name(), kind),
                 volumeType,
                 worldCenter,
                 size.scale(1.0 / 32.0),
-                worldRotation
+                worldRotation,
+                transform.position(),
+                transform.rotation()
         );
     }
 
@@ -298,7 +307,7 @@ public final class WormHitboxRig {
                 || name.endsWith("_tip") && name.startsWith("feel_");
     }
 
-    private static Vec3 complianceFor(String segment, String attachment, PartKind kind) {
+    private static Vec3 complianceFor(String segment, String attachment, String part, PartKind kind) {
         if (kind == PartKind.FLEXIBLE) {
             if ("tail_tip".equals(attachment)) {
                 return new Vec3(0.96, 0.82, 0.96);
@@ -310,6 +319,9 @@ public final class WormHitboxRig {
                 return new Vec3(0.56, 0.44, 0.56);
             }
             return new Vec3(0.38, 0.30, 0.38);
+        }
+        if ("shell".equals(part)) {
+            return Vec3.ZERO;
         }
         return switch (segment) {
             case "head" -> new Vec3(0.035, 0.025, 0.035);
@@ -369,17 +381,21 @@ public final class WormHitboxRig {
                 WorldHitbox second = contact.second();
                 Penetration overlap = contact.penetration();
 
+                if (pass > 0 && (first.isFlexible() || second.isFlexible())) {
+                    continue;
+                }
+
                 if (first.kind() == PartKind.BODY && second.kind() == PartKind.BODY) {
                     double firstCompliance = first.directionalCompliance(overlap.normal());
                     double secondCompliance = second.directionalCompliance(overlap.normal().scale(-1.0));
-                    double totalCompliance = Math.max(1.0E-6, firstCompliance + secondCompliance);
+                    double firstMobility = first.isRigidShell() ? 0.0 : firstCompliance;
+                    double secondMobility = second.isRigidShell() ? 0.0 : secondCompliance;
+                    double totalMobility = firstMobility + secondMobility;
+                    double firstShare = totalMobility <= 1.0E-8 ? 0.5 : firstMobility / totalMobility;
+                    double secondShare = totalMobility <= 1.0E-8 ? 0.5 : secondMobility / totalMobility;
                     double correction = Math.min(0.24, overlap.depth() + CONTACT_EPSILON);
-                    Vec3 firstCorrection = overlap.normal().scale(
-                            -correction * firstCompliance / totalCompliance
-                    );
-                    Vec3 secondCorrection = overlap.normal().scale(
-                            correction * secondCompliance / totalCompliance
-                    );
+                    Vec3 firstCorrection = overlap.normal().scale(-correction * firstShare);
+                    Vec3 secondCorrection = overlap.normal().scale(correction * secondShare);
                     motion.applyContact(entity, first.contactNode(), firstCorrection, firstCompliance);
                     motion.applyContact(entity, second.contactNode(), secondCorrection, secondCompliance);
                 } else if (first.isFlexible() && second.kind() == PartKind.BODY) {
@@ -387,27 +403,39 @@ public final class WormHitboxRig {
                             entity,
                             first.attachment(),
                             overlap.normal().scale(-1.0),
-                            overlap.depth()
+                            overlap.depth(),
+                            first.supportPoint(overlap.normal()),
+                            first.attachmentPivot(),
+                            first.attachmentRotation()
                     );
                 } else if (second.isFlexible() && first.kind() == PartKind.BODY) {
                     motion.applyFlexibleContact(
                             entity,
                             second.attachment(),
                             overlap.normal(),
-                            overlap.depth()
+                            overlap.depth(),
+                            second.supportPoint(overlap.normal().scale(-1.0)),
+                            second.attachmentPivot(),
+                            second.attachmentRotation()
                     );
                 } else if (first.isFlexible() && second.isFlexible()) {
                     motion.applyFlexibleContact(
                             entity,
                             first.attachment(),
                             overlap.normal().scale(-1.0),
-                            overlap.depth()
+                            overlap.depth(),
+                            first.supportPoint(overlap.normal()),
+                            first.attachmentPivot(),
+                            first.attachmentRotation()
                     );
                     motion.applyFlexibleContact(
                             entity,
                             second.attachment(),
                             overlap.normal(),
-                            overlap.depth()
+                            overlap.depth(),
+                            second.supportPoint(overlap.normal().scale(-1.0)),
+                            second.attachmentPivot(),
+                            second.attachmentRotation()
                     );
                 }
             }
@@ -558,7 +586,10 @@ public final class WormHitboxRig {
                     entity,
                     contact.hitbox().attachment(),
                     penetration.normal().scale(-1.0),
-                    penetration.depth()
+                    penetration.depth(),
+                    contact.hitbox().supportPoint(penetration.normal()),
+                    contact.hitbox().attachmentPivot(),
+                    contact.hitbox().attachmentRotation()
             );
         }
     }
@@ -646,6 +677,8 @@ public final class WormHitboxRig {
         private final VolumeType volumeType;
         private final Vec3 center;
         private final Vec3 halfExtents;
+        private final Vec3 attachmentPivot;
+        private final Quaternionf attachmentRotation;
         private final Vec3[] axes;
         private final AABB bounds;
 
@@ -663,6 +696,28 @@ public final class WormHitboxRig {
                 Vec3 halfExtents,
                 Quaternionf rotation
         ) {
+            this(
+                    segment, segmentIndex, contactNode, partIndex, part, attachment, kind,
+                    compliance, volumeType, center, halfExtents, rotation, center, rotation
+            );
+        }
+
+        private WorldHitbox(
+                String segment,
+                int segmentIndex,
+                int contactNode,
+                int partIndex,
+                String part,
+                String attachment,
+                PartKind kind,
+                Vec3 compliance,
+                VolumeType volumeType,
+                Vec3 center,
+                Vec3 halfExtents,
+                Quaternionf rotation,
+                Vec3 attachmentPivot,
+                Quaternionf attachmentRotation
+        ) {
             this.segment = segment;
             this.segmentIndex = segmentIndex;
             this.contactNode = contactNode;
@@ -674,6 +729,8 @@ public final class WormHitboxRig {
             this.volumeType = volumeType;
             this.center = center;
             this.halfExtents = halfExtents;
+            this.attachmentPivot = attachmentPivot;
+            this.attachmentRotation = new Quaternionf(attachmentRotation);
             this.axes = new Vec3[]{
                     rotate(WORLD_AXES[0], rotation).normalize(),
                     rotate(WORLD_AXES[1], rotation).normalize(),
@@ -725,6 +782,25 @@ public final class WormHitboxRig {
 
         public boolean isFlexible() {
             return kind == PartKind.FLEXIBLE;
+        }
+
+        public boolean isRigidShell() {
+            return kind == PartKind.BODY && "shell".equals(part);
+        }
+
+        public Vec3 attachmentPivot() {
+            return attachmentPivot;
+        }
+
+        public Quaternionf attachmentRotation() {
+            return new Quaternionf(attachmentRotation);
+        }
+
+        public Vec3 supportPoint(Vec3 direction) {
+            return center
+                    .add(axes[0].scale((direction.dot(axes[0]) >= 0.0 ? 1.0 : -1.0) * halfExtents.x))
+                    .add(axes[1].scale((direction.dot(axes[1]) >= 0.0 ? 1.0 : -1.0) * halfExtents.y))
+                    .add(axes[2].scale((direction.dot(axes[2]) >= 0.0 ? 1.0 : -1.0) * halfExtents.z));
         }
 
         public double directionalCompliance(Vec3 direction) {

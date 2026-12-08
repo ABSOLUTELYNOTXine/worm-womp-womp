@@ -15,15 +15,18 @@ public final class WormMotion {
     private final Vec3[] previousPositions = new Vec3[NODE_COUNT];
     private final Vec3[] previousOffsets = new Vec3[NODE_COUNT];
     private final Vec3[] currentOffsets = new Vec3[NODE_COUNT];
+    private Vec3 previousHeading = new Vec3(0.0, 0.0, -1.0);
+    private Vec3 currentHeading = new Vec3(0.0, 0.0, -1.0);
+    private boolean headingInitialized;
     private static final int SPRING_JOINT_COUNT = 7;
     private final SpringJoint[] springJoints = {
-            new SpringJoint(0.092, 0.79, 0.72),
-            new SpringJoint(0.118, 0.77, 0.82),
-            new SpringJoint(0.092, 0.79, 0.72),
-            new SpringJoint(0.118, 0.77, 0.82),
-            new SpringJoint(0.092, 0.79, 0.72),
-            new SpringJoint(0.118, 0.77, 0.82),
-            new SpringJoint(0.054, 0.83, 1.08)
+            new SpringJoint(0.22, 0.82, 0.68),
+            new SpringJoint(0.17, 0.76, 0.78),
+            new SpringJoint(0.22, 0.82, 0.68),
+            new SpringJoint(0.17, 0.76, 0.78),
+            new SpringJoint(0.22, 0.82, 0.68),
+            new SpringJoint(0.17, 0.76, 0.78),
+            new SpringJoint(0.105, 0.78, 0.92)
     };
     private final Vec3[] previousSpringAngles = new Vec3[SPRING_JOINT_COUNT];
     private final Vec3[] currentSpringAngles = new Vec3[SPRING_JOINT_COUNT];
@@ -46,14 +49,10 @@ public final class WormMotion {
 
     public void tickServer(BobbitWormEntity entity, boolean swimming) {
         Vec3 head = entity.position();
-        Vec3 forward = entity.getLookAngle();
-        if (forward.lengthSqr() < 1.0E-8) {
-            forward = new Vec3(0.0, 0.0, -1.0);
-        } else {
-            forward = forward.normalize();
-        }
-
         ensureInitialized(entity);
+        previousHeading = currentHeading;
+        currentHeading = smoothDirection(currentHeading, entity.getLookAngle(), 0.58);
+        Vec3 forward = currentHeading;
         tickSpringJoints();
 
         previousPositions[0] = positions[0];
@@ -91,7 +90,15 @@ public final class WormMotion {
             if (link.lengthSqr() < 1.0E-8) {
                 link = tangent.scale(-REST_LENGTH);
             }
-            positions[i] = positions[i - 1].add(link.normalize().scale(REST_LENGTH));
+            Vec3 previousLinkDirection = i == 1
+                    ? forward.scale(-1.0)
+                    : positions[i - 1].subtract(positions[i - 2]).normalize();
+            Vec3 limitedDirection = limitBendDirection(
+                    previousLinkDirection,
+                    link.normalize(),
+                    Math.toRadians(72.0)
+            );
+            positions[i] = positions[i - 1].add(limitedDirection.scale(REST_LENGTH));
         }
     }
 
@@ -146,54 +153,65 @@ public final class WormMotion {
             BobbitWormEntity entity,
             String attachment,
             Vec3 outwardDirection,
-            double penetrationDepth
+            double penetrationDepth,
+            Vec3 contactPoint,
+            Vec3 attachmentPivot,
+            Quaternionf attachmentRotation
     ) {
         int jointIndex = springJointIndex(attachment);
         if (jointIndex < 0 || outwardDirection.lengthSqr() < 1.0E-10 || penetrationDepth <= 0.0) {
             return;
         }
 
-        Quaternionf parentAppendageRotation = new Quaternionf();
-        Quaternionf parentRotation;
-        if (attachment.equals("tail_tip")) {
-            parentRotation = segmentPose(entity, NODE_COUNT - 1, 1.0F).rotation();
-        } else {
-            parentRotation = headRotation(entity);
-            if (attachment.startsWith("feel_") && attachment.endsWith("_tip") && jointIndex > 0) {
-                Vec3 parentAngle = springJoints[jointIndex - 1].angle;
-                parentAppendageRotation.rotationZYX(
-                        (float) parentAngle.z,
-                        (float) parentAngle.y,
-                        (float) parentAngle.x
-                );
-                parentRotation.mul(parentAppendageRotation);
-            }
-        }
-        Vec3 localForce = rotate(outwardDirection.normalize(), new Quaternionf(parentRotation).conjugate());
-        Vec3 torque = new Vec3(localForce.z, 0.0, -localForce.x);
-        if (torque.lengthSqr() < 1.0E-8) {
-            torque = new Vec3(-localForce.y * 0.22, 0.0, localForce.y * 0.22);
-        }
+        Vec3 torque = contactTorque(
+                contactPoint,
+                attachmentPivot,
+                attachmentRotation,
+                outwardDirection
+        );
         if (torque.lengthSqr() < 1.0E-8) {
             return;
         }
 
         double gain = attachment.equals("tail_tip")
-                ? 5.8
-                : attachment.endsWith("_tip") ? 3.8 : 2.8;
-        Vec3 impulse = torque.normalize().scale(Math.min(0.24, penetrationDepth * gain));
+                ? 1.55
+                : attachment.endsWith("_tip") ? 2.25 : 1.85;
+        Vec3 impulse = clampVector(torque.scale(penetrationDepth * gain), 0.17);
         SpringJoint joint = springJoints[jointIndex];
-        joint.velocity = clampVector(joint.velocity.add(impulse), 0.28);
+        joint.velocity = clampVector(joint.velocity.add(impulse), 0.24);
 
         if (attachment.endsWith("_tip") && jointIndex > 0 && jointIndex < 6) {
             SpringJoint parent = springJoints[jointIndex - 1];
-            Vec3 parentImpulse = rotate(impulse, parentAppendageRotation).scale(0.17);
+            Vec3 parentImpulse = rotate(impulse, parentAppendageRotation(jointIndex)).scale(0.22);
             parent.velocity = clampVector(parent.velocity.add(parentImpulse), 0.22);
         } else if (attachment.endsWith("_mid") && jointIndex < 6) {
             SpringJoint child = springJoints[jointIndex + 1];
-            child.velocity = clampVector(child.velocity.add(impulse.scale(0.11)), 0.20);
+            child.velocity = clampVector(child.velocity.add(impulse.scale(0.16)), 0.20);
         }
+    }
 
+    static Vec3 contactTorque(
+            Vec3 contactPoint,
+            Vec3 attachmentPivot,
+            Quaternionf attachmentRotation,
+            Vec3 outwardDirection
+    ) {
+        if (outwardDirection.lengthSqr() < 1.0E-10) {
+            return Vec3.ZERO;
+        }
+        Quaternionf inverseAttachment = new Quaternionf(attachmentRotation).conjugate();
+        Vec3 localForce = rotate(outwardDirection.normalize(), inverseAttachment);
+        Vec3 localArm = rotate(contactPoint.subtract(attachmentPivot), inverseAttachment);
+        return localArm.cross(localForce);
+    }
+
+    private Quaternionf parentAppendageRotation(int jointIndex) {
+        Vec3 parentAngle = springJoints[jointIndex - 1].angle;
+        return new Quaternionf().rotationZYX(
+                (float) parentAngle.z,
+                (float) parentAngle.y,
+                (float) parentAngle.x
+        );
     }
 
     public void recordFeelerEntityContact(BobbitWormEntity entity) {
@@ -217,7 +235,7 @@ public final class WormMotion {
         for (int i = 0; i < SPRING_JOINT_COUNT; i++) {
             SpringJoint joint = springJoints[i];
             Vec3 target = i < 6 && (i & 1) == 1
-                    ? springJoints[i - 1].angle.scale(0.34)
+                    ? springJoints[i - 1].angle.scale(0.42)
                     : Vec3.ZERO;
             SpringState next = stepSpring(
                     joint.angle,
@@ -240,13 +258,45 @@ public final class WormMotion {
             double damping,
             double maximumAngle
     ) {
-        Vec3 acceleration = target.subtract(angle).scale(stiffness);
-        Vec3 nextVelocity = clampVector(velocity.add(acceleration).scale(damping), 0.24);
-        Vec3 nextAngle = clampVector(angle.add(nextVelocity), maximumAngle);
-        return new SpringState(nextAngle, nextVelocity);
+        Vec3 currentAngle = angle;
+        Vec3 currentVelocity = velocity;
+        double step = 1.0 / 3.0;
+        for (int i = 0; i < 3; i++) {
+            Vec3 acceleration = target.subtract(currentAngle).scale(stiffness)
+                    .subtract(currentVelocity.scale(damping));
+            currentVelocity = clampVector(currentVelocity.add(acceleration.scale(step)), 0.20);
+            Vec3 rawAngle = currentAngle.add(currentVelocity.scale(step));
+            Vec3 limitedAngle = clampVector(rawAngle, maximumAngle);
+            currentVelocity = stopAtSpringLimits(currentVelocity, rawAngle, limitedAngle);
+            currentAngle = limitedAngle;
+        }
+        return new SpringState(currentAngle, currentVelocity);
+    }
+
+    private static Vec3 stopAtSpringLimits(Vec3 velocity, Vec3 rawAngle, Vec3 limitedAngle) {
+        return new Vec3(
+                rawAngle.x != limitedAngle.x && velocity.x * rawAngle.x > 0.0 ? 0.0 : velocity.x,
+                rawAngle.y != limitedAngle.y && velocity.y * rawAngle.y > 0.0 ? 0.0 : velocity.y,
+                rawAngle.z != limitedAngle.z && velocity.z * rawAngle.z > 0.0 ? 0.0 : velocity.z
+        );
     }
 
     record SpringState(Vec3 angle, Vec3 velocity) {
+    }
+
+    static float smoothTurnVelocity(float currentVelocity, float angularError, float maximumRate, float acceleration) {
+        float brakingRate = (float) Math.sqrt(Math.max(0.0F, 2.0F * acceleration * Math.abs(angularError)));
+        float targetVelocity = Math.copySign(Math.min(maximumRate, brakingRate), angularError);
+        return currentVelocity + net.minecraft.util.Mth.clamp(targetVelocity - currentVelocity, -acceleration, acceleration);
+    }
+
+    static Vec3 approachVelocity(Vec3 current, Vec3 target, double maximumAcceleration) {
+        Vec3 difference = target.subtract(current);
+        double distance = difference.length();
+        if (distance <= maximumAcceleration || distance < 1.0E-8) {
+            return target;
+        }
+        return current.add(difference.scale(maximumAcceleration / distance));
     }
 
     private static Vec3 clampVector(Vec3 value, double limit) {
@@ -305,6 +355,9 @@ public final class WormMotion {
             tag.putDouble("a" + i + "y", angle.y);
             tag.putDouble("a" + i + "z", angle.z);
         }
+        tag.putDouble("hx", currentHeading.x);
+        tag.putDouble("hy", currentHeading.y);
+        tag.putDouble("hz", currentHeading.z);
         return tag;
     }
 
@@ -331,6 +384,13 @@ public final class WormMotion {
                     tag.getDouble("a" + i + "z")
             );
         }
+        previousHeading = currentHeading;
+        currentHeading = normalizeDirection(new Vec3(
+                tag.getDouble("hx"),
+                tag.getDouble("hy"),
+                tag.getDouble("hz")
+        ));
+        headingInitialized = true;
         lastClientTag = tag.copy();
     }
 
@@ -354,12 +414,10 @@ public final class WormMotion {
         }
 
         Vec3 head = entity.position();
-        Vec3 forward = entity.getLookAngle();
-        if (forward.lengthSqr() < 1.0E-8) {
-            forward = new Vec3(0.0, 0.0, -1.0);
-        } else {
-            forward = forward.normalize();
-        }
+        Vec3 forward = normalizeDirection(entity.getLookAngle());
+        previousHeading = forward;
+        currentHeading = forward;
+        headingInitialized = true;
 
         positions[0] = head;
         previousPositions[0] = head;
@@ -371,11 +429,107 @@ public final class WormMotion {
     }
 
     public Quaternionf headRotation(BobbitWormEntity entity) {
-        Vec3 direction = entity.getLookAngle();
-        if (direction.lengthSqr() < 1.0E-8) {
-            direction = new Vec3(0.0, 0.0, -1.0);
-        }
+        return headRotation(entity, 1.0F);
+    }
+
+    public Quaternionf headRotation(BobbitWormEntity entity, float partialTick) {
+        ensureHeading(entity);
+        Vec3 direction = entity.level().isClientSide
+                ? smoothDirection(previousHeading, currentHeading, partialTick)
+                : currentHeading;
         return rotationFromForward(direction);
+    }
+
+    public Vec3 avoidSelfHeading(BobbitWormEntity entity, Vec3 requestedDirection) {
+        ensureInitialized(entity);
+        Vec3 head = entity.position();
+        Vec3[] body = new Vec3[NODE_COUNT];
+        System.arraycopy(positions, 0, body, 0, NODE_COUNT);
+        body[0] = head;
+        return avoidSelfHeading(head, requestedDirection, body);
+    }
+
+    static Vec3 avoidSelfHeading(Vec3 head, Vec3 requestedDirection, Vec3[] body) {
+        Vec3 heading = normalizeDirection(requestedDirection);
+        Vec3 avoidance = Vec3.ZERO;
+        double avoidanceRadius = 2.35;
+        double lookAhead = 5.5;
+        for (int i = 2; i < body.length; i++) {
+            Vec3 offset = body[i].subtract(head);
+            double forwardDistance = offset.dot(heading);
+            if (forwardDistance <= 0.0 || forwardDistance >= lookAhead) {
+                continue;
+            }
+            Vec3 lateralOffset = offset.subtract(heading.scale(forwardDistance));
+            double lateralDistance = lateralOffset.length();
+            if (lateralDistance >= avoidanceRadius) {
+                continue;
+            }
+            Vec3 away;
+            if (lateralDistance < 1.0E-5) {
+                away = heading.cross(new Vec3(0.0, 1.0, 0.0));
+                if (away.lengthSqr() < 1.0E-8) {
+                    away = heading.cross(new Vec3(1.0, 0.0, 0.0));
+                }
+            } else {
+                away = lateralOffset.scale(-1.0 / lateralDistance);
+            }
+            double proximity = (avoidanceRadius - lateralDistance) / avoidanceRadius;
+            double forwardWeight = 0.35 + 0.65 * (forwardDistance / lookAhead);
+            avoidance = avoidance.add(away.normalize().scale(proximity * forwardWeight));
+        }
+        return normalizeDirection(heading.add(avoidance.scale(0.82)));
+    }
+
+    static Vec3 limitBendDirection(Vec3 previousDirection, Vec3 candidateDirection, double maximumAngle) {
+        Vec3 previous = normalizeDirection(previousDirection);
+        Vec3 candidate = normalizeDirection(candidateDirection);
+        double dot = Math.max(-1.0, Math.min(1.0, previous.dot(candidate)));
+        double minimumDot = Math.cos(maximumAngle);
+        if (dot >= minimumDot) {
+            return candidate;
+        }
+        Vec3 perpendicular = candidate.subtract(previous.scale(dot));
+        if (perpendicular.lengthSqr() < 1.0E-8) {
+            perpendicular = previous.cross(new Vec3(0.0, 1.0, 0.0));
+            if (perpendicular.lengthSqr() < 1.0E-8) {
+                perpendicular = previous.cross(new Vec3(1.0, 0.0, 0.0));
+            }
+        }
+        return normalizeDirection(
+                previous.scale(minimumDot).add(perpendicular.normalize().scale(Math.sin(maximumAngle)))
+        );
+    }
+
+    private void ensureHeading(BobbitWormEntity entity) {
+        if (headingInitialized) {
+            return;
+        }
+        Vec3 direction = normalizeDirection(entity.getLookAngle());
+        previousHeading = direction;
+        currentHeading = direction;
+        headingInitialized = true;
+    }
+
+    private static Vec3 smoothDirection(Vec3 from, Vec3 to, double amount) {
+        Vec3 first = normalizeDirection(from);
+        Vec3 second = normalizeDirection(to);
+        double blend = Math.max(0.0, Math.min(1.0, amount));
+        Vec3 mixed = first.lerp(second, blend);
+        if (mixed.lengthSqr() < 1.0E-8) {
+            return second;
+        }
+        return mixed.normalize();
+    }
+
+    private static Vec3 smoothDirection(Vec3 from, Vec3 to, float partialTick) {
+        return smoothDirection(from, to, (double) partialTick);
+    }
+
+    private static Vec3 normalizeDirection(Vec3 direction) {
+        return direction.lengthSqr() < 1.0E-8
+                ? new Vec3(0.0, 0.0, -1.0)
+                : direction.normalize();
     }
 
     public SegmentPose segmentPose(BobbitWormEntity entity, int segmentIndex, float partialTick) {
@@ -398,8 +552,10 @@ public final class WormMotion {
     public SegmentPose poseForBone(BobbitWormEntity entity, String boneName, float partialTick) {
         if ("head".equals(boneName)) {
             Vec3 start = nodePosition(entity, 0, partialTick);
-            Vec3 direction = entity.getLookAngle();
-            return new SegmentPose(start, start.add(direction), headRotation(entity));
+            Vec3 direction = entity.level().isClientSide
+                    ? smoothDirection(previousHeading, currentHeading, partialTick)
+                    : currentHeading;
+            return new SegmentPose(start, start.add(direction), headRotation(entity, partialTick));
         }
         int segmentIndex = linkIndexForBone(boneName);
         return segmentIndex < 0 ? null : segmentPose(entity, segmentIndex, partialTick);

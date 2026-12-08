@@ -74,25 +74,18 @@ public final class WormMotion {
             }
             Vec3 vertical = tangent.cross(lateral).normalize();
 
-            Vec3 velocity = current.subtract(previousPositions[i]).scale(swimming ? 0.74 : 0.64);
+            Vec3 velocity = current.subtract(previousPositions[i]).scale(swimming ? 0.82 : 0.74);
             previousPositions[i] = current;
             Vec3 desired = positions[i - 1].subtract(tangent.scale(REST_LENGTH));
             double noiseTime = entity.tickCount * 0.013 + phase + i * 2.731;
-            double lateralDrive = smoothNoise(noiseTime) * (swimming ? 0.0028 : 0.0012);
-            double verticalDrive = smoothNoise(noiseTime + 13.17) * (swimming ? 0.0010 : 0.00045);
+            double lateralDrive = smoothNoise(noiseTime) * (swimming ? 0.0065 : 0.0030);
+            double verticalDrive = smoothNoise(noiseTime + 13.17) * (swimming ? 0.0023 : 0.0011);
             Vec3 muscleForce = lateral.scale(lateralDrive).add(vertical.scale(verticalDrive));
 
             Vec3 predicted = current
                     .add(velocity)
-                    .add(desired.subtract(current).scale(swimming ? 0.24 : 0.20))
+                    .add(desired.subtract(current).scale(swimming ? 0.20 : 0.15))
                     .add(muscleForce);
-            predicted = straightenTowardHeading(
-                    predicted,
-                    head,
-                    forward,
-                    i,
-                    swimming ? 0.36 : 0.46
-            );
             Vec3 link = predicted.subtract(positions[i - 1]);
             if (link.lengthSqr() < 1.0E-8) {
                 link = tangent.scale(-REST_LENGTH);
@@ -103,8 +96,9 @@ public final class WormMotion {
             Vec3 limitedDirection = limitBendDirection(
                     previousLinkDirection,
                     link.normalize(),
-                    Math.toRadians(34.0)
+                    Math.toRadians(72.0)
             );
+            limitedDirection = limitBodyCurl(forward, limitedDirection, i);
             positions[i] = positions[i - 1].add(limitedDirection.scale(REST_LENGTH));
         }
     }
@@ -289,19 +283,6 @@ public final class WormMotion {
     }
 
     record SpringState(Vec3 angle, Vec3 velocity) {
-    }
-
-    static Vec3 straightenTowardHeading(
-            Vec3 point,
-            Vec3 head,
-            Vec3 heading,
-            int nodeIndex,
-            double strength
-    ) {
-        int index = Math.max(0, Math.min(NODE_COUNT - 1, nodeIndex));
-        Vec3 target = head.subtract(normalizeDirection(heading).scale(REST_LENGTH * index));
-        double blend = Math.max(0.0, Math.min(1.0, strength));
-        return point.lerp(target, blend);
     }
 
     static float smoothTurnVelocity(float currentVelocity, float angularError, float maximumRate, float acceleration) {
@@ -499,6 +480,16 @@ public final class WormMotion {
             avoidance = avoidance.add(away.normalize().scale(proximity * forwardWeight));
         }
         return normalizeDirection(heading.add(avoidance.scale(0.82)));
+    }
+
+    static Vec3 limitBodyCurl(Vec3 heading, Vec3 candidateDirection, int nodeIndex) {
+        int index = Math.max(1, Math.min(NODE_COUNT - 1, nodeIndex));
+        double maximumDeviation = Math.toRadians(72.0 + (index - 1) * 11.5);
+        return limitBendDirection(
+                normalizeDirection(heading).scale(-1.0),
+                candidateDirection,
+                maximumDeviation
+        );
     }
 
     static Vec3 limitBendDirection(Vec3 previousDirection, Vec3 candidateDirection, double maximumAngle) {

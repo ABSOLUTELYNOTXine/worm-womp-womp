@@ -448,8 +448,8 @@ public final class WormMotion {
     static Vec3 avoidSelfHeading(Vec3 head, Vec3 requestedDirection, Vec3[] body) {
         Vec3 heading = normalizeDirection(requestedDirection);
         Vec3 avoidance = Vec3.ZERO;
-        double avoidanceRadius = 2.35;
-        double lookAhead = 5.5;
+        double avoidanceRadius = 3.0;
+        double lookAhead = 8.0;
         for (int i = 2; i < body.length; i++) {
             Vec3 offset = body[i].subtract(head);
             double forwardDistance = offset.dot(heading);
@@ -471,10 +471,13 @@ public final class WormMotion {
                 away = lateralOffset.scale(-1.0 / lateralDistance);
             }
             double proximity = (avoidanceRadius - lateralDistance) / avoidanceRadius;
-            double forwardWeight = 0.35 + 0.65 * (forwardDistance / lookAhead);
+            double forwardWeight = 0.40 + 0.60 * (forwardDistance / lookAhead);
             avoidance = avoidance.add(away.normalize().scale(proximity * forwardWeight));
         }
-        return normalizeDirection(heading.add(avoidance.scale(0.82)));
+        if (avoidance.lengthSqr() > 2.25) {
+            avoidance = avoidance.normalize().scale(1.5);
+        }
+        return normalizeDirection(heading.add(avoidance.scale(1.55)));
     }
 
     static Vec3 limitBendDirection(Vec3 previousDirection, Vec3 candidateDirection, double maximumAngle) {

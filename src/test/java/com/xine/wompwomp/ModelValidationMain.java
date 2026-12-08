@@ -126,9 +126,9 @@ public final class ModelValidationMain {
     }
 
     private static void validateSmoothMovement() {
-        float firstTurnStep = BobbitWormEntity.smoothTurnVelocity(0.0F, 90.0F, 2.8F, 0.34F);
+        float firstTurnStep = WormMotion.smoothTurnVelocity(0.0F, 90.0F, 2.8F, 0.34F);
         float brakingStep = BobbitWormEntity.smoothTurnVelocity(1.0F, -60.0F, 2.8F, 0.34F);
-        Vec3 accelerated = BobbitWormEntity.approachVelocity(Vec3.ZERO, new Vec3(1.0, 0.0, 0.0), 0.0065);
+        Vec3 accelerated = WormMotion.approachVelocity(Vec3.ZERO, new Vec3(1.0, 0.0, 0.0), 0.0065);
         Vec3[] body = {
                 Vec3.ZERO,
                 new Vec3(-1.0, 0.0, 0.0),

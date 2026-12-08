@@ -31,6 +31,7 @@ public final class BobbitWormEntity extends WaterAnimal {
     public BobbitWormEntity(EntityType<? extends WaterAnimal> type, Level level) {
         super(type, level);
         this.noPhysics = true;
+        this.noCulling = true;
         this.setNoGravity(true);
     }
 
@@ -200,6 +201,12 @@ public final class BobbitWormEntity extends WaterAnimal {
         return super.getBoundingBoxForCulling()
                 .expandTowards(tail.x, tail.y, tail.z)
                 .inflate(3.0, 3.0, 3.0);
+    }
+
+    @Override
+    public boolean shouldRenderAtSqrDistance(double distanceSquared) {
+        double renderDistance = 64.0 * net.minecraft.world.entity.Entity.getViewScale();
+        return distanceSquared < renderDistance * renderDistance;
     }
 
     public WormMotion motion() {

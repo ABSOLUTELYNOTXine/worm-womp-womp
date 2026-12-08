@@ -111,8 +111,14 @@ public final class BobbitWormEntity extends WaterAnimal {
             heading = heading.normalize();
         }
 
+        if (!SwimSteering.canThrustToward(heading, safeHeading)) {
+            this.setDeltaMovement(Vec3.ZERO);
+            return;
+        }
+
         Vec3 desiredVelocity = heading.scale(SWIM_SPEED);
         Vec3 velocity = WormMotion.approachVelocity(this.getDeltaMovement(), desiredVelocity, 0.0065);
+        velocity = SwimSteering.constrainVelocityToForward(velocity, heading);
         if (velocity.length() > MAX_SPEED) {
             velocity = velocity.normalize().scale(MAX_SPEED);
         }

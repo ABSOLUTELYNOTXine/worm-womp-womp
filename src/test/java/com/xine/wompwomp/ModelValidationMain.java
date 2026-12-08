@@ -22,6 +22,7 @@ public final class ModelValidationMain {
         validateFlexibleContactTorque();
         validateSmoothMovement();
         validateShellPhysics();
+        validateHeadTurnSafety();
         if (WormMotion.springJointCount() != 7) {
             throw new IllegalStateException("Expected six independently simulated feeler joints and a spring tail tip");
         }
@@ -181,6 +182,38 @@ public final class ModelValidationMain {
         }
     }
 
+    private static void validateHeadTurnSafety() {
+        Vec3 facing = new Vec3(0.0, 0.0, -1.0);
+        Vec3 sideways = new Vec3(1.0, 0.0, 0.0);
+        Vec3 backwards = new Vec3(0.0, 0.0, 1.0);
+
+        if (!SwimSteering.canThrustToward(facing, facing)
+                || SwimSteering.canThrustToward(facing, sideways)
+                || SwimSteering.canThrustToward(facing, backwards)) {
+            throw new IllegalStateException("The worm must not propel while its head is turned 90 or 180 degrees away from its route");
+        }
+
+        Vec3 reversedVelocity = SwimSteering.constrainVelocityToForward(
+                new Vec3(0.0, 0.0, 0.10),
+                facing
+        );
+        Vec3 lateralVelocity = SwimSteering.constrainVelocityToForward(
+                new Vec3(0.10, 0.0, 0.0),
+                facing
+        );
+        Vec3 forwardVelocity = SwimSteering.constrainVelocityToForward(
+                new Vec3(0.10, 0.0, -0.05),
+                facing
+        );
+
+        if (reversedVelocity.lengthSqr() != 0.0
+                || lateralVelocity.lengthSqr() != 0.0
+                || Math.abs(forwardVelocity.z + 0.05) > 1.0E-8
+                || Math.abs(forwardVelocity.x) > 1.0E-8) {
+            throw new IllegalStateException("The worm's swim velocity must be forward-only relative to its head");
+        }
+    }
+
     private static void validateShellPhysics() {
         Vec3[] positions = new Vec3[WormMotion.NODE_COUNT];
         Vec3[] previousPositions = new Vec3[WormMotion.NODE_COUNT];
@@ -244,6 +277,109 @@ public final class ModelValidationMain {
         }
     }
 
+    private static void validateTipGlowMask(BufferedImage image) {
+        int[][] expectedPixels = {
+                {138, 230, 93, 208, 217}, {139, 230, 92, 208, 221},
+                {138, 231, 92, 209, 215}, {139, 231, 92, 208, 219},
+                {68, 238, 93, 207, 223}, {69, 238, 95, 206, 221},
+                {68, 239, 93, 207, 219}, {69, 239, 95, 207, 219},
+                {62, 246, 95, 206, 221}, {63, 246, 95, 206, 221},
+                {62, 247, 93, 207, 219}, {63, 247, 95, 207, 219},
+                {244, 248, 92, 208, 219}, {245, 248, 92, 209, 213},
+                {244, 249, 92, 208, 221}, {245, 249, 93, 208, 215},
+                {98, 250, 84, 212, 219}, {99, 250, 53, 225, 233},
+                {100, 250, 53, 225, 233}, {101, 250, 84, 212, 219},
+                {98, 251, 82, 214, 215}, {99, 251, 52, 227, 229},
+                {100, 251, 52, 227, 229}, {101, 251, 82, 214, 215}
+        };
+        int[][] expectedTipFaces = {
+                {138, 230, 140, 259}, {68, 238, 70, 267},
+                {62, 246, 64, 268}, {244, 248, 246, 270},
+                {98, 250, 100, 272}, {100, 250, 102, 272}
+        };
+        int totalLitPixels = 0;
+
+        for (int[] pixel : expectedPixels) {
+            int actual = image.getRGB(pixel[0], pixel[1]);
+            int expected = (255 << 24) | (pixel[2] << 16) | (pixel[3] << 8) | pixel[4];
+            if (actual != expected) {
+                throw new IllegalStateException(
+                        "Original feeler glow pixel changed at " + pixel[0] + "," + pixel[1]
+                );
+            }
+        }
+
+        for (int[] face : expectedTipFaces) {
+            int count = 0;
+            for (int y = face[1]; y < face[3]; y++) {
+                for (int x = face[0]; x < face[2]; x++) {
+                    if (((image.getRGB(x, y) >>> 24) & 0xFF) > 0) {
+                        count++;
+                    }
+                }
+            }
+            if (count != 4) {
+                throw new IllegalStateException(
+                        "Each original tip UV face must contain exactly four luminous pixels; found " + count
+                );
+            }
+        }
+
+        String[] tipBones = {"feel_1_tip", "feel_2_tip", "feel_3_tip"};
+
+        for (String boneName : tipBones) {
+            WormGeometry.Bone tip = WormGeometry.findBone(boneName);
+            if (tip == null || tip.cubes().size() != 1) {
+                throw new IllegalStateException("Expected one model cube for feeler tip " + boneName);
+            }
+
+            WormGeometry.Cube cube = tip.cubes().get(0);
+            for (String faceName : new String[]{"north", "south"}) {
+                WormGeometry.Face face = cube.faces().get(faceName);
+                if (face == null) {
+                    throw new IllegalStateException("Missing " + faceName + " glow face for " + boneName);
+                }
+
+                int minU = (int) Math.floor(Math.min(face.u1(), face.u2()));
+                int maxU = (int) Math.ceil(Math.max(face.u1(), face.u2()));
+                int minV = (int) Math.floor(Math.min(face.v1(), face.v2()));
+                int maxV = (int) Math.ceil(Math.max(face.v1(), face.v2()));
+                int faceLitPixels = 0;
+
+                for (int y = minV; y < maxV; y++) {
+                    for (int x = minU; x < maxU; x++) {
+                        if (((image.getRGB(x, y) >>> 24) & 0xFF) > 0) {
+                            faceLitPixels++;
+                        }
+                    }
+                }
+
+                if (faceLitPixels != 4) {
+                    throw new IllegalStateException(
+                            boneName + " " + faceName + " must contain exactly four luminous pixels, found "
+                                    + faceLitPixels
+                    );
+                }
+                totalLitPixels += faceLitPixels;
+            }
+        }
+
+        int imageLitPixels = 0;
+        for (int y = 0; y < image.getHeight(); y++) {
+            for (int x = 0; x < image.getWidth(); x++) {
+                if (((image.getRGB(x, y) >>> 24) & 0xFF) > 0) {
+                    imageLitPixels++;
+                }
+            }
+        }
+        if (imageLitPixels != 24 || totalLitPixels != 24) {
+            throw new IllegalStateException(
+                    "Glow mask must contain only the four-pixel marks on each side of all three tips; found "
+                            + imageLitPixels + " luminous pixels"
+            );
+        }
+    }
+
     private static void validateTexture(String path) throws IOException {
         try (InputStream input = ModelValidationMain.class.getResourceAsStream(path)) {
             if (input == null) {
@@ -254,18 +390,7 @@ public final class ModelValidationMain {
                 throw new IllegalStateException("Invalid or unreadable 512x512 texture: " + path);
             }
             if (path.endsWith("bobbit_worm_glowmask.png")) {
-                int litPixels = 0;
-                for (int y = 0; y < image.getHeight(); y++) {
-                    for (int x = 0; x < image.getWidth(); x++) {
-                        if (((image.getRGB(x, y) >>> 24) & 0xFF) > 0) {
-                            litPixels++;
-                        }
-                    }
-                }
-                if (litPixels < 100) {
-                    throw new IllegalStateException("Glow mask is missing its feeler bands: only "
-                            + litPixels + " non-transparent pixels");
-                }
+                validateTipGlowMask(image);
             }
         }
     }

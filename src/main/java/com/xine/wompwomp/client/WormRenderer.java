@@ -142,7 +142,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
     ) {
         ResourceLocation texture = emissive ? GLOW_TEXTURE : BASE_TEXTURE;
         RenderType renderType = emissive
-                ? RenderType.eyes(texture)
+                ? RenderType.entityTranslucentEmissive(texture)
                 : RenderType.entityCutoutNoCull(texture);
         VertexConsumer consumer = bufferSource.getBuffer(renderType);
 

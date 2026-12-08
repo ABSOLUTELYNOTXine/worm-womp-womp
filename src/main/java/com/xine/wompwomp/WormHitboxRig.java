@@ -65,6 +65,11 @@ public final class WormHitboxRig {
                 || complianceFor("tail", "tail", "base", PartKind.BODY).lengthSqr() == 0.0) {
             throw new IllegalStateException("Shell cubes must be rigid while non-shell body structures retain their material profiles");
         }
+        if (!hasSolidCollision(PartKind.BODY)
+                || !hasSolidCollision(PartKind.DETAIL)
+                || !hasSolidCollision(PartKind.FLEXIBLE)) {
+            throw new IllegalStateException("Every model part category must have a physical collision surface");
+        }
         for (String attachment : new String[]{
                 "feel_1_mid", "feel_1_tip", "feel_2_mid", "feel_2_tip",
                 "feel_3_mid", "feel_3_tip", "tail_tip"
@@ -302,7 +307,6 @@ public final class WormHitboxRig {
 
     private static boolean isFlexibleAttachment(String name) {
         return "tail_tip".equals(name)
-                || "feel_1".equals(name) || "feel_2".equals(name) || "feel_3".equals(name)
                 || name.endsWith("_mid") && name.startsWith("feel_")
                 || name.endsWith("_tip") && name.startsWith("feel_");
     }
@@ -386,6 +390,14 @@ public final class WormHitboxRig {
                 }
 
                 if (first.kind() == PartKind.BODY && second.kind() == PartKind.BODY) {
+                    if (first.isRigidShell() && second.isRigidShell()) {
+                        double correction = shellSelfCorrection(overlap.depth());
+                        Vec3 firstCorrection = overlap.normal().scale(-correction * 0.5);
+                        Vec3 secondCorrection = overlap.normal().scale(correction * 0.5);
+                        motion.applyContact(entity, first.contactNode(), firstCorrection, 0.0);
+                        motion.applyContact(entity, second.contactNode(), secondCorrection, 0.0);
+                        continue;
+                    }
                     double firstCompliance = first.directionalCompliance(overlap.normal());
                     double secondCompliance = second.directionalCompliance(overlap.normal().scale(-1.0));
                     double firstMobility = first.isRigidShell() ? 0.0 : firstCompliance;
@@ -442,9 +454,20 @@ public final class WormHitboxRig {
         }
     }
 
+    static double shellSelfCorrection(double penetrationDepth) {
+        return Math.min(0.055, Math.max(0.0, penetrationDepth * 0.14));
+    }
+
     private static boolean shouldSkipSelfPair(WorldHitbox first, WorldHitbox second) {
         if (first.kind() == PartKind.BODY && second.kind() == PartKind.BODY) {
-            return Math.abs(first.segmentIndex() - second.segmentIndex()) <= 1;
+            int segmentGap = Math.abs(first.segmentIndex() - second.segmentIndex());
+            if (segmentGap == 0) {
+                return true;
+            }
+            if (segmentGap == 1) {
+                return !(first.isRigidShell() && second.isRigidShell());
+            }
+            return false;
         }
 
         if (first.isFlexible() && second.isFlexible()) {
@@ -510,7 +533,7 @@ public final class WormHitboxRig {
         Map<Integer, BlockContact> deepestByNode = new HashMap<>();
         Map<String, BlockContact> flexibleContacts = new HashMap<>();
         for (WorldHitbox hitbox : transformPhysical(entity, 1.0F)) {
-            if (hitbox.kind() == PartKind.DETAIL) {
+            if (!hitbox.isSolidContact()) {
                 continue;
             }
             AABB bounds = hitbox.bounds();
@@ -664,6 +687,10 @@ public final class WormHitboxRig {
         FLEXIBLE
     }
 
+    public static boolean hasSolidCollision(PartKind kind) {
+        return kind == PartKind.BODY || kind == PartKind.DETAIL || kind == PartKind.FLEXIBLE;
+    }
+
     public record Penetration(Vec3 normal, double depth) {
     }
 
@@ -784,6 +811,10 @@ public final class WormHitboxRig {
 
         public boolean isFlexible() {
             return kind == PartKind.FLEXIBLE;
+        }
+
+        public boolean isSolidContact() {
+            return volumeType == VolumeType.PHYSICAL && hasSolidCollision(kind);
         }
 
         public boolean isRigidShell() {

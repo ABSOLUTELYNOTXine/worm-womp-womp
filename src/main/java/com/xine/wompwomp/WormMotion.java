@@ -442,9 +442,11 @@ public final class WormMotion {
 
     public Vec3 avoidSelfHeading(BobbitWormEntity entity, Vec3 requestedDirection) {
         ensureInitialized(entity);
+        Vec3 head = entity.position();
         Vec3[] body = new Vec3[NODE_COUNT];
         System.arraycopy(positions, 0, body, 0, NODE_COUNT);
-        return avoidSelfHeading(positions[0], requestedDirection, body);
+        body[0] = head;
+        return avoidSelfHeading(head, requestedDirection, body);
     }
 
     static Vec3 avoidSelfHeading(Vec3 head, Vec3 requestedDirection, Vec3[] body) {

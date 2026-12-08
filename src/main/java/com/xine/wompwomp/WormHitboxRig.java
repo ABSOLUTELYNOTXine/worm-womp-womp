@@ -1,7 +1,14 @@
 package com.xine.wompwomp;
 
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.VoxelShape;
+
+import java.util.HashMap;
+import java.util.Map;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -62,6 +69,60 @@ public final class WormHitboxRig {
         }
 
         return List.copyOf(result);
+    }
+
+    public static void resolveBlockContacts(BobbitWormEntity entity, WormMotion motion) {
+        Map<Integer, Penetration> deepestByNode = new HashMap<>();
+
+        for (WorldHitbox hitbox : transform(entity, 1.0F)) {
+            AABB bounds = hitbox.bounds();
+            int minX = net.minecraft.util.Mth.floor(bounds.minX);
+            int minY = net.minecraft.util.Mth.floor(bounds.minY);
+            int minZ = net.minecraft.util.Mth.floor(bounds.minZ);
+            int maxX = net.minecraft.util.Mth.floor(bounds.maxX);
+            int maxY = net.minecraft.util.Mth.floor(bounds.maxY);
+            int maxZ = net.minecraft.util.Mth.floor(bounds.maxZ);
+
+            for (BlockPos mutable : BlockPos.betweenClosed(minX, minY, minZ, maxX, maxY, maxZ)) {
+                BlockPos blockPos = mutable.immutable();
+                BlockState state = entity.level().getBlockState(blockPos);
+                VoxelShape shape = state.getCollisionShape(
+                        entity.level(),
+                        blockPos,
+                        CollisionContext.of(entity)
+                );
+                if (shape.isEmpty()) {
+                    continue;
+                }
+
+                for (AABB localShape : shape.toAabbs()) {
+                    AABB worldShape = localShape.move(
+                            blockPos.getX(),
+                            blockPos.getY(),
+                            blockPos.getZ()
+                    );
+                    if (!bounds.intersects(worldShape)) {
+                        continue;
+                    }
+
+                    var penetration = hitbox.penetration(worldShape);
+                    if (penetration.isEmpty()) {
+                        continue;
+                    }
+
+                    Penetration current = deepestByNode.get(hitbox.segmentIndex());
+                    if (current == null || penetration.get().depth() > current.depth()) {
+                        deepestByNode.put(hitbox.segmentIndex(), penetration.get());
+                    }
+                }
+            }
+        }
+
+        for (Map.Entry<Integer, Penetration> entry : deepestByNode.entrySet()) {
+            Penetration contact = entry.getValue();
+            double correctionDepth = Math.min(0.35, contact.depth() + 0.002);
+            motion.applyContact(entity, entry.getKey(), contact.normal().scale(-correctionDepth));
+        }
     }
 
     private static Quaternionf rotation(Vec3 degrees) {

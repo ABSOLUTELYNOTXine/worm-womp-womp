@@ -1,6 +1,5 @@
 package com.xine.wompwomp;
 
-import com.xine.wompwomp.registry.ModContent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.RandomSource;
@@ -90,10 +89,10 @@ public final class WormWompWomp {
         }
     }
 
-    private static final class ModEntities {
+    public static final class ModEntities {
         private static final DeferredRegister<EntityType<?>> TYPES =
                 DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, MOD_ID);
-        private static final RegistryObject<EntityType<WormEntity>> BOBBIT_WORM = TYPES.register(
+        public static final RegistryObject<EntityType<WormEntity>> BOBBIT_WORM = TYPES.register(
                 "bobbit_worm",
                 () -> EntityType.Builder.of(WormEntity::new, MobCategory.WATER_CREATURE)
                         .sized(3.5F, 4.0F)

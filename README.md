@@ -1,35 +1,51 @@
 # WORM WOMP WOMP
 
-A small, slightly ridiculous deep-ocean creature project for **Minecraft 1.20.1 Forge**. The name is the brand; the creature and its behavior are the important part.
+A deep-ocean creature project for **Minecraft 1.20.1 Forge**.
 
-The project is a five-segmented marine ambush predator. It searches for a suitable burrow, hides in soft terrain or walls, senses nearby activity, and uses a procedural body and jaw system to grab targets.
+The creature is a large segmented marine ambush predator. The long-term design focuses on procedural body movement, sensory feelers, burrowing and grabbing rather than conventional pre-authored animation clips.
 
-## Project notes
+## Current prototype: 0.1.0
 
-- **Main concept and technical specification:** [PROJECT_SPEC.md](PROJECT_SPEC.md)
-- **Target:** Minecraft 1.20.1, Forge
-- **Model direction:** five major segments, separate left/right jaw groups, two independent maxilla groups and three feeler groups
-- **Visual direction:** natural dark reddish-brown / plum body, with a separate striped emissive texture for the feelers\n- **Habitat:** a dedicated dark deep-ocean region, provisionally called Abyss, planned around Y=-50 with controlled Voronoi-style placement and a roughly 300×300-block target minimum\n- **Environment:** two custom terrain blocks, low-visibility underwater fog and restrained marine-snow particles
-- **Current model:** 42 cubes, organized into a procedural-ready Blockbench hierarchy; no embedded texture yet.
-- **Initial integration:** geometry-first is fine. A simple base or placeholder texture is enough; detailed texturing is not a blocker.
+The first prototype establishes the creature in the world as a swimming entity.
 
-## Model structure
+- Forge 1.20.1 with GeckoLib 4.4.5
+- Registered Bobbit Worm entity and a creative-tab spawn egg
+- Natural spawning in deep-ocean biomes, below Y = -30
+- Water-bound movement, random swimming and smooth swimming look control
+- Procedural body-section sway, head bob and independent feeler movement
+- Separate emissive glow-mask texture for the feeler markings
+- No pre-authored animation clips
 
-The current Blockbench hierarchy and pivots are documented in [PROJECT_SPEC.md](PROJECT_SPEC.md). Keep the five body-segment groups as siblings under `body_root`. The head owns separate jaw and feeler groups. This matches the planned path-based procedural controller.
+Use the spawn egg, or run:
 
-## Development notes
+```mcfunction
+/summon womp_womp:bobbit_worm
+```
 
-- Read the project specification before changing behavior, model structure or technical assumptions.
-- Treat the specification as the current record of agreed design decisions. Do not silently turn open questions into implemented requirements.
-- All creature motion is procedural. Do not add pre-authored animation clips as a shortcut.
-- Keep the animal's decision-making straightforward. Prioritize convincing body motion, segment follow-through, contact and grabbing.
-- Validate a burrow's material, depth and available space before the creature commits to entering it.
-- The creature must keep searching until it finds a valid hiding place; do not make it settle for an unsuitable nearby location.
-- Do not replace the segmented contact concept with one oversized body AABB. The final multi-hitbox synchronization design remains pending review and testing.
-- Limit terrain changes to approved burrow materials. Handle suspicious blocks carefully so their stored data is not lost.
-- Avoid adding unrelated mechanics or visual effects that are not part of the agreed concept.
-- When a design decision changes, update the specification so the next development session has the same source of truth.
+## Model and textures
 
-## Status
+- `bobbit_worm.bbmodel`: current Blockbench source
+- `bobbit_worm.png`: base texture
+- `bobbit_worm_glow.png`: glow-mask source; packaged as GeckoLib's `_glowmask` texture
 
-Concept and model planning are in progress. The model has a near-final blockout, while implementation and the final in-game scale are still pending.
+The committed model contains **45 cubes and 16 bone groups**. The current outliner and pivot information are recorded in [PROJECT_SPEC.md](PROJECT_SPEC.md).
+
+## Build
+
+**Target:** Minecraft 1.20.1, Forge 47.4.28, Java 17, GeckoLib 4.4.5.
+
+With Gradle 8.8 installed:
+
+```powershell
+gradle --no-daemon build
+```
+
+The GitHub Actions workflow builds on `windows-2022` with Java 17 and uploads the resulting mod JAR as a workflow artifact.
+
+## Not in 0.1.0 yet
+
+Burrowing, wall hiding, terrain modification, the dedicated Abyss biome, marine snow, detection, attacks, grabbing, passenger capture and runtime segment hitboxes remain planned work. The current swimming prototype is the base to build those systems on.
+
+## Project specification
+
+See [PROJECT_SPEC.md](PROJECT_SPEC.md) for the full creature concept, movement requirements, terrain rules, biome design and open implementation decisions.

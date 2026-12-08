@@ -14,18 +14,18 @@ The AI should remain relatively simple and animal-like. The difficult and highly
 
 ## 2. Current Model and Body Layout
 
-- The current design is built around **five large body segments**.
-- Segment 1 is the head. It contains the jaws and sensory feelers.
-- Segments 2–5 form the rest of the body.
-- The segments should remain visually distinct while moving as one flexible organism.
-- The body may gradually narrow toward the rear if that fits the final model.
-- The current visual concept was described as approximately **247 pixels long in the modelling view**. This is not yet a confirmed in-game length.
-- The earlier target of roughly 10 blocks remains an estimate; final scale must be determined from the finished model.
-- The model is intended to be geometry-first during initial integration. A simple base / placeholder texture is acceptable; elaborate texture work is not a prerequisite.
+- The anatomy concept is built around **five major body sections**, with a distinct head and tail.
+- The current committed Blockbench rig keeps the body as independently controlled groups: `head`, `seg_02`, `seg_03`, `seg_4`, `seg_05`, `seg_06` and `tail`.
+- The head contains the jaws, two maxilla groups and three sensory feelers.
+- Keep the current groups independent. Do not merge, rename or re-parent them as a shortcut for the first swimming implementation.
+- The current `.bbmodel` contains **45 cubes and 16 group bones**.
+- The model's full visible span is approximately **339 pixels** in the Blockbench coordinate space, including the projecting feelers and tail. The effective body length and final in-game scale still need to be judged in Minecraft.
+- Earlier estimates of roughly 10 blocks were only planning estimates; do not treat them as the current confirmed scale.
+- The repository includes the actual model and texture sources, so geometry-first placeholder integration is no longer the current state.
 
 ### Prepared Blockbench Outliner Hierarchy
 
-The latest uploaded model contains 42 cubes. Its working hierarchy is:
+The current committed model `bobbit_worm.bbmodel` contains 45 cubes. Its working hierarchy is:
 
 ```text
 root
@@ -40,8 +40,9 @@ root
     │   └── feel_3
     ├── seg_02
     ├── seg_03
-    ├── seg_04
+    ├── seg_4
     ├── seg_05
+    ├── seg_06
     └── tail
 ```
 
@@ -72,7 +73,7 @@ head
 
 ### Working pivot positions
 
-These are the current pivot coordinates in `worm_rigged_v2.bbmodel`. They are initial rig values; inspect their rotation behavior in Blockbench before making animation code depend on them.
+These are the current pivot coordinates in the committed `bobbit_worm.bbmodel`. They are initial rig values; inspect their rotation behavior in Blockbench before making animation code depend on them.
 
 | Group | Pivot (X, Y, Z) |
 |---|---:|
@@ -81,16 +82,17 @@ These are the current pivot coordinates in `worm_rigged_v2.bbmodel`. They are in
 | head | (24.5, -23, -1.5) |
 | seg_02 | (24.5, -60, -1.5) |
 | seg_03 | (24.5, -97, -1.5) |
-| seg_04 | (24.5, -134, -1.5) |
+| seg_4 | (26, -134, -1.5) |
 | seg_05 | (24.5, -171, -1.5) |
-| tail | (24.5, -208, -1.5) |
-| jaw_l | (27, -11, -11) |
-| jaw_r | (27, -11, 8) |
-| max_l | (21, -7, -17.5) |
-| max_r | (21, -7, 14.5) |
+| seg_06 | (24.5, -208, -1.5) |
+| tail | (24.5, -245, -1.5) |
+| jaw_l | (26.5, -11, -11) |
+| jaw_r | (26.5, -11, 8) |
+| max_l | (18.5, -15, -9) |
+| max_r | (18.5, -15, 6) |
 | feel_1 | (40, -11, -1.5) |
-| feel_2 | (38, -13.15, 5.73) |
-| feel_3 | (38, -13.15, -18.86) |
+| feel_2 | (38, -11.15, 8.73) |
+| feel_3 | (38, -11.15, -11.86) |
 
 Rigging rules:
 - `root` is the stable model root.
@@ -103,7 +105,7 @@ Rigging rules:
 - Do not create one bone per cube. Static geometry stays grouped under the logical part that owns it.
 - Runtime contact AABBs are part of gameplay logic, not visual model bones.
 
-The corrected rigging pass changed element display names, group membership and the outliner. The four maxilla-base cubes were moved from `jaw_l` / `jaw_r` into `max_l` / `max_r`; they retain their original geometry, coordinates, rotations and UV face data. All 42 source cubes retain their original geometry, coordinates, rotations and UV face data. The uploaded file has no embedded texture at this stage; the model can be integrated geometry-first with a simple base material.
+The corrected rigging pass changed element display names, group membership and the outliner. The four maxilla-base cubes were moved from `jaw_l` / `jaw_r` into `max_l` / `max_r`; they retain their original geometry, coordinates, rotations and UV face data. All 45 source cubes retain their geometry, coordinates, rotations and UV face data. The committed Blockbench file includes a 512×512 base texture. A separate glow texture is also stored in the repository and is packaged as the GeckoLib `_glowmask` resource.
 
 ### Head and appendages
 
@@ -424,7 +426,7 @@ The effect should help the player perceive depth and suspended matter in the wat
 The feelers are intended to be the brightest recurring detail in this biome and should read as a natural visual lure.
 
 - Keep the base feeler texture dark / muted.
-- Use a separate `_glow.png` texture containing only selected transverse bands and luminous tip areas on the feelers.
+- Use a separate glow-mask texture containing only selected transverse bands and luminous tip areas on the feelers. The source file is `bobbit_worm_glow.png`; the runtime asset follows GeckoLib 4's `_glowmask` naming convention.
 - Do not make the entire feeler continuously luminous. The dark gaps between glowing bands are part of the pattern.
 - Render the glow mask as emissive / full-bright so the marked pixels remain visible in deep darkness.
 - Bloom or a small halo effect may be added as an optional post-processing enhancement, isolated to the glow mask. It must not require the entire biome or the whole creature to bloom.
@@ -469,4 +471,4 @@ These are genuine unresolved implementation details. They should remain open unt
 
 ---
 
-**Status:** Concept and core behavior documented. Implementation has not started. The current model has been shown in the conversation, but its model file and reference image have not yet been added to this repository.
+**Current implementation status (0.1.0):** The first Forge 1.20.1 swimming prototype has been added to the repository. It includes the registered water entity, deep-ocean spawn modifier, spawn egg, GeckoLib model renderer, procedural segment and feeler movement, and the emissive glow-mask layer. The Windows / Java 17 / Gradle 8.8 Actions workflow is active. A successful CI build and an in-game visual test must be recorded separately; source-code presence alone does not confirm that the creature has been tested in a live client.

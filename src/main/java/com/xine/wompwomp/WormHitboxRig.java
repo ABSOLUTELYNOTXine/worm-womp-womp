@@ -132,7 +132,9 @@ public final class WormHitboxRig {
                 PartKind.FLEXIBLE, new Vec3(0.7, 0.7, 0.7), VolumeType.PHYSICAL,
                 Vec3.ZERO, new Vec3(0.5, 0.5, 0.5), new Quaternionf()
         );
-        if (!shouldSkipSelfPair(first, adjacentBody)
+        if (shouldSkipSelfPair(first, adjacentBody)
+                || shellSelfCorrection(0.75) <= 0.0
+                || shellSelfCorrection(0.75) > 0.055
                 || shouldSkipSelfPair(feelerMid, otherFeeler)
                 || !shouldSkipSelfPair(feelerMid, feelerTip)
                 || shouldSkipSelfPair(feelerMid, first)

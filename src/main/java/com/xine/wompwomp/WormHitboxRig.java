@@ -306,6 +306,8 @@ public final class WormHitboxRig {
     public static void resolveSelfContacts(BobbitWormEntity entity, WormMotion motion) {
         for (int pass = 0; pass < 2; pass++) {
             List<WorldHitbox> hitboxes = transformPhysical(entity, 1.0F);
+            Map<ContactPair, SelfContact> deepestContacts = new HashMap<>();
+
             for (int i = 0; i < hitboxes.size(); i++) {
                 WorldHitbox first = hitboxes.get(i);
                 for (int j = i + 1; j < hitboxes.size(); j++) {
@@ -322,41 +324,69 @@ public final class WormHitboxRig {
                         continue;
                     }
 
-                    Penetration overlap = penetration.get();
-                    if (first.kind() == PartKind.BODY && second.kind() == PartKind.BODY) {
-                        double firstCompliance = first.directionalCompliance(overlap.normal());
-                        double secondCompliance = second.directionalCompliance(overlap.normal().scale(-1.0));
-                        double totalCompliance = Math.max(1.0E-6, firstCompliance + secondCompliance);
-                        double correction = Math.min(0.24, overlap.depth() + CONTACT_EPSILON);
-                        Vec3 firstCorrection = overlap.normal().scale(
-                                -correction * firstCompliance / totalCompliance
-                        );
-                        Vec3 secondCorrection = overlap.normal().scale(
-                                correction * secondCompliance / totalCompliance
-                        );
-                        motion.applyContact(entity, first.contactNode(), firstCorrection, firstCompliance);
-                        motion.applyContact(entity, second.contactNode(), secondCorrection, secondCompliance);
-                        continue;
-                    }
-
-                    if (first.isFlexible() && second.kind() == PartKind.BODY) {
-                        motion.applyFlexibleContact(
-                                entity,
-                                first.attachment(),
-                                overlap.normal().scale(-1.0),
-                                overlap.depth()
-                        );
-                    } else if (second.isFlexible() && first.kind() == PartKind.BODY) {
-                        motion.applyFlexibleContact(
-                                entity,
-                                second.attachment(),
-                                overlap.normal(),
-                                overlap.depth()
-                        );
+                    ContactPair pair = new ContactPair(
+                            first.segmentIndex(),
+                            second.segmentIndex(),
+                            first.attachment(),
+                            second.attachment()
+                    );
+                    SelfContact current = deepestContacts.get(pair);
+                    if (current == null || penetration.get().depth() > current.penetration().depth()) {
+                        deepestContacts.put(pair, new SelfContact(first, second, penetration.get()));
                     }
                 }
             }
+
+            for (SelfContact contact : deepestContacts.values()) {
+                WorldHitbox first = contact.first();
+                WorldHitbox second = contact.second();
+                Penetration overlap = contact.penetration();
+
+                if (first.kind() == PartKind.BODY && second.kind() == PartKind.BODY) {
+                    double firstCompliance = first.directionalCompliance(overlap.normal());
+                    double secondCompliance = second.directionalCompliance(overlap.normal().scale(-1.0));
+                    double totalCompliance = Math.max(1.0E-6, firstCompliance + secondCompliance);
+                    double correction = Math.min(0.24, overlap.depth() + CONTACT_EPSILON);
+                    Vec3 firstCorrection = overlap.normal().scale(
+                            -correction * firstCompliance / totalCompliance
+                    );
+                    Vec3 secondCorrection = overlap.normal().scale(
+                            correction * secondCompliance / totalCompliance
+                    );
+                    motion.applyContact(entity, first.contactNode(), firstCorrection, firstCompliance);
+                    motion.applyContact(entity, second.contactNode(), secondCorrection, secondCompliance);
+                } else if (first.isFlexible() && second.kind() == PartKind.BODY) {
+                    motion.applyFlexibleContact(
+                            entity,
+                            first.attachment(),
+                            overlap.normal().scale(-1.0),
+                            overlap.depth()
+                    );
+                } else if (second.isFlexible() && first.kind() == PartKind.BODY) {
+                    motion.applyFlexibleContact(
+                            entity,
+                            second.attachment(),
+                            overlap.normal(),
+                            overlap.depth()
+                    );
+                }
+            }
         }
+    }
+
+    private record ContactPair(
+            int firstGroup,
+            int secondGroup,
+            String firstAttachment,
+            String secondAttachment
+    ) {
+    }
+
+    private record SelfContact(
+            WorldHitbox first,
+            WorldHitbox second,
+            Penetration penetration
+    ) {
     }
 
     public static void resolveBlockContacts(BobbitWormEntity entity, WormMotion motion) {

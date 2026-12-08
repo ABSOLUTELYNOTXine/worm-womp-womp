@@ -586,8 +586,8 @@ The rig exposes OBB intersection and ray-segment query helpers. Vanilla crosshai
 
 ### 0.3.5: exact feeler-tip glow and safe propulsion alignment
 
-- Restore the supplied 512x512 glow-mask image without repainting, scaling or shifting its UV marks. Each of the six rendered tip faces contains exactly four luminous pixels, for 24 non-transparent pixels total.
+- Preserve the supplied 512x512 glow-mask image's visible pixels as a 24-row source map in `src/main/glow/bobbit_worm_glowmask.pixels`; Gradle generates the PNG from those exact coordinates and colors. No UV scaling or shifting is applied. Each of the six rendered tip faces contains exactly four luminous pixels, for 24 non-transparent pixels total.
 - Model validation checks the exact alpha-pixel count inside the north/south UV rectangles of all three feeler-tip cubes and rejects additional glow pixels elsewhere.
-- Swimming propulsion is inhibited while the head is more than 35 degrees away from the selected route heading. During that interval the entity turns in place with zero translation; propulsion resumes only after alignment.
+- Swimming propulsion is inhibited while the head is more than 35 degrees away from the selected route heading. During that interval the entity turns in place with zero translation; propulsion resumes only after alignment. The remaining velocity is projected onto the positive head-forward axis, removing lateral and reverse drift.
 - The swim velocity is constrained to the positive forward component of the head direction, discarding lateral and reverse drift before moving the entity.
 - Automated validation covers side-facing and backward-facing head alignment as well as forward-only velocity projection.

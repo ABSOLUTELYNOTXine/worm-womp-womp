@@ -185,6 +185,18 @@ public final class WormMotion {
         };
     }
 
+    public static int contactNodeIndexForBone(String name) {
+        return switch (name) {
+            case "head" -> 0;
+            case "seg_02" -> 1;
+            case "seg_03" -> 2;
+            case "seg_4" -> 3;
+            case "seg_05" -> 4;
+            case "seg_06", "tail" -> 5;
+            default -> -1;
+        };
+    }
+
     public Vec3 appendageRotation(String name, BobbitWormEntity entity, float partialTick) {
         double tick = entity.tickCount + partialTick;
         double phase = (entity.getUUID().getLeastSignificantBits() & 0xFFFFL) * 0.00011;

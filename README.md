@@ -24,7 +24,7 @@ The first prototype establishes the creature in the world as a swimming entity.
 - The head orientation and spring angles are interpolated from server motion snapshots on clients
 - One immutable model-derived server collision snapshot per tick is reused for living-entity contacts; block and self-contact use the same OBB/SAT transforms
 - F3+B draws exact oriented model-part hitboxes: green for main body, amber for details and orange for flexible appendages
-- The supplied feeler glow mask is preserved exactly: four luminous pixels on each side of each of the three `tip` cubes. The mask uses the model's existing UVs and is drawn after the base-texture batch in one full-bright eyes pass
+- The supplied feeler glow mask is represented by its exact 24 visible pixel coordinates and colors in `src/main/glow/bobbit_worm_glowmask.pixels`. Gradle generates the 512x512 PNG from this source, with four luminous pixels on each side of each of the three `tip` cubes. The mask uses the model's existing UVs and is drawn after the base-texture batch in one full-bright eyes pass
 - No child PartEntity objects or per-part entity IDs
 - A 0.01×0.01 no-physics parent tracking anchor; model OBBs are the custom collision geometry
 - A dedicated 64-block render-distance check, independent of the tiny tracking AABB
@@ -52,7 +52,7 @@ The model loader, renderer, procedural transform system and collision rig are pr
 
 - `bobbit_worm.bbmodel`: current Blockbench source
 - `bobbit_worm.png`: base texture
-- `bobbit_worm_glowmask.png`: feeler glow mask rendered by the native additive full-bright pass
+- `bobbit_worm_glowmask.png`: generated at build time from `src/main/glow/bobbit_worm_glowmask.pixels`, then rendered by the native additive full-bright pass
 
 The committed model contains **45 cubes and 23 bone groups**, including six additional feeler joints and one independent tail-tip joint. Its Blockbench source is packaged as a runtime resource; both rendering and hitbox geometry are derived from the same model.
 

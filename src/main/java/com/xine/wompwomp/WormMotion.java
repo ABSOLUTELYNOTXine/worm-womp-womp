@@ -83,6 +83,20 @@ public final class WormMotion {
         }
     }
 
+    public void applyContact(BobbitWormEntity entity, int nodeIndex, Vec3 correction) {
+        int index = Math.max(0, Math.min(NODE_COUNT - 1, nodeIndex));
+        if (index == 0) {
+            Vec3 moved = entity.position().add(correction);
+            entity.setPos(moved.x, moved.y, moved.z);
+            positions[0] = moved;
+            previousPositions[0] = moved;
+            return;
+        }
+
+        positions[index] = positions[index].add(correction);
+        previousPositions[index] = previousPositions[index].add(correction);
+    }
+
     public CompoundTag writeSyncData(BobbitWormEntity entity) {
         CompoundTag tag = new CompoundTag();
         Vec3 head = entity.position();

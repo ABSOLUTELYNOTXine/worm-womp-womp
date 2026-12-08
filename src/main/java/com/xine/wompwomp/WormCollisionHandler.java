@@ -9,7 +9,9 @@ import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Mod.EventBusSubscriber(modid = WormWompWomp.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class WormCollisionHandler {
@@ -52,13 +54,44 @@ public final class WormCollisionHandler {
             return;
         }
 
+        AABB initialBounds = target.getBoundingBox();
+        for (BobbitWormEntity worm : worms) {
+            Map<String, Contact> flexibleContacts = new HashMap<>();
+            for (WormHitboxRig.WorldHitbox hitbox : worm.collisionSnapshot().hitboxes()) {
+                if (!hitbox.isFlexible() || !hitbox.bounds().intersects(initialBounds)) {
+                    continue;
+                }
+
+                var penetration = hitbox.penetration(initialBounds);
+                if (penetration.isEmpty()) {
+                    continue;
+                }
+
+                WormHitboxRig.Penetration overlap = penetration.get();
+                Contact current = flexibleContacts.get(hitbox.attachment());
+                if (current == null || overlap.depth() > current.depth()) {
+                    flexibleContacts.put(hitbox.attachment(), new Contact(overlap.normal(), overlap.depth()));
+                }
+            }
+
+            for (Map.Entry<String, Contact> entry : flexibleContacts.entrySet()) {
+                Contact contact = entry.getValue();
+                worm.motion().applyFlexibleContact(
+                        worm,
+                        entry.getKey(),
+                        contact.normal().scale(-1.0),
+                        contact.depth()
+                );
+            }
+        }
+
         for (int pass = 0; pass < MAX_CORRECTION_PASSES; pass++) {
             AABB targetBounds = target.getBoundingBox();
             Contact best = null;
 
             for (BobbitWormEntity worm : worms) {
                 for (WormHitboxRig.WorldHitbox hitbox : worm.collisionSnapshot().hitboxes()) {
-                    if (!hitbox.bounds().intersects(targetBounds)) {
+                    if (hitbox.isFlexible() || !hitbox.bounds().intersects(targetBounds)) {
                         continue;
                     }
 

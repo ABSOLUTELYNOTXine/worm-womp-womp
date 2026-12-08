@@ -209,7 +209,7 @@ public final class BobbitWormEntity extends WaterAnimal {
     }
 
     @Override
-    protected void addAdditionalSaveData(CompoundTag tag) {
+    public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         tag.putInt("SwimState", this.swimState.ordinal());
         tag.putInt("StateTicks", this.stateTicks);
@@ -222,7 +222,7 @@ public final class BobbitWormEntity extends WaterAnimal {
     }
 
     @Override
-    protected void readAdditionalSaveData(CompoundTag tag) {
+    public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         int state = Mth.clamp(tag.getInt("SwimState"), 0, SwimState.values().length - 1);
         this.swimState = SwimState.values()[state];

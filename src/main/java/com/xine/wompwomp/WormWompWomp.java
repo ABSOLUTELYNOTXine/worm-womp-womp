@@ -39,12 +39,16 @@ public final class WormWompWomp {
     }
 
     private void commonSetup(FMLCommonSetupEvent event) {
-        event.enqueueWork(() -> SpawnPlacements.register(
-                ModEntities.BOBBIT_WORM.get(),
-                SpawnPlacements.Type.IN_WATER,
-                Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
-                WormWompWomp::checkSpawnRules
-        ));
+        event.enqueueWork(() -> {
+            WormGeometry.validate();
+            WormHitboxRig.validate();
+            SpawnPlacements.register(
+                    ModEntities.BOBBIT_WORM.get(),
+                    SpawnPlacements.Type.IN_WATER,
+                    Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+                    WormWompWomp::checkSpawnRules
+            );
+        });
     }
 
     private static void registerAttributes(EntityAttributeCreationEvent event) {

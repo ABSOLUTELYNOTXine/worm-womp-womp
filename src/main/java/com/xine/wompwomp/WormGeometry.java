@@ -5,6 +5,8 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -42,9 +44,104 @@ public final class WormGeometry {
                             + ", cubes=" + countCubes(MODEL.root())
             );
         }
-        if (MODEL.textureWidth() <= 0 || MODEL.textureHeight() <= 0) {
-            throw new IllegalStateException("Invalid Blockbench texture dimensions");
+        if (MODEL.textureWidth() != 512 || MODEL.textureHeight() != 512) {
+            throw new IllegalStateException("Unexpected Blockbench texture dimensions");
         }
+        validateRailPivots();
+        validateFeelerTip("feel_2", new Vec3(90.0, 67.5, 90.0));
+        validateFeelerTip("feel_3", new Vec3(-90.0, 67.5, -90.0));
+    }
+
+    private static void validateRailPivots() {
+        for (String name : new String[]{"head", "seg_02", "seg_03", "seg_4", "seg_05", "seg_06", "tail"}) {
+            Bone bone = findBone(name);
+            for (Cube cube : bone.cubes()) {
+                if (cube.name().startsWith("rail_") && !near(cube.origin(), bone.origin())) {
+                    throw new IllegalStateException("Rail pivot does not match its segment: "
+                            + name + "/" + cube.name());
+                }
+            }
+        }
+    }
+
+    private static void validateFeelerTip(String name, Vec3 expectedRotation) {
+        Bone feeler = findBone(name);
+        Cube mid = findCube(feeler, "mid");
+        Cube tip = findCube(feeler, "tip");
+        if (mid == null || tip == null) {
+            throw new IllegalStateException("Missing mid or tip cube in " + name);
+        }
+        if (!near(tip.origin(), new Vec3(26.0, -97.0, 9.0))
+                || !near(tip.rotation(), expectedRotation)) {
+            throw new IllegalStateException("Unexpected Blockbench tip pivot or rotation in " + name);
+        }
+
+        Bounds midBounds = transformedBounds(mid);
+        Bounds tipBounds = transformedBounds(tip);
+        double overlapY = Math.min(midBounds.maxY(), tipBounds.maxY())
+                - Math.max(midBounds.minY(), tipBounds.minY());
+        double overlapZ = Math.min(midBounds.maxZ(), tipBounds.maxZ())
+                - Math.max(midBounds.minZ(), tipBounds.minZ());
+        if (overlapY < 0.25 || overlapZ < 0.25) {
+            throw new IllegalStateException("The " + name + " tip no longer follows its mid section");
+        }
+    }
+
+    private static Cube findCube(Bone bone, String name) {
+        for (Cube cube : bone.cubes()) {
+            if (cube.name().equals(name)) {
+                return cube;
+            }
+        }
+        return null;
+    }
+
+    private static boolean near(Vec3 first, Vec3 second) {
+        return first.distanceToSqr(second) < 1.0E-6;
+    }
+
+    private static Bounds transformedBounds(Cube cube) {
+        Quaternionf rotation = new Quaternionf().rotationZYX(
+                (float) Math.toRadians(cube.rotation().z),
+                (float) Math.toRadians(cube.rotation().y),
+                (float) Math.toRadians(cube.rotation().x)
+        );
+        double minX = Double.POSITIVE_INFINITY;
+        double minY = Double.POSITIVE_INFINITY;
+        double minZ = Double.POSITIVE_INFINITY;
+        double maxX = Double.NEGATIVE_INFINITY;
+        double maxY = Double.NEGATIVE_INFINITY;
+        double maxZ = Double.NEGATIVE_INFINITY;
+
+        for (double x : new double[]{cube.from().x, cube.to().x}) {
+            for (double y : new double[]{cube.from().y, cube.to().y}) {
+                for (double z : new double[]{cube.from().z, cube.to().z}) {
+                    Vec3 relative = new Vec3(x, y, z).subtract(cube.origin());
+                    Vector3f vector = new Vector3f(
+                            (float) relative.x,
+                            (float) relative.y,
+                            (float) relative.z
+                    );
+                    rotation.transform(vector);
+                    double px = cube.origin().x + vector.x;
+                    double py = cube.origin().y + vector.y;
+                    double pz = cube.origin().z + vector.z;
+                    minX = Math.min(minX, px);
+                    minY = Math.min(minY, py);
+                    minZ = Math.min(minZ, pz);
+                    maxX = Math.max(maxX, px);
+                    maxY = Math.max(maxY, py);
+                    maxZ = Math.max(maxZ, pz);
+                }
+            }
+        }
+        return new Bounds(minX, minY, minZ, maxX, maxY, maxZ);
+    }
+
+    private record Bounds(
+            double minX, double minY, double minZ,
+            double maxX, double maxY, double maxZ
+    ) {
     }
 
     private static int countBones(Bone bone) {

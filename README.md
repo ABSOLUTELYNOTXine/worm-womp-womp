@@ -4,21 +4,26 @@ A deep-ocean creature project for **Minecraft 1.20.1 Forge**.
 
 The creature is a large segmented marine ambush predator. The long-term design requires fully runtime-computed body movement, accurate articulated hitboxes, physical collision response, sensory feelers, burrowing and grabbing. Authored animation clips and keyframes are strictly prohibited.
 
-## Current prototype: 0.2.1 native procedural swimmer
+## Current prototype: 0.2.2 native procedural swimmer
 
 The first prototype establishes the creature in the world as a swimming entity.
 
 - Forge 1.20.1 with no GeckoLib or other model-animation dependency
 - Registered Bobbit Worm entity and a creative-tab spawn egg
 - Natural spawning in deep-ocean biomes, below Y = -30
-- Intermittent swimming bursts separated by idle periods
-- Project-owned Blockbench renderer with runtime bone transforms
+- Continuous search swimming with short pauses while burrowing is not yet implemented
+- Project-owned Blockbench renderer with runtime bone transforms using the Blockbench ZYX rotation order
 - Six-node body follow simulation with per-link orientation, segment spacing, inertia and noise-driven secondary motion
-- Separate model-derived interaction hitboxes and per-segment physical colliders using oriented-box SAT
+- 45 model-derived interaction OBBs, including nested jaw, maxilla and feeler parts
+- Ten separate body-only physical OBBs for the head, five body sections and tail
+- Per-part raycast queries against interaction OBBs
+- SAT physical contact against block shapes and living entities
 - A 0.01×0.01 no-physics entity anchor that does not participate in collisions
 - A dedicated 64-block render-distance check, independent of the tiny tracking AABB
 - Third-party entity occlusion culling bypass for the long articulated model; normal camera-frustum culling remains enabled
-- Separate full-bright emissive pass for the glow-mask texture
+- Full-bright emissive glow pass without depth writes
+- Degenerate Blockbench planes rendered as separated two-sided surfaces to prevent coplanar depth conflicts
+- Verified rail pivots and feeler-tip pivot continuity at startup
 - No authored animation clips, keyframes or canned movement sequences
 
 Use the spawn egg, or run:
@@ -55,7 +60,7 @@ gradle --no-daemon build
 
 The GitHub Actions workflow builds on `windows-2022` with Java 17 and uploads the resulting mod JAR as a workflow artifact.
 
-## Not in 0.2.0 yet
+## Not in 0.2.2 yet
 
 Burrowing, wall hiding, terrain modification, the dedicated Abyss biome, marine snow, detection, attacks, grabbing and passenger capture remain planned work. The current physical collider pass handles block-shape contact and living-entity penetration. It is an initial implementation and still needs in-game multiplayer testing and tuning.
 

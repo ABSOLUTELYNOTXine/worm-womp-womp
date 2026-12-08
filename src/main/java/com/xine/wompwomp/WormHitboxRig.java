@@ -6,18 +6,18 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
-
-import java.util.HashMap;
-import java.util.Map;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalDouble;
 
 public final class WormHitboxRig {
-    private static final List<String> SEGMENT_NAMES = List.of(
+    private static final List<String> BODY_SECTIONS = List.of(
             "head", "seg_02", "seg_03", "seg_4", "seg_05", "seg_06", "tail"
     );
     private static final Vec3[] WORLD_AXES = {
@@ -25,111 +25,229 @@ public final class WormHitboxRig {
             new Vec3(0.0, 1.0, 0.0),
             new Vec3(0.0, 0.0, 1.0)
     };
+    private static final double MIN_INTERACTION_THICKNESS_PIXELS = 0.8;
+    private static final double CONTACT_EPSILON = 0.002;
+    private static final double MAX_BLOCK_CORRECTION = 0.35;
 
     private WormHitboxRig() {
     }
 
     public static void validate() {
-        for (String name : SEGMENT_NAMES) {
+        if (countCubes(WormGeometry.model().root()) != 45 || interactionPartCount() != 45) {
+            throw new IllegalStateException("Every Blockbench cube must have an interaction hitbox");
+        }
+        if (physicalPartCount() != 10) {
+            throw new IllegalStateException("The physical rig must contain ten dedicated body colliders");
+        }
+
+        for (String name : BODY_SECTIONS) {
             WormGeometry.Bone bone = WormGeometry.findBone(name);
-            if (bone == null) {
-                throw new IllegalStateException("Missing hitbox bone: " + name);
+            if (bone == null || physicalCubesFor(bone).isEmpty()) {
+                throw new IllegalStateException("Missing physical body colliders for " + name);
             }
-            boolean hasVolume = bone.cubes().stream().anyMatch(cube -> {
-                Vec3 size = cube.to().subtract(cube.from());
-                return size.x >= 0.05 && size.y >= 0.05 && size.z >= 0.05;
-            });
-            if (!hasVolume || primaryBodyCube(bone) == null) {
-                throw new IllegalStateException("Segment is missing interaction or physical volume: " + name);
+            if (WormMotion.nodeIndexForBone(name) < 0
+                    || WormMotion.contactNodeIndexForBone(name) < 0) {
+                throw new IllegalStateException("Missing articulated-node mapping for " + name);
+            }
+            if (!name.equals("head") && WormMotion.linkIndexForBone(name) < 0) {
+                throw new IllegalStateException("Missing articulated-link mapping for " + name);
             }
         }
+    }
+
+    public static int interactionPartCount() {
+        return countCubes(WormGeometry.model().root());
+    }
+
+    public static int physicalPartCount() {
+        int count = 0;
+        for (String name : BODY_SECTIONS) {
+            WormGeometry.Bone bone = WormGeometry.findBone(name);
+            if (bone != null) {
+                count += physicalCubesFor(bone).size();
+            }
+        }
+        return count;
     }
 
     public static List<WorldHitbox> transform(BobbitWormEntity entity, float partialTick) {
-        return transform(entity, partialTick, VolumeType.INTERACTION);
-    }
-
-    public static List<WorldHitbox> transformPhysical(BobbitWormEntity entity, float partialTick) {
-        return transform(entity, partialTick, VolumeType.PHYSICAL);
-    }
-
-    private static List<WorldHitbox> transform(
-            BobbitWormEntity entity,
-            float partialTick,
-            VolumeType volumeType
-    ) {
         List<WorldHitbox> result = new ArrayList<>();
-
-        for (String name : SEGMENT_NAMES) {
-            WormGeometry.Bone bone = WormGeometry.findBone(name);
-            if (bone == null) {
-                continue;
-            }
-
-            int nodeIndex = WormMotion.nodeIndexForBone(name);
-            Vec3 bonePosition = entity.motion().nodePosition(entity, nodeIndex, partialTick);
-            int linkIndex = WormMotion.linkIndexForBone(name);
-            Quaternionf boneRotation = linkIndex < 0
-                    ? entity.motion().headRotation(entity)
-                    : entity.motion().linkRotation(entity, linkIndex, partialTick);
-
-            List<WormGeometry.Cube> selectedCubes;
-            if (volumeType == VolumeType.PHYSICAL) {
-                WormGeometry.Cube primary = primaryBodyCube(bone);
-                selectedCubes = primary == null ? List.of() : List.of(primary);
-            } else {
-                selectedCubes = bone.cubes();
-            }
-
-            for (WormGeometry.Cube cube : selectedCubes) {
-                Vec3 size = cube.to().subtract(cube.from());
-                if (size.x < 0.05 || size.y < 0.05 || size.z < 0.05) {
-                    continue;
-                }
-
-                Quaternionf cubeRotation = rotation(cube.rotation());
-                Vec3 cubeCenter = cube.from().add(cube.to()).scale(0.5);
-                Vec3 pivotOffset = cube.origin().subtract(bone.origin());
-                Vec3 rotatedCenter = rotate(cubeCenter.subtract(cube.origin()).scale(1.0 / 16.0), cubeRotation);
-                Vec3 localCenter = pivotOffset.scale(1.0 / 16.0).add(rotatedCenter);
-                Vec3 worldCenter = bonePosition.add(rotate(localCenter, boneRotation));
-                Quaternionf worldRotation = new Quaternionf(boneRotation).mul(cubeRotation);
-
-                result.add(new WorldHitbox(
-                        name,
-                        WormMotion.contactNodeIndexForBone(name),
-                        cube.name(),
-                        volumeType,
-                        worldCenter,
-                        size.scale(1.0 / 32.0),
-                        worldRotation
-                ));
-            }
+        WormGeometry.Bone body = WormGeometry.findBone("body");
+        if (body == null) {
+            return List.of();
         }
 
+        for (WormGeometry.Bone section : body.children()) {
+            if (!BODY_SECTIONS.contains(section.name())) {
+                continue;
+            }
+            BoneTransform transform = sectionTransform(entity, section.name(), partialTick);
+            appendInteractionVolumes(section, section.name(), transform, entity, partialTick, result);
+        }
         return List.copyOf(result);
     }
 
-    private static WormGeometry.Cube primaryBodyCube(WormGeometry.Bone bone) {
-        WormGeometry.Cube primary = null;
-        double largestVolume = 0.0;
-        for (WormGeometry.Cube cube : bone.cubes()) {
-            Vec3 size = cube.to().subtract(cube.from());
-            if (size.x < 0.05 || size.y < 0.05 || size.z < 0.05) {
+    public static List<WorldHitbox> transformPhysical(BobbitWormEntity entity, float partialTick) {
+        List<WorldHitbox> result = new ArrayList<>();
+        WormGeometry.Bone body = WormGeometry.findBone("body");
+        if (body == null) {
+            return List.of();
+        }
+
+        for (WormGeometry.Bone section : body.children()) {
+            if (!BODY_SECTIONS.contains(section.name())) {
                 continue;
             }
-            double volume = size.x * size.y * size.z;
-            if (volume > largestVolume) {
-                largestVolume = volume;
-                primary = cube;
+            BoneTransform transform = sectionTransform(entity, section.name(), partialTick);
+            for (WormGeometry.Cube cube : physicalCubesFor(section)) {
+                result.add(createHitbox(
+                        section.name(),
+                        WormMotion.contactNodeIndexForBone(section.name()),
+                        cube,
+                        section,
+                        transform,
+                        VolumeType.PHYSICAL
+                ));
             }
         }
-        return primary;
+        return List.copyOf(result);
+    }
+
+    public static Optional<RayHit> raycastInteraction(
+            BobbitWormEntity entity,
+            Vec3 origin,
+            Vec3 direction,
+            double maxDistance,
+            float partialTick
+    ) {
+        if (direction.lengthSqr() < 1.0E-10 || maxDistance <= 0.0) {
+            return Optional.empty();
+        }
+        Vec3 rayDirection = direction.normalize();
+        RayHit closest = null;
+        for (WorldHitbox hitbox : transform(entity, partialTick)) {
+            OptionalDouble distance = hitbox.rayDistance(origin, rayDirection, maxDistance);
+            if (distance.isEmpty()) {
+                continue;
+            }
+            double value = distance.getAsDouble();
+            if (closest == null || value < closest.distance()) {
+                closest = new RayHit(
+                        hitbox.segment(),
+                        hitbox.part(),
+                        value,
+                        origin.add(rayDirection.scale(value))
+                );
+            }
+        }
+        return Optional.ofNullable(closest);
+    }
+
+    private static void appendInteractionVolumes(
+            WormGeometry.Bone bone,
+            String rootSection,
+            BoneTransform transform,
+            BobbitWormEntity entity,
+            float partialTick,
+            List<WorldHitbox> result
+    ) {
+        for (WormGeometry.Cube cube : bone.cubes()) {
+            result.add(createHitbox(
+                    rootSection,
+                    WormMotion.contactNodeIndexForBone(rootSection),
+                    cube,
+                    bone,
+                    transform,
+                    VolumeType.INTERACTION
+            ));
+        }
+
+        for (WormGeometry.Bone child : bone.children()) {
+            Vec3 localOffset = child.origin().subtract(bone.origin()).scale(1.0 / 16.0);
+            Vec3 childPosition = transform.position().add(rotate(localOffset, transform.rotation()));
+            Quaternionf childRotation = new Quaternionf(transform.rotation()).mul(rotation(child.rotation()));
+            Vec3 appendageRotation = entity.motion().appendageRotation(child.name(), entity, partialTick);
+            childRotation.mul(rotationRadians(appendageRotation));
+            appendInteractionVolumes(
+                    child,
+                    rootSection,
+                    new BoneTransform(childPosition, childRotation),
+                    entity,
+                    partialTick,
+                    result
+            );
+        }
+    }
+
+    private static BoneTransform sectionTransform(
+            BobbitWormEntity entity,
+            String sectionName,
+            float partialTick
+    ) {
+        int nodeIndex = WormMotion.nodeIndexForBone(sectionName);
+        int linkIndex = WormMotion.linkIndexForBone(sectionName);
+        Vec3 position = entity.motion().nodePosition(entity, nodeIndex, partialTick);
+        Quaternionf rotation = linkIndex < 0
+                ? entity.motion().headRotation(entity)
+                : entity.motion().linkRotation(entity, linkIndex, partialTick);
+        return new BoneTransform(position, rotation);
+    }
+
+    private static WorldHitbox createHitbox(
+            String sectionName,
+            int contactNode,
+            WormGeometry.Cube cube,
+            WormGeometry.Bone bone,
+            BoneTransform transform,
+            VolumeType volumeType
+    ) {
+        Vec3 rawSize = cube.to().subtract(cube.from());
+        Vec3 size = new Vec3(
+                Math.max(Math.abs(rawSize.x), MIN_INTERACTION_THICKNESS_PIXELS),
+                Math.max(Math.abs(rawSize.y), MIN_INTERACTION_THICKNESS_PIXELS),
+                Math.max(Math.abs(rawSize.z), MIN_INTERACTION_THICKNESS_PIXELS)
+        );
+
+        Quaternionf cubeRotation = rotation(cube.rotation());
+        Vec3 cubeCenter = cube.from().add(cube.to()).scale(0.5);
+        Vec3 pivotOffset = cube.origin().subtract(bone.origin()).scale(1.0 / 16.0);
+        Vec3 localCubeCenter = cubeCenter.subtract(cube.origin()).scale(1.0 / 16.0);
+        Vec3 localCenter = pivotOffset.add(rotate(localCubeCenter, cubeRotation));
+        Vec3 worldCenter = transform.position().add(rotate(localCenter, transform.rotation()));
+        Quaternionf worldRotation = new Quaternionf(transform.rotation()).mul(cubeRotation);
+
+        return new WorldHitbox(
+                sectionName,
+                contactNode,
+                cube.name(),
+                volumeType,
+                worldCenter,
+                size.scale(1.0 / 32.0),
+                worldRotation
+        );
+    }
+
+    private static List<WormGeometry.Cube> physicalCubesFor(WormGeometry.Bone bone) {
+        List<WormGeometry.Cube> result = new ArrayList<>();
+        for (WormGeometry.Cube cube : bone.cubes()) {
+            boolean include = switch (bone.name()) {
+                case "head" -> cube.name().equals("shell") || cube.name().equals("collar");
+                case "seg_02", "seg_03", "seg_4", "seg_05", "seg_06" ->
+                        cube.name().equals("shell");
+                case "tail" -> cube.name().equals("neck")
+                        || cube.name().equals("base")
+                        || cube.name().equals("tip");
+                default -> false;
+            };
+            if (include) {
+                result.add(cube);
+            }
+        }
+        return result;
     }
 
     public static void resolveBlockContacts(BobbitWormEntity entity, WormMotion motion) {
         Map<Integer, Penetration> deepestByNode = new HashMap<>();
-
         for (WorldHitbox hitbox : transformPhysical(entity, 1.0F)) {
             AABB bounds = hitbox.bounds();
             int minX = net.minecraft.util.Mth.floor(bounds.minX);
@@ -161,7 +279,7 @@ public final class WormHitboxRig {
                         continue;
                     }
 
-                    var penetration = hitbox.penetration(worldShape);
+                    Optional<Penetration> penetration = hitbox.penetration(worldShape);
                     if (penetration.isEmpty()) {
                         continue;
                     }
@@ -176,16 +294,32 @@ public final class WormHitboxRig {
 
         for (Map.Entry<Integer, Penetration> entry : deepestByNode.entrySet()) {
             Penetration contact = entry.getValue();
-            double correctionDepth = Math.min(0.35, contact.depth() + 0.002);
-            motion.applyContact(entity, entry.getKey(), contact.normal().scale(-correctionDepth));
+            double correction = Math.min(MAX_BLOCK_CORRECTION, contact.depth() + CONTACT_EPSILON);
+            motion.applyContact(entity, entry.getKey(), contact.normal().scale(-correction));
         }
     }
 
+    private static int countCubes(WormGeometry.Bone bone) {
+        int count = bone.cubes().size();
+        for (WormGeometry.Bone child : bone.children()) {
+            count += countCubes(child);
+        }
+        return count;
+    }
+
     private static Quaternionf rotation(Vec3 degrees) {
-        return new Quaternionf().rotationXYZ(
-                (float) Math.toRadians(degrees.x),
+        return new Quaternionf().rotationZYX(
+                (float) Math.toRadians(degrees.z),
                 (float) Math.toRadians(degrees.y),
-                (float) Math.toRadians(degrees.z)
+                (float) Math.toRadians(degrees.x)
+        );
+    }
+
+    private static Quaternionf rotationRadians(Vec3 radians) {
+        return new Quaternionf().rotationZYX(
+                (float) radians.z,
+                (float) radians.y,
+                (float) radians.x
         );
     }
 
@@ -193,6 +327,12 @@ public final class WormHitboxRig {
         Vector3f vector = new Vector3f((float) value.x, (float) value.y, (float) value.z);
         rotation.transform(vector);
         return new Vec3(vector.x, vector.y, vector.z);
+    }
+
+    private record BoneTransform(Vec3 position, Quaternionf rotation) {
+    }
+
+    public record RayHit(String segment, String part, double distance, Vec3 position) {
     }
 
     public enum VolumeType {
@@ -229,9 +369,9 @@ public final class WormHitboxRig {
             this.center = center;
             this.halfExtents = halfExtents;
             this.axes = new Vec3[]{
-                    rotate(WORLD_AXES[0], rotation),
-                    rotate(WORLD_AXES[1], rotation),
-                    rotate(WORLD_AXES[2], rotation)
+                    rotate(WORLD_AXES[0], rotation).normalize(),
+                    rotate(WORLD_AXES[1], rotation).normalize(),
+                    rotate(WORLD_AXES[2], rotation).normalize()
             };
 
             double extentX = Math.abs(axes[0].x) * halfExtents.x
@@ -273,6 +413,44 @@ public final class WormHitboxRig {
             return bounds;
         }
 
+        public OptionalDouble rayDistance(Vec3 origin, Vec3 direction, double maxDistance) {
+            Vec3 delta = origin.subtract(center);
+            double near = 0.0;
+            double far = maxDistance;
+            double[] extents = {halfExtents.x, halfExtents.y, halfExtents.z};
+
+            for (int i = 0; i < axes.length; i++) {
+                Vec3 axis = axes[i];
+                double projectedOrigin = delta.dot(axis);
+                double projectedDirection = direction.dot(axis);
+                double extent = extents[i];
+
+                if (Math.abs(projectedDirection) < 1.0E-9) {
+                    if (projectedOrigin < -extent || projectedOrigin > extent) {
+                        return OptionalDouble.empty();
+                    }
+                    continue;
+                }
+
+                double first = (-extent - projectedOrigin) / projectedDirection;
+                double second = (extent - projectedOrigin) / projectedDirection;
+                if (first > second) {
+                    double swap = first;
+                    first = second;
+                    second = swap;
+                }
+                near = Math.max(near, first);
+                far = Math.min(far, second);
+                if (near > far) {
+                    return OptionalDouble.empty();
+                }
+            }
+
+            return near <= maxDistance && far >= 0.0
+                    ? OptionalDouble.of(Math.max(0.0, near))
+                    : OptionalDouble.empty();
+        }
+
         public Optional<Penetration> penetration(AABB other) {
             Vec3 otherCenter = other.getCenter();
             Vec3 delta = otherCenter.subtract(center);
@@ -307,7 +485,6 @@ public final class WormHitboxRig {
                     }
                 }
             }
-
             return Optional.ofNullable(best);
         }
 
@@ -334,7 +511,6 @@ public final class WormHitboxRig {
             if (overlap <= 1.0E-7) {
                 return PenetrationSentinel.NO_CONTACT;
             }
-
             if (currentBest == PenetrationSentinel.NO_CONTACT) {
                 return currentBest;
             }

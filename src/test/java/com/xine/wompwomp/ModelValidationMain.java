@@ -280,7 +280,7 @@ public final class ModelValidationMain {
     private static void validateNaturalCoursePattern() {
         long seed = 0x1234L;
         Vec3 heading = new Vec3(0.0, 0.0, 1.0);
-        int lastSharpTurnTick = -10000;
+        int sharpTurnCooldownTicks = 0;
         int sharpTurns = 0;
         int ordinaryTurns = 0;
         int gentleCorrections = 0;
@@ -289,23 +289,24 @@ public final class ModelValidationMain {
 
         for (int route = 0; route < 400; route++) {
             int tick = route * 115;
+            sharpTurnCooldownTicks = Math.max(0, sharpTurnCooldownTicks - (route == 0 ? 0 : 115));
             SwimCoursePattern.CourseChoice choice = SwimCoursePattern.chooseNextCourse(
                     heading,
                     tick,
                     seed,
                     route,
-                    lastSharpTurnTick
+                    sharpTurnCooldownTicks
             );
             double angleDegrees = Math.toDegrees(choice.turnAngle());
             double absoluteAngle = Math.abs(angleDegrees);
 
             if (choice.sharpTurn()) {
-                if (tick - lastSharpTurnTick < SwimCoursePattern.SHARP_TURN_COOLDOWN_TICKS
+                if (sharpTurnCooldownTicks > 0
                         || absoluteAngle < 24.0
                         || absoluteAngle > 42.0) {
                     throw new IllegalStateException("A sharp course change ignored its angle range or cooldown");
                 }
-                lastSharpTurnTick = tick;
+                sharpTurnCooldownTicks = SwimCoursePattern.SHARP_TURN_COOLDOWN_TICKS;
                 sharpTurns++;
             } else if (absoluteAngle > 17.0) {
                 throw new IllegalStateException("An ordinary course correction became an unintended sharp turn");
@@ -342,7 +343,7 @@ public final class ModelValidationMain {
                 2530L,
                 seed,
                 22,
-                -10000
+                0
         );
         if (!sharpChoice.sharpTurn()) {
             throw new IllegalStateException("The deterministic sharp-turn validation case did not select a sharp turn");

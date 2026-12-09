@@ -20,11 +20,11 @@ public final class SwimCoursePattern {
             long tick,
             long entitySeed,
             int routeSequence,
-            int lastSharpTurnTick
+            int sharpTurnCooldownRemaining
     ) {
         double category = sample(entitySeed, routeSequence, 0x243F6A8885A308D3L);
         double sign = sample(entitySeed, routeSequence, 0x13198A2E03707344L) < 0.5 ? -1.0 : 1.0;
-        boolean sharpTurn = tick - lastSharpTurnTick >= SHARP_TURN_COOLDOWN_TICKS
+        boolean sharpTurn = sharpTurnCooldownRemaining <= 0
                 && category < SHARP_TURN_CHANCE;
 
         double turnAngle;

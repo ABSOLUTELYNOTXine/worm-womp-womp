@@ -299,6 +299,75 @@ The intended result is similar in principle to the passenger handling used by Cr
 
 The exact handling of mob capture is not yet specified to the same level as player capture.
 
+
+### Body-part damage and proposed initial health balance
+
+Damage must be routed through the model-derived per-part hitboxes. A hit must resolve to one intended part and cause only one damage event; overlapping OBBs from neighbouring parts must not multiply damage from a single attack.
+
+The following is the first gameplay-balance proposal, not a final tested balance:
+
+- Start the creature at **80 health points (40 hearts)**. It should be durable and dangerous, but it is not intended to be a raid boss.
+- The complete jaw apparatus is immune to ordinary damage: `jaw_l`, `jaw_r`, `max_l` and `max_r`. Hitting these parts deals zero damage and plays a distinct standard Minecraft impact sound. The exact sound is still to be selected.
+- Sensory feelers and small non-shell detail parts attached to `head`, `seg_02`, `seg_03` and `seg_04` are vulnerable, but deal only **1.0 damage point per confirmed hit** to the creature. Hitting a feeler must not deal the same damage as striking the main body shell.
+- Vulnerable main `shell` hitboxes use a **fixed 3.0 damage points per accepted hit**, independent of the weapon's normal damage value. This is intentionally more than the delicate feeler/detail damage. The exact section-to-hitbox mapping, including any protected shell pieces around the head and front segments, must be checked against the committed model and rig before implementation.
+- Other non-shell geometry must be explicitly classified by part. It must not silently inherit full entity damage as a fallback.
+- Apply one hit per player attack, with a short entity-level hurt cooldown or equivalent deduplication. A single swing must never damage several adjacent hitboxes at once.
+
+These values are initial tuning values for in-game testing. They should be adjusted after testing weapon tiers, multiplayer combat and how easy it is to identify the vulnerable surfaces.
+
+### Breaking free by stunning the creature
+
+A successful grab must be interruptible. The player cannot dismount by pressing Shift, but the creature can be forced to release its captive when it receives enough qualifying damage during the grab / hauling state.
+
+Initial stun proposal:
+
+- Track qualifying damage received during the active attack and capture, using a bounded rolling window rather than a permanent meter.
+- **12 damage points within 40 ticks** from vulnerable shell hits are the starting stun threshold.
+- Reaching the threshold interrupts the current attack, releases the passenger at a checked safe position near the burrow entrance / last safe point, and puts the worm into a **60-tick stun**.
+- A jaw hit that is immune to damage cannot fill the stun meter. Weak feeler/detail hits do not contribute to this first version of the stun threshold.
+- The captive cannot be immediately re-captured during the short release-protection window.
+- Another player must have a reliable way to rescue the captive by damaging the worm. Whether a captive can also land a valid attack from the held position is an additional interaction to test; Shift is never an escape action.
+
+Initial captive damage proposal:
+
+- A successful bite / grab deals **4.0 damage points once**.
+- The hauling movement itself deals no repeated damage ticks. The danger comes from being held and pulled toward the burrow, leaving a rescue window.
+- After the captive is fully inside the burrow, the creature may deal **2.0 damage points every 40 ticks** while holding it. This stops immediately when the creature is stunned or the captive is released.
+
+The bite and post-capture values are provisional. The capture must remain interruptible before the captive is carried fully into the burrow, and the release position must never place the player inside solid terrain.
+
+### Procedural jaw movement during a grab
+
+The jaws currently have an open resting pose. Their movement during a grab must be calculated from local target vectors, not authored keyframes, animation clips or a fixed canned sequence.
+
+The intended directional progression is:
+
+1. **Prepare upward:** the jaw parts move upward in the head's local two-dimensional working plane, away from their open resting positions.
+2. **Converge sideways:** the two sides move toward one another, with each side targeting the opposing side of the jaw apparatus.
+3. **Fold downward and inward:** the upper approach vectors guide the jaw parts down into the body's interior, closing around the grab point rather than simply meeting in front of the mouth.
+4. **Clamp and hold:** once the grab is confirmed, jaw motion relative to the head stops completely. No idle sway, spring recoil or procedural noise may continue while the jaws are locked.
+
+Each stage is represented by a live local-space vector target. Smooth acceleration, damping and bounded angular velocity move the jaw parts toward those targets. Transitions are triggered by the actual grab / contact state, not by playing a timed animation. The jaw hitboxes must use the same transforms as the visible geometry. When the hold is released or interrupted, the jaws return smoothly to their open resting position.
+
+The final two-dimensional working plane, vector axes, pivots and exact target points must be derived from the current Blockbench rig. Do not assume that the current open pose is already a correctly rigged neutral pose.
+
+### Motion smoothness and server performance
+
+The procedural body and jaw system must remain smooth without causing a noticeable server tick-rate drop, including when multiple worms are active.
+
+Requirements:
+
+- Keep the server authoritative for body positions, collisions, hit resolution, capture and stun state. Clients interpolate received motion; they must not run a second independent gameplay simulation.
+- Use bounded, reusable movement-history buffers. Body segments follow the recorded path at their intended spacing instead of teleporting directly toward the latest head position.
+- Use acceleration, damping and turn-rate limits for head direction, body following, jaw vectors and pull movement. Avoid instant velocity or rotation changes except where a discrete collision correction is required.
+- Route searches run only when a route is needed, exhausted or invalidated. Do not run a full A* search or scan a large terrain volume every tick.
+- Keep pathfinding node visits, collision iterations and candidate-hitbox checks explicitly bounded. Reuse the per-tick collision snapshot for all relevant collision and damage queries.
+- Do not create or destroy temporary passenger entities repeatedly during the capture. Create the invisible ArmorStand carrier only for an active player capture and remove it on every release, stun, death, unload or disconnect path.
+- Avoid unbounded entity, block or chunk scans. Any search must have a defined spatial and iteration limit.
+- Profile at least 1, 5 and 10 simultaneously active worms, including swimming, floor movement, burrowing, collision and a player-capture scenario. Record server MSPT/TPS as well as client frame rate; a visually smooth client does not prove that server simulation is inexpensive.
+
+No exact per-entity millisecond budget is set yet. First measure the real workload on the target Forge 1.20.1 server, then optimize the measured hot paths instead of adding speculative complexity.
+
 ## 12. Fully Procedural Movement — Non-Negotiable Requirement
 
 > **NON-NEGOTIABLE: FULLY PROCEDURAL MOTION.** There must be no authored animation clips, keyframes, timelines, animation presets, canned poses or pre-scripted movement sequences anywhere in the finished creature. This includes idle, swimming, turning, burrowing, emerging, attacking, grabbing, jaw movement and feeler movement. Every transform must be calculated at runtime from the creature's actual movement state, path history, target positions, contact data and physical response. A loop of fixed sine waves or a sequence of stored poses is not an acceptable substitute for the procedural body system.
@@ -487,7 +556,15 @@ These are genuine unresolved implementation details. They should remain open unt
 10. The exact selection and navigation method used while searching for a valid burrow.
 11. Multiplayer validation of the current SynchedEntityData node synchronization, OBB interpolation and collision consistency across chunk unload / reload.
 12. Persistence and cleanup behavior when a chunk unloads while the creature is buried or relocating.
-13. Final biome name, vertical range and controlled Voronoi region-generation parameters.\n14. Final identities, textures and roles of the two custom deep-ocean terrain blocks.\n15. Marine-snow particle appearance, spawn density and movement tuning.\n16. Whether a dedicated Bloom pass is feasible and worth maintaining for the feelers; emissive-only rendering remains the baseline.
+13. Final biome name, vertical range and controlled Voronoi region-generation parameters.
+14. Final identities, textures and roles of the two custom deep-ocean terrain blocks.
+15. Marine-snow particle appearance, spawn density and movement tuning.
+16. Whether a dedicated Bloom pass is feasible and worth maintaining for the feelers; emissive-only rendering remains the baseline.
+17. Final confirmation of the damage-zone mapping, especially which front shell hitboxes are vulnerable versus protected.
+18. Final tuning of health, feeler/detail damage, shell damage, bite damage and post-capture damage after live combat tests.
+19. Exact vanilla impact sound for jaw hits.
+20. Final stun accumulation / duration values, safe passenger release placement and whether a captive can reliably attack the worm from the held position.
+21. Final profiling results and performance budget for multiple simultaneously active worms.
 
 ## 18. Project Principles
 

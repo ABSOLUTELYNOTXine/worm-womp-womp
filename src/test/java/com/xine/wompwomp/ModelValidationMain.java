@@ -539,6 +539,30 @@ public final class ModelValidationMain {
                 || blendedOut.distanceTo(new Vec3(0.0, 4.0, 0.0)) > 1.0E-8) {
             throw new IllegalStateException("Floor support must converge gradually and respect the crawl blend");
         }
+
+        Vec3[] supportedNodes = new Vec3[WormMotion.NODE_COUNT];
+        Vec3[] previousNodes = new Vec3[WormMotion.NODE_COUNT];
+        double[] floorTargets = new double[WormMotion.NODE_COUNT];
+        for (int i = 0; i < supportedNodes.length; i++) {
+            supportedNodes[i] = new Vec3(0.0, 2.0, WormMotion.REST_LENGTH * i);
+            previousNodes[i] = supportedNodes[i];
+            floorTargets[i] = 1.58 + Math.sin(i * 0.28) * 0.18;
+        }
+        Vec3 supportHead = supportedNodes[0];
+        Vec3 forward = new Vec3(0.0, 0.0, -1.0);
+        WormShellPhysics.solveShellConstraints(
+                supportedNodes, previousNodes, supportHead, forward, floorTargets, 1.0
+        );
+        for (int i = 1; i < supportedNodes.length; i++) {
+            double length = supportedNodes[i].distanceTo(supportedNodes[i - 1]);
+            if (Math.abs(length - WormMotion.REST_LENGTH) > 0.002) {
+                throw new IllegalStateException("Terrain support broke a shell link: " + length);
+            }
+        }
+        if (supportedNodes[supportedNodes.length - 1].y
+                >= 2.0 - 0.05) {
+            throw new IllegalStateException("Seafloor support failed to lower the articulated shell");
+        }
     }
 
     private static void validateBellyUpOrientation() {

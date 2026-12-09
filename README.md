@@ -12,7 +12,7 @@ The first prototype establishes the creature in the world as a swimming entity.
 - Registered Bobbit Worm entity and a creative-tab spawn egg
 - Natural spawning in deep-ocean biomes, below Y = -30
 - Exposed swimming follows long, gradual cubic courses that are free to cross chunk boundaries. Chunk coordinates are calculated from world coordinates, including negative positions, and influence deterministic course selection without defining a movement cage
-- Open-water routes use more decisive 36–52 degree course changes over 18–26 block radii, producing clear broad turns instead of repeated minor corrections
+- Open-water routes use individualized 29–59 degree course changes and radii up to 30 blocks, with stable per-worm turn and curvature bias layered over route-specific variation
 - Obstacle alternatives include gentler and wider arcs in either direction. If a curve is obstructed, direction-aware A* searches a bounded local window that can cross multiple chunks; water and head-clearance checks remain active throughout
 - Chunk boundaries are geometric coordinates, not loaded-chunk tests. The route planner does not pin the head to its current chunk or stop it from entering neighboring chunks
 - Every worm derives a stable movement profile from its UUID: individual swimming/crawling speed, turn response, look-ahead, course curvature/radius, gait phase/frequency/amplitude and initial start delay

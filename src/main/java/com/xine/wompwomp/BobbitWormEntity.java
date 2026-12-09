@@ -96,7 +96,7 @@ public final class BobbitWormEntity extends WaterAnimal {
     private void tickSwimBehavior() {
         if (this.swimState != SwimState.CRAWLING) {
             WormSeafloorPathfinder.FloorSample nearbyFloor =
-                    WormSeafloorPathfinder.findFloorBelow(this, this.position(), 10.0);
+                    WormSeafloorPathfinder.findFloorNearPosition(this, this.position(), 10.0);
             if (nearbyFloor != null) {
                 double floorGap = this.position().y - nearbyFloor.anchor().y;
                 if (floorGap >= -0.15 && floorGap <= 0.55) {

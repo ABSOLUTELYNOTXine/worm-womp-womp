@@ -5,7 +5,7 @@ import net.minecraft.world.phys.Vec3;
 public final class WormShellPhysics {
     private static final int CONSTRAINT_PASSES = 12;
     private static final double MAX_BEND_ANGLE = Math.toRadians(105.0);
-    static final double MAX_HEAD_SHELL_BEND_ANGLE = Math.toRadians(60.0);
+    static final double MAX_HEAD_SHELL_BEND_ANGLE = Math.toRadians(95.0);
 
     private WormShellPhysics() {
     }

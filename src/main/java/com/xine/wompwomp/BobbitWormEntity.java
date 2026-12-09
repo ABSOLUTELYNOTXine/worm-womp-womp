@@ -28,7 +28,11 @@ public final class BobbitWormEntity extends WaterAnimal {
     private int stateTicks = 0;
     private Vec3 swimTarget;
     private List<Vec3> swimPath = List.of();
-    private int swimPathIndex;
+    private SwimPathFollower swimPathFollower;
+    private int swimPathSegment;
+    private double swimPathProgress;
+    private Vec3 swimCourseHeading = Vec3.ZERO;
+    private int blockedTicks;
     private float yawVelocity;
     private float pitchVelocity;
 
@@ -73,11 +77,10 @@ public final class BobbitWormEntity extends WaterAnimal {
     }
 
     private void tickSwimBehavior() {
-        if (this.stateTicks > 0) {
-            this.stateTicks--;
-        }
-
         if (this.swimState == SwimState.IDLE) {
+            if (this.stateTicks > 0) {
+                this.stateTicks--;
+            }
             Vec3 drift = this.getDeltaMovement().scale(0.88);
             if (drift.lengthSqr() < 0.000004) {
                 drift = Vec3.ZERO;
@@ -91,33 +94,37 @@ public final class BobbitWormEntity extends WaterAnimal {
             return;
         }
 
-        if (this.stateTicks <= 0 || !this.advanceSwimPath()) {
+        SwimPathFollower.Sample pathSample = this.advanceSwimPath();
+        if (pathSample.complete()) {
             if (!this.startWaterRoute()) {
                 this.beginIdle();
             }
             return;
         }
 
+        this.swimTarget = pathSample.lookAheadTarget();
         Vec3 toTarget = this.swimTarget.subtract(this.position());
         if (toTarget.lengthSqr() < 1.0E-8) {
             this.beginIdle();
             return;
         }
 
-        Vec3 safeHeading = this.motion.avoidSelfHeading(this, toTarget.normalize());
-        safeHeading = this.motion.constrainHeadDirection(this, safeHeading);
-        this.turnToward(safeHeading);
+        Vec3 desiredHeading = this.motion.avoidSelfHeading(this, toTarget.normalize());
+        this.turnToward(desiredHeading);
         Vec3 heading = this.getLookAngle();
         if (heading.lengthSqr() < 1.0E-8) {
-            heading = safeHeading;
+            heading = desiredHeading;
         } else {
             heading = heading.normalize();
         }
 
-        boolean thrustAllowed = SwimSteering.canThrustToward(heading, safeHeading);
-        Vec3 desiredVelocity = thrustAllowed ? heading.scale(SWIM_SPEED) : Vec3.ZERO;
-        double acceleration = thrustAllowed ? 0.012 : 0.018;
-        Vec3 velocity = WormMotion.approachVelocity(this.getDeltaMovement(), desiredVelocity, acceleration);
+        double thrustScale = SwimSteering.forwardThrustScale(heading, desiredHeading);
+        Vec3 desiredVelocity = heading.scale(SWIM_SPEED * thrustScale);
+        Vec3 velocity = WormMotion.approachVelocity(
+                this.getDeltaMovement(),
+                desiredVelocity,
+                thrustScale > 0.02 ? 0.009 : 0.016
+        );
         velocity = SwimSteering.constrainVelocityToForward(velocity, heading);
         if (velocity.length() > MAX_SPEED) {
             velocity = velocity.normalize().scale(MAX_SPEED);
@@ -125,49 +132,79 @@ public final class BobbitWormEntity extends WaterAnimal {
 
         Vec3 nextPosition = this.position().add(velocity);
         if (!WormWaterPathfinder.isNavigable(this, nextPosition)) {
-            if (!this.startWaterRoute()) {
-                this.beginIdle();
+            this.blockedTicks++;
+            this.setDeltaMovement(WormMotion.approachVelocity(
+                    this.getDeltaMovement(),
+                    Vec3.ZERO,
+                    0.016
+            ));
+            if (this.blockedTicks >= 16) {
+                if (!this.startWaterRoute()) {
+                    this.beginIdle();
+                }
             }
             return;
         }
 
+        this.blockedTicks = 0;
         this.setDeltaMovement(velocity);
         this.move(MoverType.SELF, velocity);
     }
 
     private boolean startWaterRoute() {
+        Vec3 preferredCourse = this.swimCourseHeading;
+        if (preferredCourse.lengthSqr() < 1.0E-6) {
+            Vec3 look = this.getLookAngle();
+            preferredCourse = new Vec3(look.x, 0.0, look.z);
+        }
+
         List<Vec3> route = WormWaterPathfinder.findPath(
                 this,
                 this.random,
-                this.getY() > -30.0
+                preferredCourse
         );
-        if (route.isEmpty()) {
+        if (route.size() < 2) {
             this.swimPath = List.of();
-            this.swimPathIndex = 0;
+            this.swimPathFollower = null;
+            this.swimPathSegment = 0;
+            this.swimPathProgress = 0.0;
             this.swimTarget = null;
             return false;
         }
 
         this.swimPath = route;
-        this.swimPathIndex = 0;
-        this.swimTarget = route.get(0);
+        this.swimPathFollower = new SwimPathFollower(route);
+        this.swimPathSegment = 0;
+        this.swimPathProgress = 0.0;
+        this.swimTarget = route.get(Math.min(1, route.size() - 1));
+
+        Vec3 finalTangent = route.get(route.size() - 1).subtract(route.get(route.size() - 2));
+        Vec3 horizontalTangent = new Vec3(finalTangent.x, 0.0, finalTangent.z);
+        if (horizontalTangent.lengthSqr() > 1.0E-6) {
+            this.swimCourseHeading = horizontalTangent.normalize();
+        } else {
+            this.swimCourseHeading = preferredCourse.normalize();
+        }
+
         this.swimState = SwimState.SWIMMING;
-        this.stateTicks = Math.max(240, route.size() * 24);
+        this.stateTicks = 0;
+        this.blockedTicks = 0;
         return true;
     }
 
-    private boolean advanceSwimPath() {
-        while (this.swimPathIndex < this.swimPath.size()) {
-            Vec3 waypoint = this.swimPath.get(this.swimPathIndex);
-            if (this.position().distanceToSqr(waypoint) > 0.72 * 0.72) {
-                this.swimTarget = waypoint;
-                return true;
-            }
-            this.swimPathIndex++;
+    private SwimPathFollower.Sample advanceSwimPath() {
+        if (this.swimPathFollower == null) {
+            return new SwimPathFollower.Sample(this.position(), 0, 0.0, true);
         }
-
-        this.swimTarget = null;
-        return false;
+        SwimPathFollower.Sample sample = this.swimPathFollower.advance(
+                this.position(),
+                this.swimPathSegment,
+                this.swimPathProgress,
+                5.0
+        );
+        this.swimPathSegment = sample.segmentIndex();
+        this.swimPathProgress = sample.progress();
+        return sample;
     }
 
     private void beginIdle() {
@@ -175,7 +212,10 @@ public final class BobbitWormEntity extends WaterAnimal {
         this.stateTicks = 8 + this.random.nextInt(15);
         this.swimTarget = null;
         this.swimPath = List.of();
-        this.swimPathIndex = 0;
+        this.swimPathFollower = null;
+        this.swimPathSegment = 0;
+        this.swimPathProgress = 0.0;
+        this.blockedTicks = 0;
         Vec3 velocity = WormMotion.approachVelocity(this.getDeltaMovement(), Vec3.ZERO, 0.012);
         this.setDeltaMovement(velocity.lengthSqr() < 0.000004 ? Vec3.ZERO : velocity);
     }
@@ -184,48 +224,17 @@ public final class BobbitWormEntity extends WaterAnimal {
         if (direction.lengthSqr() < 1.0E-8) {
             return;
         }
-        Vec3 constrainedTarget = this.motion.constrainHeadDirection(this, direction);
-        double horizontal = Math.sqrt(
-                constrainedTarget.x * constrainedTarget.x
-                        + constrainedTarget.z * constrainedTarget.z
-        );
-        float targetYaw = (float) (Mth.atan2(
-                constrainedTarget.z,
-                constrainedTarget.x
-        ) * (180.0 / Math.PI)) - 90.0F;
-        float targetPitch = (float) (-(Mth.atan2(
-                constrainedTarget.y,
-                horizontal
-        ) * (180.0 / Math.PI)));
-        targetPitch = Mth.clamp(targetPitch, -60.0F, 60.0F);
+        double horizontal = Math.sqrt(direction.x * direction.x + direction.z * direction.z);
+        float targetYaw = (float) (Mth.atan2(direction.z, direction.x) * (180.0 / Math.PI)) - 90.0F;
+        float targetPitch = (float) (-(Mth.atan2(direction.y, horizontal) * (180.0 / Math.PI)));
+        targetPitch = Mth.clamp(targetPitch, -48.0F, 48.0F);
         float yawError = Mth.wrapDegrees(targetYaw - this.getYRot());
         float pitchError = Mth.wrapDegrees(targetPitch - this.getXRot());
 
-        this.yawVelocity = WormMotion.smoothTurnVelocity(this.yawVelocity, yawError, 4.0F, 0.48F);
-        this.pitchVelocity = WormMotion.smoothTurnVelocity(this.pitchVelocity, pitchError, 2.8F, 0.34F);
+        this.yawVelocity = WormMotion.smoothTurnVelocity(this.yawVelocity, yawError, 2.6F, 0.20F);
+        this.pitchVelocity = WormMotion.smoothTurnVelocity(this.pitchVelocity, pitchError, 1.45F, 0.12F);
         this.setYRot(this.getYRot() + this.yawVelocity);
-        this.setXRot(Mth.clamp(this.getXRot() + this.pitchVelocity, -60.0F, 60.0F));
-
-        Vec3 actualHeading = this.getLookAngle().normalize();
-        Vec3 constrainedHeading = this.motion.constrainHeadDirection(this, actualHeading);
-        if (actualHeading.dot(constrainedHeading) < 0.999999) {
-            double constrainedHorizontal = Math.sqrt(
-                    constrainedHeading.x * constrainedHeading.x
-                            + constrainedHeading.z * constrainedHeading.z
-            );
-            float constrainedYaw = (float) (Mth.atan2(
-                    constrainedHeading.z,
-                    constrainedHeading.x
-            ) * (180.0 / Math.PI)) - 90.0F;
-            float constrainedPitch = (float) (-(Mth.atan2(
-                    constrainedHeading.y,
-                    constrainedHorizontal
-            ) * (180.0 / Math.PI)));
-            this.setYRot(constrainedYaw);
-            this.setXRot(constrainedPitch);
-            this.yawVelocity = 0.0F;
-            this.pitchVelocity = 0.0F;
-        }
+        this.setXRot(Mth.clamp(this.getXRot() + this.pitchVelocity, -48.0F, 48.0F));
     }
 
     @Override
@@ -323,7 +332,11 @@ public final class BobbitWormEntity extends WaterAnimal {
         this.stateTicks = Math.max(20, tag.getInt("StateTicks"));
         this.swimTarget = null;
         this.swimPath = List.of();
-        this.swimPathIndex = 0;
+        this.swimPathFollower = null;
+        this.swimPathSegment = 0;
+        this.swimPathProgress = 0.0;
+        this.blockedTicks = 0;
+        this.swimCourseHeading = Vec3.ZERO;
     }
 
     private enum SwimState {

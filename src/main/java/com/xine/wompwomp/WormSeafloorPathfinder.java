@@ -97,7 +97,7 @@ public final class WormSeafloorPathfinder {
         }
         Vec3 startPosition = entity.position();
         Vec3 forward = horizontal(preferredCourse);
-        FloorSample startFloor = findFloorBelow(entity, startPosition, 12.0);
+        FloorSample startFloor = findFloorNearPosition(entity, startPosition, 12.0);
         if (startFloor == null) {
             return null;
         }

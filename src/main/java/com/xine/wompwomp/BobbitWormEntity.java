@@ -24,7 +24,9 @@ public final class BobbitWormEntity extends WaterAnimal {
     private static final double CRAWL_SPEED = 0.064;
     private static final double MAX_CRAWL_SPEED = 0.082;
     private final WormMotion motion = new WormMotion();
-    private final WormIndividuality individuality;
+    private WormIndividuality individuality;
+    private java.util.UUID individualityUuid;
+    private boolean individualityStateInitialized;
     private WormHitboxRig.CollisionSnapshot collisionSnapshot = WormHitboxRig.CollisionSnapshot.empty();
 
     private SwimState swimState = SwimState.IDLE;
@@ -45,10 +47,6 @@ public final class BobbitWormEntity extends WaterAnimal {
 
     public BobbitWormEntity(EntityType<? extends WaterAnimal> type, Level level) {
         super(type, level);
-        this.individuality = WormIndividuality.from(this.getUUID());
-        this.stateTicks = this.individuality.initialDelayTicks();
-        this.swimRouteSequence = this.individuality.initialRouteSequence();
-        this.courseDirection = this.individuality.preferredCourseDirection();
         this.noPhysics = true;
         this.noCulling = true;
         this.setNoGravity(true);
@@ -79,6 +77,7 @@ public final class BobbitWormEntity extends WaterAnimal {
             return;
         }
 
+        this.initializeIndividualMovement();
         this.tickSwimBehavior();
         float targetCrawlBlend = this.swimState == SwimState.CRAWLING ? 1.0F : 0.0F;
         this.crawlBlend = approach(this.crawlBlend, targetCrawlBlend, 0.05F);
@@ -128,7 +127,7 @@ public final class BobbitWormEntity extends WaterAnimal {
             return;
         }
 
-        SwimPathFollower.Sample pathSample = this.advanceSwimPath(this.individuality.swimLookAhead());
+        SwimPathFollower.Sample pathSample = this.advanceSwimPath(this.individuality().swimLookAhead());
         if (pathSample.complete()) {
             if (!this.startWaterRoute()) {
                 this.beginIdle();
@@ -154,7 +153,7 @@ public final class BobbitWormEntity extends WaterAnimal {
 
         double thrustScale = SwimSteering.forwardThrustScale(heading, desiredHeading);
         Vec3 desiredVelocity = heading.scale(
-                SWIM_SPEED * this.individuality.swimSpeedScale() * thrustScale
+                SWIM_SPEED * this.individuality().swimSpeedScale() * thrustScale
         );
         Vec3 velocity = WormMotion.approachVelocity(
                 this.getDeltaMovement(),
@@ -162,7 +161,7 @@ public final class BobbitWormEntity extends WaterAnimal {
                 thrustScale > 0.02 ? 0.009 : 0.016
         );
         velocity = SwimSteering.constrainVelocityToForward(velocity, heading);
-        double maximumSwimSpeed = MAX_SPEED * this.individuality.swimSpeedScale();
+        double maximumSwimSpeed = MAX_SPEED * this.individuality().swimSpeedScale();
         if (velocity.length() > maximumSwimSpeed) velocity = velocity.normalize().scale(maximumSwimSpeed);
 
         Vec3 nextPosition = this.position().add(velocity);
@@ -243,7 +242,7 @@ public final class BobbitWormEntity extends WaterAnimal {
         }
 
         SwimPathFollower.Sample pathSample =
-                this.advanceSwimPath(this.individuality.crawlLookAhead());
+                this.advanceSwimPath(this.individuality().crawlLookAhead());
         if (pathSample.complete()) {
             if (!this.startSeafloorRoute()) {
                 this.swimPathFollower = null;
@@ -273,7 +272,7 @@ public final class BobbitWormEntity extends WaterAnimal {
 
         double thrustScale = SwimSteering.forwardThrustScale(heading, desiredHeading);
         Vec3 desiredHorizontalVelocity = heading.scale(
-                CRAWL_SPEED * this.individuality.crawlSpeedScale() * thrustScale
+                CRAWL_SPEED * this.individuality().crawlSpeedScale() * thrustScale
         );
         Vec3 velocity = this.createCrawlVelocity(
                 desiredHorizontalVelocity, floorAnchorY,
@@ -309,7 +308,7 @@ public final class BobbitWormEntity extends WaterAnimal {
                 acceleration
         );
         double speed = Math.sqrt(horizontal.x * horizontal.x + horizontal.z * horizontal.z);
-        double maximumSpeed = MAX_CRAWL_SPEED * this.individuality.crawlSpeedScale();
+        double maximumSpeed = MAX_CRAWL_SPEED * this.individuality().crawlSpeedScale();
         if (speed > maximumSpeed) horizontal = horizontal.scale(maximumSpeed / speed);
         double vertical = WormCrawlController.verticalHoldVelocity(this.getY(), floorAnchorY);
         return new Vec3(horizontal.x, vertical, horizontal.z);
@@ -337,8 +336,8 @@ public final class BobbitWormEntity extends WaterAnimal {
                 this.courseDirection,
                 this.getUUID().getLeastSignificantBits(),
                 this.swimRouteSequence,
-                this.individuality.turnBiasDegrees(),
-                this.individuality.radiusScale()
+                this.individuality().turnBiasDegrees(),
+                this.individuality().radiusScale()
         );
         ChunkAwareCourse.Route route = WormSeafloorPathfinder.findCoursePath(
                 this,
@@ -400,8 +399,8 @@ public final class BobbitWormEntity extends WaterAnimal {
                 this.courseDirection,
                 this.getUUID().getLeastSignificantBits(),
                 this.swimRouteSequence,
-                this.individuality.turnBiasDegrees(),
-                this.individuality.radiusScale()
+                this.individuality().turnBiasDegrees(),
+                this.individuality().radiusScale()
         );
         ChunkAwareCourse.Route route = WormWaterPathfinder.findCoursePath(
                 this,
@@ -487,19 +486,19 @@ public final class BobbitWormEntity extends WaterAnimal {
                 this.yawVelocity,
                 yawError,
                 (crawling ? 4.4F : 4.1F) * (float) (
-                        crawling ? this.individuality.crawlTurnRateScale()
-                                : this.individuality.swimTurnRateScale()
+                        crawling ? this.individuality().crawlTurnRateScale()
+                                : this.individuality().swimTurnRateScale()
                 ),
-                (crawling ? 0.42F : 0.34F) * (float) this.individuality.turnAccelerationScale()
+                (crawling ? 0.42F : 0.34F) * (float) this.individuality().turnAccelerationScale()
         );
         this.pitchVelocity = WormMotion.smoothTurnVelocity(
                 this.pitchVelocity,
                 pitchError,
                 (crawling ? 4.5F : 1.45F) * (float) (
-                        crawling ? this.individuality.crawlTurnRateScale()
-                                : this.individuality.swimTurnRateScale()
+                        crawling ? this.individuality().crawlTurnRateScale()
+                                : this.individuality().swimTurnRateScale()
                 ),
-                (crawling ? 0.65F : 0.12F) * (float) this.individuality.turnAccelerationScale()
+                (crawling ? 0.65F : 0.12F) * (float) this.individuality().turnAccelerationScale()
         );
         this.setYRot(this.getYRot() + this.yawVelocity);
         this.setXRot(Mth.clamp(this.getXRot() + this.pitchVelocity, -48.0F, 48.0F));
@@ -600,6 +599,10 @@ public final class BobbitWormEntity extends WaterAnimal {
     @Override
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
+        this.individuality = null;
+        this.individualityUuid = null;
+        WormIndividuality profile = this.individuality();
+        this.individualityStateInitialized = true;
         this.swimState = tag.getBoolean("Crawling") ? SwimState.CRAWLING : SwimState.IDLE;
         this.stateTicks = this.swimState == SwimState.CRAWLING ? 0 : Math.max(20, tag.getInt("StateTicks"));
         this.swimTarget = null;
@@ -613,15 +616,31 @@ public final class BobbitWormEntity extends WaterAnimal {
                 ? (tag.getInt("CourseDirection") < 0 ? -1 : 1)
                 : tag.contains("PatrolDirection")
                         ? (tag.getInt("PatrolDirection") < 0 ? -1 : 1)
-                        : this.individuality.preferredCourseDirection();
+                        : profile.preferredCourseDirection();
         this.swimRouteSequence = tag.contains("SwimRouteSequence")
                 ? Math.max(0, tag.getInt("SwimRouteSequence"))
-                : this.individuality.initialRouteSequence();
+                : profile.initialRouteSequence();
         this.crawlBlend = Math.max(0.0F, Math.min(1.0F, tag.getFloat("CrawlBlend")));
     }
 
     public WormIndividuality individuality() {
+        java.util.UUID currentUuid = this.getUUID();
+        if (this.individuality == null || !currentUuid.equals(this.individualityUuid)) {
+            this.individuality = WormIndividuality.from(currentUuid);
+            this.individualityUuid = currentUuid;
+        }
         return this.individuality;
+    }
+
+    private void initializeIndividualMovement() {
+        if (this.individualityStateInitialized) {
+            return;
+        }
+        WormIndividuality profile = this.individuality();
+        this.stateTicks = profile.initialDelayTicks();
+        this.swimRouteSequence = profile.initialRouteSequence();
+        this.courseDirection = profile.preferredCourseDirection();
+        this.individualityStateInitialized = true;
     }
 
     private static float approach(float current, float target, float maximumStep) {

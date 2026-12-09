@@ -8,8 +8,8 @@ import java.util.List;
 public final class ChunkAwareCourse {
     public static final double MIN_TURN_DEGREES = 18.0;
     public static final double MAX_TURN_DEGREES = 25.0;
-    public static final double MIN_RADIUS = 40.0;
-    public static final double MAX_RADIUS = 48.0;
+    public static final double MIN_RADIUS = 44.0;
+    public static final double MAX_RADIUS = 52.0;
 
     private static final int CURVE_STEPS = 24;
 

@@ -4,7 +4,7 @@ A deep-ocean creature project for **Minecraft 1.20.1 Forge**.
 
 The creature is a large segmented marine ambush predator. The long-term design requires fully runtime-computed body movement, accurate articulated hitboxes, physical collision response, sensory feelers, burrowing and grabbing. Authored animation clips and keyframes are strictly prohibited.
 
-## Current prototype: 0.3.12 chunk-aware open-water roaming
+## Current prototype: 0.3.13 refined open-water roaming and feeler glow
 
 The first prototype establishes the creature in the world as a swimming entity.
 
@@ -12,7 +12,7 @@ The first prototype establishes the creature in the world as a swimming entity.
 - Registered Bobbit Worm entity and a creative-tab spawn egg
 - Natural spawning in deep-ocean biomes, below Y = -30
 - Exposed swimming follows long, gradual cubic courses that are free to cross chunk boundaries. Chunk coordinates are calculated from world coordinates, including negative positions, and influence deterministic course selection without defining a movement cage
-- Ordinary routes turn roughly 18–25 degrees over a 40–48 block curve radius. Their longer paths reduce the frequency of direction changes while preserving a continuous broad looping course
+- Ordinary routes turn roughly 18–25 degrees over a 44–52 block curve radius. Their longer paths reduce the frequency of direction changes while preserving a continuous broad looping course
 - Obstacle alternatives include gentler and wider arcs in either direction. If a curve is obstructed, direction-aware A* searches a bounded local window that can cross multiple chunks; water and head-clearance checks remain active throughout
 - Chunk boundaries are geometric coordinates, not loaded-chunk tests. The route planner does not pin the head to its current chunk or stop it from entering neighboring chunks
 - A 3.8-block look-ahead follows the longer curves while forward thrust still scales continuously with head-to-course alignment
@@ -32,13 +32,13 @@ The first prototype establishes the creature in the world as a swimming entity.
 - The head orientation and spring angles are interpolated from server motion snapshots on clients
 - One immutable model-derived server collision snapshot per tick is reused for living-entity contacts; block and self-contact use the same OBB/SAT transforms
 - F3+B draws exact oriented model-part hitboxes: green for main body, amber for details and orange for flexible appendages
-- The supplied base texture replaces the previous entity texture. The supplied `bobbit_worm_glow.png` is generated from the exact 24 visible pixel coordinates and colors in `src/main/glow/bobbit_worm_glowmask.pixels`, uses existing model UVs, and is rendered separately after the base batch through a full-bright emissive pass
+- The supplied base texture replaces the previous entity texture. The supplied `bobbit_worm_glow.png` is generated from the exact 24 visible pixel coordinates and colors in `src/main/glow/bobbit_worm_glowmask.pixels`. Its full-bright pass is restricted to the six marked north/south faces on the three feeler tips and places the glow outside each matching base face
 - No child PartEntity objects or per-part entity IDs
 - A 0.01×0.01 no-physics parent tracking anchor; model OBBs are the custom collision geometry
 - A dedicated 64-block render-distance check, independent of the tiny tracking AABB
 - Third-party entity occlusion culling bypass for the long articulated model; normal camera-frustum culling remains enabled
-- Single additive full-bright emissive glow pass without depth writes
-- Degenerate Blockbench planes rendered as separated two-sided surfaces to prevent coplanar depth conflicts
+- Single additive full-bright emissive pass with no depth writes; only the six intended feeler-tip faces are submitted
+- Degenerate Blockbench planes retain separated two-sided base surfaces; their emissive marks sit slightly outside the corresponding surface rather than between the two sides
 - Verified rail pivots and feeler-tip pivot continuity at startup
 - No authored animation clips, keyframes or canned movement sequences
 

@@ -192,7 +192,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
             translatePivot(poseStack, cubePivot);
             applyRotation(poseStack, cube.rotation());
             translatePivot(poseStack, cubePivot.scale(-1.0));
-            renderCube(cube, bone.origin(), poseStack, consumer, packedLight, emissive);
+            renderCube(cube, bone.origin(), bone.name(), poseStack, consumer, packedLight, emissive);
             poseStack.popPose();
         }
 
@@ -218,6 +218,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
     private void renderCube(
             WormGeometry.Cube cube,
             Vec3 boneOrigin,
+            String boneName,
             PoseStack poseStack,
             VertexConsumer consumer,
             int packedLight,
@@ -228,67 +229,82 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
         boolean flatX = Math.abs(cube.to().x - cube.from().x) < 1.0E-4;
         boolean flatY = Math.abs(cube.to().y - cube.from().y) < 1.0E-4;
         boolean flatZ = Math.abs(cube.to().z - cube.from().z) < 1.0E-4;
-        double faceSeparation = 0.06;
 
-        renderFace(cube.faces().get("north"), new Vec3[]{
+        renderFace(boneName, cube.name(), "north", cube.faces().get("north"), new Vec3[]{
                 new Vec3(to.x, to.y, from.z),
                 new Vec3(from.x, to.y, from.z),
                 new Vec3(from.x, from.y, from.z),
                 new Vec3(to.x, from.y, from.z)
-        }, new Vec3(0.0, 0.0, -1.0), ((emissive || flatZ) ? faceSeparation : 0.0),
-                poseStack, consumer, packedLight);
+        }, new Vec3(0.0, 0.0, -1.0),
+                emissive ? WormGeometry.EMISSIVE_FACE_OFFSET_PIXELS
+                        : flatZ ? WormGeometry.BASE_FLAT_FACE_OFFSET_PIXELS : 0.0,
+                poseStack, consumer, packedLight, emissive);
 
-        renderFace(cube.faces().get("east"), new Vec3[]{
+        renderFace(boneName, cube.name(), "east", cube.faces().get("east"), new Vec3[]{
                 new Vec3(to.x, to.y, from.z),
                 new Vec3(to.x, to.y, to.z),
                 new Vec3(to.x, from.y, to.z),
                 new Vec3(to.x, from.y, from.z)
-        }, new Vec3(1.0, 0.0, 0.0), ((emissive || flatX) ? faceSeparation : 0.0),
-                poseStack, consumer, packedLight);
+        }, new Vec3(1.0, 0.0, 0.0),
+                emissive ? WormGeometry.EMISSIVE_FACE_OFFSET_PIXELS
+                        : flatX ? WormGeometry.BASE_FLAT_FACE_OFFSET_PIXELS : 0.0,
+                poseStack, consumer, packedLight, emissive);
 
-        renderFace(cube.faces().get("south"), new Vec3[]{
+        renderFace(boneName, cube.name(), "south", cube.faces().get("south"), new Vec3[]{
                 new Vec3(from.x, to.y, to.z),
                 new Vec3(to.x, to.y, to.z),
                 new Vec3(to.x, from.y, to.z),
                 new Vec3(from.x, from.y, to.z)
-        }, new Vec3(0.0, 0.0, 1.0), ((emissive || flatZ) ? faceSeparation : 0.0),
-                poseStack, consumer, packedLight);
+        }, new Vec3(0.0, 0.0, 1.0),
+                emissive ? WormGeometry.EMISSIVE_FACE_OFFSET_PIXELS
+                        : flatZ ? WormGeometry.BASE_FLAT_FACE_OFFSET_PIXELS : 0.0,
+                poseStack, consumer, packedLight, emissive);
 
-        renderFace(cube.faces().get("west"), new Vec3[]{
+        renderFace(boneName, cube.name(), "west", cube.faces().get("west"), new Vec3[]{
                 new Vec3(from.x, to.y, to.z),
                 new Vec3(from.x, to.y, from.z),
                 new Vec3(from.x, from.y, from.z),
                 new Vec3(from.x, from.y, to.z)
-        }, new Vec3(-1.0, 0.0, 0.0), ((emissive || flatX) ? faceSeparation : 0.0),
-                poseStack, consumer, packedLight);
+        }, new Vec3(-1.0, 0.0, 0.0),
+                emissive ? WormGeometry.EMISSIVE_FACE_OFFSET_PIXELS
+                        : flatX ? WormGeometry.BASE_FLAT_FACE_OFFSET_PIXELS : 0.0,
+                poseStack, consumer, packedLight, emissive);
 
-        renderFace(cube.faces().get("up"), new Vec3[]{
+        renderFace(boneName, cube.name(), "up", cube.faces().get("up"), new Vec3[]{
                 new Vec3(from.x, to.y, from.z),
                 new Vec3(to.x, to.y, from.z),
                 new Vec3(to.x, to.y, to.z),
                 new Vec3(from.x, to.y, to.z)
-        }, new Vec3(0.0, 1.0, 0.0), ((emissive || flatY) ? faceSeparation : 0.0),
-                poseStack, consumer, packedLight);
+        }, new Vec3(0.0, 1.0, 0.0),
+                emissive ? WormGeometry.EMISSIVE_FACE_OFFSET_PIXELS
+                        : flatY ? WormGeometry.BASE_FLAT_FACE_OFFSET_PIXELS : 0.0,
+                poseStack, consumer, packedLight, emissive);
 
-        renderFace(cube.faces().get("down"), new Vec3[]{
+        renderFace(boneName, cube.name(), "down", cube.faces().get("down"), new Vec3[]{
                 new Vec3(from.x, from.y, to.z),
                 new Vec3(to.x, from.y, to.z),
                 new Vec3(to.x, from.y, from.z),
                 new Vec3(from.x, from.y, from.z)
-        }, new Vec3(0.0, -1.0, 0.0), ((emissive || flatY) ? faceSeparation : 0.0),
-                poseStack, consumer, packedLight);
+        }, new Vec3(0.0, -1.0, 0.0),
+                emissive ? WormGeometry.EMISSIVE_FACE_OFFSET_PIXELS
+                        : flatY ? WormGeometry.BASE_FLAT_FACE_OFFSET_PIXELS : 0.0,
+                poseStack, consumer, packedLight, emissive);
     }
 
     private void renderFace(
+            String boneName,
+            String cubeName,
+            String faceName,
             WormGeometry.Face face,
             Vec3[] vertices,
             Vec3 normal,
             double surfaceOffset,
             PoseStack poseStack,
             VertexConsumer consumer,
-            int packedLight
+            int packedLight,
+            boolean emissive
     ) {
-        if (face == null) {
+        if (face == null || (emissive && !WormGeometry.isEmissiveFace(boneName, cubeName, faceName))) {
             return;
         }
         Vec3 edgeA = vertices[1].subtract(vertices[0]);

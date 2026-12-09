@@ -96,36 +96,48 @@ public final class WormShellPhysics {
                     .add(vertical.scale(verticalDrive));
         }
 
+        double[] floorTargets = crawling && entity != null
+                ? sampleSeafloorSupport(entity, positions)
+                : null;
         for (int pass = 0; pass < CONSTRAINT_PASSES; pass++) {
             positions[0] = head;
+            if (floorTargets != null) {
+                applySeafloorSupport(positions, previousPositions, floorTargets);
+            }
             solveLinkDistances(positions, forward);
             solveHeadLinkLimit(positions, previousPositions, head, forward);
             solveBendLimits(positions, forward);
         }
-        if (crawling && entity != null) {
-            applySeafloorSupport(entity, positions, previousPositions);
-        }
         positions[0] = head;
     }
 
-    private static void applySeafloorSupport(
+    private static double[] sampleSeafloorSupport(
             BobbitWormEntity entity,
-            Vec3[] positions,
-            Vec3[] previousPositions
+            Vec3[] positions
     ) {
+        double[] targets = new double[positions.length];
+        java.util.Arrays.fill(targets, Double.NaN);
         for (int i = 1; i < positions.length; i++) {
             Vec3 current = positions[i];
-            double targetY = WormSeafloorPathfinder.findSupportAnchorY(
+            targets[i] = WormSeafloorPathfinder.findSupportAnchorY(
                     entity,
                     current.x,
                     current.z,
                     current.y,
                     2.6
             );
-            if (!Double.isFinite(targetY)) {
-                continue;
-            }
-            Vec3 supported = applyFloorSupport(current, targetY, 1.0);
+        }
+        return targets;
+    }
+
+    private static void applySeafloorSupport(
+            Vec3[] positions,
+            Vec3[] previousPositions,
+            double[] targetY
+    ) {
+        for (int i = 1; i < positions.length; i++) {
+            Vec3 current = positions[i];
+            Vec3 supported = applyFloorSupport(current, targetY[i], 1.0);
             Vec3 correction = supported.subtract(current);
             positions[i] = supported;
             previousPositions[i] = previousPositions[i].add(correction.scale(0.88));
@@ -155,7 +167,7 @@ public final class WormShellPhysics {
         if (!Double.isFinite(targetY) || blend <= 1.0E-6) {
             return position;
         }
-        double correction = clamp((targetY - position.y) * 0.055 * blend, -0.045, 0.045);
+        double correction = clamp((targetY - position.y) * 0.08 * blend, -0.012, 0.012);
         return position.add(0.0, correction, 0.0);
     }
 

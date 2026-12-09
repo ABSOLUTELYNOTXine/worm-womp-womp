@@ -19,8 +19,8 @@ public final class BobbitWormEntity extends WaterAnimal {
                     net.minecraft.network.syncher.EntityDataSerializers.COMPOUND_TAG
             );
 
-    private static final double SWIM_SPEED = 0.105;
-    private static final double MAX_SPEED = 0.13;
+    private static final double SWIM_SPEED = 0.16;
+    private static final double MAX_SPEED = 0.19;
     private final WormMotion motion = new WormMotion();
     private WormHitboxRig.CollisionSnapshot collisionSnapshot = WormHitboxRig.CollisionSnapshot.empty();
 
@@ -86,7 +86,7 @@ public final class BobbitWormEntity extends WaterAnimal {
             this.move(MoverType.SELF, drift);
 
             if (this.stateTicks <= 0 && !this.startWaterRoute()) {
-                this.stateTicks = 30 + this.random.nextInt(35);
+                this.stateTicks = 12 + this.random.nextInt(13);
             }
             return;
         }
@@ -111,13 +111,10 @@ public final class BobbitWormEntity extends WaterAnimal {
             heading = heading.normalize();
         }
 
-        if (!SwimSteering.canThrustToward(heading, safeHeading)) {
-            this.setDeltaMovement(Vec3.ZERO);
-            return;
-        }
-
-        Vec3 desiredVelocity = heading.scale(SWIM_SPEED);
-        Vec3 velocity = WormMotion.approachVelocity(this.getDeltaMovement(), desiredVelocity, 0.0065);
+        double alignment = Mth.clamp(heading.dot(safeHeading), -1.0, 1.0);
+        double thrustScale = 0.30 + 0.70 * Math.max(0.0, alignment);
+        Vec3 desiredVelocity = heading.scale(SWIM_SPEED * thrustScale);
+        Vec3 velocity = WormMotion.approachVelocity(this.getDeltaMovement(), desiredVelocity, 0.012);
         velocity = SwimSteering.constrainVelocityToForward(velocity, heading);
         if (velocity.length() > MAX_SPEED) {
             velocity = velocity.normalize().scale(MAX_SPEED);
@@ -172,11 +169,11 @@ public final class BobbitWormEntity extends WaterAnimal {
 
     private void beginIdle() {
         this.swimState = SwimState.IDLE;
-        this.stateTicks = 25 + this.random.nextInt(45);
+        this.stateTicks = 8 + this.random.nextInt(15);
         this.swimTarget = null;
         this.swimPath = List.of();
         this.swimPathIndex = 0;
-        Vec3 velocity = WormMotion.approachVelocity(this.getDeltaMovement(), Vec3.ZERO, 0.0075);
+        Vec3 velocity = WormMotion.approachVelocity(this.getDeltaMovement(), Vec3.ZERO, 0.012);
         this.setDeltaMovement(velocity.lengthSqr() < 0.000004 ? Vec3.ZERO : velocity);
     }
 
@@ -190,8 +187,8 @@ public final class BobbitWormEntity extends WaterAnimal {
         float yawError = Mth.wrapDegrees(targetYaw - this.getYRot());
         float pitchError = Mth.wrapDegrees(targetPitch - this.getXRot());
 
-        this.yawVelocity = WormMotion.smoothTurnVelocity(this.yawVelocity, yawError, 2.8F, 0.34F);
-        this.pitchVelocity = WormMotion.smoothTurnVelocity(this.pitchVelocity, pitchError, 1.8F, 0.22F);
+        this.yawVelocity = WormMotion.smoothTurnVelocity(this.yawVelocity, yawError, 4.0F, 0.48F);
+        this.pitchVelocity = WormMotion.smoothTurnVelocity(this.pitchVelocity, pitchError, 2.8F, 0.34F);
         this.setYRot(this.getYRot() + this.yawVelocity);
         this.setXRot(Mth.clamp(this.getXRot() + this.pitchVelocity, -82.0F, 82.0F));
     }

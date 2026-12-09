@@ -8,10 +8,28 @@ public final class SwimPathFollower {
     private static final double PROGRESS_BACKTRACK_TOLERANCE = 0.35;
     private static final double END_DISTANCE = 0.85;
 
-    private SwimPathFollower() {
+    private final List<Vec3> path;
+    private final double[] cumulative;
+
+    public SwimPathFollower(List<Vec3> path) {
+        this.path = List.copyOf(path);
+        this.cumulative = cumulativeLengths(this.path);
     }
 
-    public static Sample advance(
+    public Sample advance(
+            Vec3 position,
+            int currentSegment,
+            double currentProgress,
+            double lookAheadDistance
+    ) {
+        if (this.path.size() < 2) {
+            return new Sample(position, 0, 0.0, true);
+        }
+        return advance(this.path, this.cumulative, position,
+                currentSegment, currentProgress, lookAheadDistance);
+    }
+
+    static Sample advance(
             List<Vec3> path,
             Vec3 position,
             int currentSegment,
@@ -21,8 +39,18 @@ public final class SwimPathFollower {
         if (path == null || path.size() < 2) {
             return new Sample(position, 0, 0.0, true);
         }
+        return advance(path, cumulativeLengths(path), position,
+                currentSegment, currentProgress, lookAheadDistance);
+    }
 
-        double[] cumulative = cumulativeLengths(path);
+    private static Sample advance(
+            List<Vec3> path,
+            double[] cumulative,
+            Vec3 position,
+            int currentSegment,
+            double currentProgress,
+            double lookAheadDistance
+    ) {
         double totalLength = cumulative[cumulative.length - 1];
         int lastSegment = path.size() - 2;
         int startSegment = Math.max(0, Math.min(lastSegment, currentSegment));

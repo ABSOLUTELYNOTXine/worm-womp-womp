@@ -15,6 +15,7 @@ public final class ModelValidationMain {
 
     public static void main(String[] args) throws IOException {
         WormGeometry.validate();
+        validateGlowFaceRouting();
         WormHitboxRig.validate();
         WormHitboxRig.validateSelfCollisionMath();
         validateContactResponse();
@@ -317,8 +318,8 @@ public final class ModelValidationMain {
 
             double courseLength = Math.toRadians(plan.arcDegrees()) * plan.radius();
             double chordLength = position.distanceTo(plan.targetPosition());
-            if (courseLength < 12.5 || courseLength > 21.0
-                    || chordLength < 12.0 || chordLength > 21.0) {
+            if (courseLength < 13.7 || courseLength > 22.8
+                    || chordLength < 13.7 || chordLength > 22.6) {
                 throw new IllegalStateException("Open-water courses are not long enough to reduce turn frequency");
             }
 
@@ -475,6 +476,33 @@ public final class ModelValidationMain {
             snapshot.hitboxes().add(null);
             throw new IllegalStateException("Collision snapshot hitbox list is mutable");
         } catch (UnsupportedOperationException expected) {
+        }
+    }
+
+    private static void validateGlowFaceRouting() {
+        String[] tipBones = {"feel_1_tip", "feel_2_tip", "feel_3_tip"};
+        String[] sideFaces = {"north", "south"};
+        String[] otherFaces = {"east", "west", "up", "down"};
+
+        for (String boneName : tipBones) {
+            for (String faceName : sideFaces) {
+                if (!WormGeometry.isEmissiveFace(boneName, "tip", faceName)) {
+                    throw new IllegalStateException("A marked feeler-tip face is missing from the emissive pass");
+                }
+            }
+            for (String faceName : otherFaces) {
+                if (WormGeometry.isEmissiveFace(boneName, "tip", faceName)) {
+                    throw new IllegalStateException("An unmarked feeler-tip face entered the emissive pass");
+                }
+            }
+        }
+
+        if (WormGeometry.isEmissiveFace("head", "shell", "north")
+                || WormGeometry.isEmissiveFace("feel_1_mid", "mid", "north")
+                || WormGeometry.isEmissiveFace("feel_1_tip", "tip", "east")
+                || !(WormGeometry.EMISSIVE_FACE_OFFSET_PIXELS
+                        > WormGeometry.BASE_FLAT_FACE_OFFSET_PIXELS)) {
+            throw new IllegalStateException("The glow pass must stay on the outside of the six marked tip faces");
         }
     }
 

@@ -689,7 +689,7 @@ The rig exposes OBB intersection and ray-segment query helpers. Vanilla crosshai
 - Make small course corrections the default and retain ordinary turns as a separate, less frequent behavior.
 - Keep sharper 24–42 degree turns as rare events with a minimum 700-tick cooldown, allowing decisive turns without repeated zigzags or forced angle chasing.
 - Retain cubic Bézier route construction, five-segment water and body-clearance validation, direction-aware A* fallback, constant-height ordinary routes and the existing look-ahead follower.
-- Persist the route sequence and last sharp-turn tick so save/reload does not reset the frequency control.
+- Persist the route sequence and remaining sharp-turn cooldown so save/reload does not reset the frequency control.
 - Validate the distribution of gentle, ordinary and sharp turns, both turn directions, the cooldown and curve tangency.
 
 These checks validate deterministic course selection and curve mathematics. Live-client behavior still requires testing across open water and obstructed terrain.

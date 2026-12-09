@@ -422,6 +422,16 @@ public final class WormMotion {
         return rotationFromForward(direction);
     }
 
+    public Vec3 constrainHeadDirection(BobbitWormEntity entity, Vec3 requestedDirection) {
+        ensureInitialized(entity);
+        Vec3 shellForward = entity.position().subtract(positions[1]);
+        return WormShellPhysics.constrainDirectionToCone(
+                shellForward,
+                requestedDirection,
+                WormShellPhysics.MAX_HEAD_SHELL_BEND_ANGLE
+        );
+    }
+
     public Vec3 avoidSelfHeading(BobbitWormEntity entity, Vec3 requestedDirection) {
         ensureInitialized(entity);
         Vec3 head = entity.position();

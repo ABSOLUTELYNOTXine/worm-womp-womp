@@ -389,7 +389,7 @@ public final class ModelValidationMain {
             if (image == null || image.getWidth() != 512 || image.getHeight() != 512) {
                 throw new IllegalStateException("Invalid or unreadable 512x512 texture: " + path);
             }
-            if (path.endsWith("bobbit_worm_glowmask.png")) {
+            if (path.endsWith("bobbit_worm_glow.png")) {
                 validateTipGlowMask(image);
             }
         }

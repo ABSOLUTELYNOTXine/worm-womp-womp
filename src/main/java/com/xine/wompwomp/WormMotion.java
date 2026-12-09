@@ -706,9 +706,9 @@ public final class WormMotion {
         Vec3 referenceUp = Math.abs(safe.y) > 0.92
                 ? new Vec3(0.0, 0.0, 1.0)
                 : new Vec3(0.0, 1.0, 0.0);
-        Vec3 desiredSide = referenceUp.cross(safe);
+        Vec3 desiredSide = safe.cross(referenceUp);
         if (desiredSide.lengthSqr() < 1.0E-8) {
-            desiredSide = new Vec3(1.0, 0.0, 0.0).cross(safe);
+            desiredSide = safe.cross(new Vec3(1.0, 0.0, 0.0));
         }
         desiredSide = desiredSide.normalize();
 

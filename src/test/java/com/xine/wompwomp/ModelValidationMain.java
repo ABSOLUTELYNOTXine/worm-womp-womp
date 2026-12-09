@@ -340,9 +340,9 @@ public final class ModelValidationMain {
         Vec3 initialHeading = new Vec3(0.0, 0.0, 1.0);
         SwimCoursePattern.CourseChoice sharpChoice = SwimCoursePattern.chooseNextCourse(
                 initialHeading,
-                2530L,
+                1725L,
                 seed,
-                22,
+                15,
                 0
         );
         if (!sharpChoice.sharpTurn()) {

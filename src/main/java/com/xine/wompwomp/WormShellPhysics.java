@@ -20,7 +20,7 @@ public final class WormShellPhysics {
             long tick,
             double phaseOffset
     ) {
-        advance(null, positions, previousPositions, head, heading, swimming, false, speed, tick, phaseOffset);
+        advance(null, positions, previousPositions, head, heading, swimming, 0.0, speed, tick, phaseOffset);
     }
 
     public static void advance(
@@ -99,7 +99,8 @@ public final class WormShellPhysics {
                     .add(vertical.scale(verticalDrive));
         }
 
-        double[] floorTargets = crawling && entity != null
+        double blend = clamp(crawlBlend, 0.0, 1.0);
+        double[] floorTargets = blend > 1.0E-6 && entity != null
                 ? sampleSeafloorSupport(entity, positions)
                 : null;
         solveShellConstraints(
@@ -108,7 +109,7 @@ public final class WormShellPhysics {
                 head,
                 forward,
                 floorTargets,
-                crawling ? 1.0 : 0.0
+                blend
         );
     }
 

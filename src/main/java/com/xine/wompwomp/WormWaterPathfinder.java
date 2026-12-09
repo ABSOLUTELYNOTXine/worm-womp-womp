@@ -2,7 +2,6 @@ package com.xine.wompwomp;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.FluidTags;
-import net.minecraft.util.RandomSource;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -17,7 +16,6 @@ import java.util.PriorityQueue;
 import java.util.Set;
 
 public final class WormWaterPathfinder {
-    private static final int GOAL_ATTEMPTS = 7;
     private static final int MAX_VISITED_STATES = 3600;
     private static final int MAX_HORIZONTAL_RANGE = 22;
     private static final int MAX_VERTICAL_RANGE = 4;
@@ -25,71 +23,74 @@ public final class WormWaterPathfinder {
     private static final double CLEARANCE_HALF_HEIGHT = 1.42;
     private static final double VERTICAL_STEP_COST = 2.5;
     private static final double TURN_COST = 1.4;
-    private static final double[] GOAL_TURN_OFFSETS = {
-            0.0, 9.0, -9.0, 18.0, -18.0, 27.0, -27.0
-    };
     private static final int[][] NEIGHBORS = createNeighbors();
 
     private WormWaterPathfinder() {
     }
 
-    public static List<Vec3> findPath(
+    public static ChunkPatrol.Route findPatrolPath(
             BobbitWormEntity entity,
-            RandomSource random,
+            ChunkPatrol.Bounds bounds,
             Vec3 preferredCourse,
-            Vec3 desiredCourse
+            List<ChunkPatrol.Plan> plans
     ) {
         Vec3 startPosition = entity.position();
         BlockPos start = BlockPos.containing(startPosition).immutable();
         Vec3 forward = horizontalDirection(preferredCourse, entity);
-        Vec3 intendedHeading = horizontalDirection(desiredCourse, entity);
-        double distance = 17.0 + random.nextDouble() * 3.0;
 
-        List<Vec3> naturalCurve = SwimCoursePattern.createCurve(
-                startPosition,
-                forward,
-                intendedHeading,
-                distance
-        );
-        if (isCurveNavigable(entity, naturalCurve)) {
-            return naturalCurve;
-        }
-
-        Vec3 right = new Vec3(-forward.z, 0.0, forward.x);
-        for (int attempt = 0; attempt < GOAL_ATTEMPTS; attempt++) {
-            double turnAngle = Math.toRadians(GOAL_TURN_OFFSETS[attempt]);
-            Vec3 candidateHeading = intendedHeading.scale(Math.cos(turnAngle))
-                    .add(new Vec3(-intendedHeading.z, 0.0, intendedHeading.x).scale(Math.sin(turnAngle)))
-                    .normalize();
-            Vec3 goalDirection = forward.add(candidateHeading);
-            if (goalDirection.lengthSqr() < 1.0E-8) {
-                goalDirection = forward;
-            } else {
-                goalDirection = goalDirection.normalize();
-            }
-
-            Vec3 destination = startPosition.add(goalDirection.scale(distance));
-            BlockPos goal = BlockPos.containing(destination).immutable();
-            if (goal.equals(start) || goal.getY() != start.getY() || !isNavigable(entity, goal)) {
+        for (ChunkPatrol.Plan plan : plans) {
+            BlockPos goal = BlockPos.containing(plan.targetPosition()).immutable();
+            if (goal.equals(start)
+                    || !bounds.containsPatrolPoint(plan.targetPosition())
+                    || !bounds.containsPatrolCell(goal)) {
                 continue;
             }
 
-            List<BlockPos> route = search(entity, start, goal);
+            List<Vec3> naturalCurve = ChunkPatrol.createCurve(startPosition, forward, plan);
+            if (isCurveNavigable(entity, naturalCurve, bounds)) {
+                return new ChunkPatrol.Route(
+                        naturalCurve,
+                        plan.direction(),
+                        plan.arcDegrees(),
+                        plan.radius()
+                );
+            }
+
+            if (!isNavigable(entity, goal)) {
+                continue;
+            }
+
+            List<BlockPos> route = search(entity, start, goal, bounds);
             if (route.size() > 1) {
-                return smoothRoute(entity, route);
+                List<Vec3> smoothed = smoothRoute(entity, route, bounds);
+                if (smoothed.size() > 1) {
+                    return new ChunkPatrol.Route(
+                            smoothed,
+                            plan.direction(),
+                            plan.arcDegrees(),
+                            plan.radius()
+                    );
+                }
             }
         }
-        return List.of();
+        return null;
     }
 
-    private static boolean isCurveNavigable(BobbitWormEntity entity, List<Vec3> curve) {
-        if (curve.size() < 2) {
+    private static boolean isCurveNavigable(
+            BobbitWormEntity entity,
+            List<Vec3> curve,
+            ChunkPatrol.Bounds bounds
+    ) {
+        if (curve.size() < 2 || !bounds.containsWholeChunk(curve.get(0))) {
             return false;
         }
         for (int i = 1; i < curve.size(); i++) {
             Vec3 start = curve.get(i - 1);
             Vec3 end = curve.get(i);
-            if (!isNavigable(entity, end) || !clearCorridor(entity, start, end)) {
+            if (!bounds.containsChunk(end)
+                    || (i > 1 && !bounds.containsPatrolPoint(end))
+                    || !isNavigableWithinChunk(entity, end, bounds)
+                    || !clearCorridor(entity, start, end, bounds)) {
                 return false;
             }
         }
@@ -111,6 +112,21 @@ public final class WormWaterPathfinder {
             forward = new Vec3(-Math.sin(yaw), 0.0, Math.cos(yaw));
         }
         return forward.normalize();
+    }
+
+    public static boolean isNavigableWithinChunk(
+            BobbitWormEntity entity,
+            Vec3 position,
+            ChunkPatrol.Bounds bounds
+    ) {
+        if (!bounds.containsChunk(position)) {
+            return false;
+        }
+        BlockPos blockPos = BlockPos.containing(position);
+        if (!isWater(entity, blockPos)) {
+            return false;
+        }
+        return !bounds.containsPatrolPoint(position) || hasClearance(entity, position);
     }
 
     public static boolean isNavigable(BobbitWormEntity entity, Vec3 position) {
@@ -152,7 +168,12 @@ public final class WormWaterPathfinder {
         return entity.level().noCollision(entity, bounds);
     }
 
-    private static List<BlockPos> search(BobbitWormEntity entity, BlockPos start, BlockPos goal) {
+    private static List<BlockPos> search(
+            BobbitWormEntity entity,
+            BlockPos start,
+            BlockPos goal,
+            ChunkPatrol.Bounds bounds
+    ) {
         PriorityQueue<SearchNode> open = new PriorityQueue<>(
                 Comparator.comparingDouble(SearchNode::priority)
         );
@@ -188,9 +209,10 @@ public final class WormWaterPathfinder {
                 int dz = Math.abs(next.getZ() - start.getZ());
                 if (Math.max(dx, dz) > MAX_HORIZONTAL_RANGE
                         || dy > MAX_VERTICAL_RANGE
+                        || !bounds.containsPatrolCell(next)
                         || closed.contains(new SearchState(next, directionIndex))
                         || !isNavigableCached(entity, next, navigabilityCache)
-                        || !clearStep(entity, currentState.position(), next)) {
+                        || !clearStep(entity, currentState.position(), next, bounds)) {
                     continue;
                 }
 
@@ -238,12 +260,17 @@ public final class WormWaterPathfinder {
         return distance + verticalCost + turnCost;
     }
 
-    private static boolean clearStep(BobbitWormEntity entity, BlockPos from, BlockPos to) {
+    private static boolean clearStep(
+            BobbitWormEntity entity,
+            BlockPos from,
+            BlockPos to,
+            ChunkPatrol.Bounds bounds
+    ) {
         Vec3 start = center(from);
         Vec3 end = center(to);
         for (int sample = 1; sample < 3; sample++) {
             Vec3 point = start.lerp(end, sample / 3.0);
-            if (!isNavigable(entity, point)) {
+            if (!isNavigableWithinChunk(entity, point, bounds)) {
                 return false;
             }
         }
@@ -269,7 +296,11 @@ public final class WormWaterPathfinder {
         return List.copyOf(route);
     }
 
-    private static List<Vec3> smoothRoute(BobbitWormEntity entity, List<BlockPos> route) {
+    private static List<Vec3> smoothRoute(
+            BobbitWormEntity entity,
+            List<BlockPos> route,
+            ChunkPatrol.Bounds bounds
+    ) {
         List<Vec3> result = new ArrayList<>();
         result.add(entity.position());
         int index = 0;
@@ -277,7 +308,7 @@ public final class WormWaterPathfinder {
             int next = index + 1;
             Vec3 corridorStart = index == 0 ? entity.position() : center(route.get(index));
             for (int candidate = route.size() - 1; candidate > index + 1; candidate--) {
-                if (clearCorridor(entity, corridorStart, center(route.get(candidate)))) {
+                if (clearCorridor(entity, corridorStart, center(route.get(candidate)), bounds)) {
                     next = candidate;
                     break;
                 }
@@ -288,11 +319,19 @@ public final class WormWaterPathfinder {
         return List.copyOf(result);
     }
 
-    private static boolean clearCorridor(BobbitWormEntity entity, Vec3 start, Vec3 end) {
+    private static boolean clearCorridor(
+            BobbitWormEntity entity,
+            Vec3 start,
+            Vec3 end,
+            ChunkPatrol.Bounds bounds
+    ) {
         double distance = start.distanceTo(end);
         int samples = Math.max(2, (int) Math.ceil(distance * 2.0));
         for (int i = 1; i <= samples; i++) {
-            if (!isNavigable(entity, start.lerp(end, i / (double) samples))) {
+            Vec3 point = start.lerp(end, i / (double) samples);
+            if (!bounds.containsChunk(point)
+                    || (i > 1 && !bounds.containsPatrolPoint(point))
+                    || !isNavigableWithinChunk(entity, point, bounds)) {
                 return false;
             }
         }

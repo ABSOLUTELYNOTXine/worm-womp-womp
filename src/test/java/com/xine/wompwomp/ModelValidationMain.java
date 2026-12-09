@@ -22,7 +22,7 @@ public final class ModelValidationMain {
         validateFlexibleContactTorque();
         validateSmoothMovement();
         validatePathFollowing();
-        validateNaturalCoursePattern();
+        validateChunkPatrol();
         validateShellPhysics();
         validateHeadTurnSafety();
         if (WormMotion.springJointCount() != 7) {
@@ -277,107 +277,120 @@ public final class ModelValidationMain {
         }
     }
 
-    private static void validateNaturalCoursePattern() {
-        long seed = 0x1234L;
+    private static void validateChunkPatrol() {
+        ChunkPatrol.Bounds bounds = new ChunkPatrol.Bounds(2, -3);
+        Vec3 position = new Vec3(
+                bounds.centerX() + ChunkPatrol.ORBIT_RADIUS_MIN,
+                24.0,
+                bounds.centerZ()
+        );
         Vec3 heading = new Vec3(0.0, 0.0, 1.0);
-        int sharpTurnCooldownTicks = 0;
-        int sharpTurns = 0;
-        int ordinaryTurns = 0;
-        int gentleCorrections = 0;
-        int positiveTurns = 0;
-        int negativeTurns = 0;
+        double accumulatedTurn = 0.0;
 
-        for (int route = 0; route < 400; route++) {
-            int tick = route * 115;
-            sharpTurnCooldownTicks = Math.max(0, sharpTurnCooldownTicks - (route == 0 ? 0 : 115));
-            SwimCoursePattern.CourseChoice choice = SwimCoursePattern.chooseNextCourse(
+        ChunkPatrol.Bounds negativeBounds = ChunkPatrol.boundsAt(new Vec3(-0.1, 64.0, -16.1));
+        if (negativeBounds.chunkX() != -1 || negativeBounds.chunkZ() != -2
+                || ChunkPatrol.boundsAt(new Vec3(15.99, 64.0, 31.99)).chunkX() != 0
+                || ChunkPatrol.boundsAt(new Vec3(15.99, 64.0, 31.99)).chunkZ() != 1) {
+            throw new IllegalStateException("Chunk coordinates are incorrect at positive or negative world positions");
+        }
+
+        if (!bounds.containsChunk(position)
+                || !bounds.containsPatrolPoint(position)
+                || bounds.containsChunk(new Vec3(bounds.maxX(), position.y, position.z))
+                || bounds.containsChunk(new Vec3(position.x, position.y, bounds.minZ() - 0.01))) {
+            throw new IllegalStateException("Chunk patrol bounds do not match the 16x16 horizontal chunk area");
+        }
+
+        long seed = 0x1234ABCDL;
+        int direction = 1;
+        for (int route = 0; route < 10; route++) {
+            List<ChunkPatrol.Plan> plans = ChunkPatrol.createPlans(
+                    position,
                     heading,
-                    tick,
+                    bounds,
+                    direction,
                     seed,
-                    route,
-                    sharpTurnCooldownTicks
+                    route
             );
-            double angleDegrees = Math.toDegrees(choice.turnAngle());
-            double absoluteAngle = Math.abs(angleDegrees);
+            if (plans.size() < 4) {
+                throw new IllegalStateException("Chunk patrol did not produce enough obstacle alternatives");
+            }
 
-            if (choice.sharpTurn()) {
-                if (sharpTurnCooldownTicks > 0
-                        || absoluteAngle < 24.0
-                        || absoluteAngle > 42.0) {
-                    throw new IllegalStateException("A sharp course change ignored its angle range or cooldown");
+            ChunkPatrol.Plan plan = plans.get(0);
+            if (plan.direction() != direction
+                    || plan.arcDegrees() < 48.0
+                    || plan.arcDegrees() > 72.0
+                    || plan.radius() < ChunkPatrol.ORBIT_RADIUS_MIN
+                    || plan.radius() > ChunkPatrol.ORBIT_RADIUS_MAX
+                    || !bounds.containsPatrolPoint(plan.targetPosition())) {
+                throw new IllegalStateException("Primary patrol course escaped its bounded circular track");
+            }
+
+            List<Vec3> curve = ChunkPatrol.createCurve(position, heading, plan);
+            if (curve.size() != 11
+                    || curve.get(0).distanceTo(position) > 1.0E-8
+                    || curve.get(curve.size() - 1).distanceTo(plan.targetPosition()) > 1.0E-8) {
+                throw new IllegalStateException("Chunk patrol curve has invalid endpoints or sampling");
+            }
+
+            Vec3 firstTangent = curve.get(1).subtract(curve.get(0)).normalize();
+            Vec3 lastTangent = curve.get(curve.size() - 1)
+                    .subtract(curve.get(curve.size() - 2))
+                    .normalize();
+            double alignment = Math.max(-1.0, Math.min(1.0, heading.dot(plan.endHeading())));
+            double actualTurn = Math.toDegrees(Math.acos(alignment));
+            double turnSign = heading.x * plan.endHeading().z - heading.z * plan.endHeading().x;
+            if (firstTangent.dot(heading) < 0.98
+                    || lastTangent.dot(plan.endHeading()) < 0.98
+                    || actualTurn < 46.0
+                    || actualTurn > 74.0
+                    || turnSign * direction <= 0.25) {
+                throw new IllegalStateException("Chunk patrol must retain frequent, decisive turns in its chosen orbit direction");
+            }
+
+            for (Vec3 point : curve) {
+                if (!bounds.containsChunk(point)
+                        || !bounds.containsPatrolPoint(point)
+                        || Math.abs(point.y - position.y) > 1.0E-8) {
+                    throw new IllegalStateException("Chunk patrol curve crossed a chunk border or changed altitude");
                 }
-                sharpTurnCooldownTicks = SwimCoursePattern.SHARP_TURN_COOLDOWN_TICKS;
-                sharpTurns++;
-            } else if (absoluteAngle > 17.0) {
-                throw new IllegalStateException("An ordinary course correction became an unintended sharp turn");
             }
 
-            if (absoluteAngle <= 3.5) {
-                gentleCorrections++;
-            } else if (!choice.sharpTurn() && absoluteAngle >= 7.0) {
-                ordinaryTurns++;
-            }
-            if (angleDegrees > 0.0) {
-                positiveTurns++;
-            } else if (angleDegrees < 0.0) {
-                negativeTurns++;
-            }
-            heading = choice.heading();
+            accumulatedTurn += actualTurn;
+            position = plan.targetPosition();
+            heading = plan.endHeading();
         }
 
-        if (sharpTurns < 8
-                || sharpTurns > 40
-                || ordinaryTurns < 70
-                || gentleCorrections < 180
-                || positiveTurns < 100
-                || negativeTurns < 100) {
-            throw new IllegalStateException(
-                    "Course selection must favor small corrections, retain ordinary turns and use sharp turns sparingly in both directions"
-            );
+        if (accumulatedTurn < 480.0 || !bounds.containsPatrolPoint(position)) {
+            throw new IllegalStateException("Repeated chunk patrol routes did not complete sustained circular turns");
         }
 
-        Vec3 start = new Vec3(2.0, 24.0, -4.0);
-        Vec3 initialHeading = new Vec3(0.0, 0.0, 1.0);
-        SwimCoursePattern.CourseChoice sharpChoice = SwimCoursePattern.chooseNextCourse(
-                initialHeading,
-                1725L,
+        List<ChunkPatrol.Plan> reversePlans = ChunkPatrol.createPlans(
+                position,
+                heading,
+                bounds,
+                -1,
                 seed,
-                15,
-                0
+                11
         );
-        if (!sharpChoice.sharpTurn()) {
-            throw new IllegalStateException("The deterministic sharp-turn validation case did not select a sharp turn");
+        ChunkPatrol.Plan reverse = reversePlans.get(0);
+        double reverseAlignment = heading.dot(reverse.endHeading());
+        if (reverse.direction() != -1 || reverseAlignment >= -0.25) {
+            throw new IllegalStateException("Chunk patrol cannot make a decisive U-turn when an obstacle requires it");
         }
 
-        List<Vec3> curve = SwimCoursePattern.createCurve(
-                start,
-                initialHeading,
-                sharpChoice.heading(),
-                18.0
-        );
-        if (curve.size() != 6
-                || curve.get(0).distanceTo(start) > 1.0E-8
-                || Math.abs(curve.get(5).y - start.y) > 1.0E-8) {
-            throw new IllegalStateException("The course-change curve has an invalid shape or changes altitude");
-        }
-
-        Vec3 firstTangent = curve.get(1).subtract(curve.get(0)).normalize();
-        Vec3 lastTangent = curve.get(5).subtract(curve.get(4)).normalize();
-        Vec3 chordMidpoint = curve.get(0).lerp(curve.get(5), 0.5);
-        if (firstTangent.dot(initialHeading) < 0.98
-                || lastTangent.dot(sharpChoice.heading()) < 0.98
-                || curve.get(2).distanceTo(chordMidpoint) < 0.35) {
-            throw new IllegalStateException("A sharp course change lost its endpoint tangents or visible curvature");
-        }
-
-        for (int i = 1; i < curve.size(); i++) {
-            Vec3 segmentDirection = curve.get(i).subtract(curve.get(i - 1)).normalize();
-            if (Math.abs(curve.get(i).y - curve.get(0).y) > 1.0E-8
-                    || (i > 1 && segmentDirection.dot(
-                            curve.get(i - 1).subtract(curve.get(i - 2)).normalize()
-                    ) < 0.90)) {
-                throw new IllegalStateException("The course-change curve introduced altitude drift or a sharp corner");
-            }
+        ChunkPatrol.Bounds deterministicBounds = ChunkPatrol.boundsAt(position);
+        ChunkPatrol.Plan repeat = ChunkPatrol.createPlans(
+                position,
+                heading,
+                deterministicBounds,
+                -1,
+                seed,
+                11
+        ).get(0);
+        if (repeat.targetPosition().distanceTo(reverse.targetPosition()) > 1.0E-8
+                || repeat.endHeading().distanceTo(reverse.endHeading()) > 1.0E-8) {
+            throw new IllegalStateException("Chunk patrol course generation is not deterministic");
         }
     }
 

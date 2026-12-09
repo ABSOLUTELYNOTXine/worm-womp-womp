@@ -34,7 +34,8 @@ public final class WormShellPhysics {
             long tick,
             double phaseOffset
     ) {
-        advance(null, positions, previousPositions, head, heading, swimming, crawling, speed, tick, phaseOffset);
+        advance(null, positions, previousPositions, head, heading, swimming,
+                crawling ? 1.0 : 0.0, speed, tick, phaseOffset);
     }
 
     public static void advance(
@@ -44,7 +45,7 @@ public final class WormShellPhysics {
             Vec3 head,
             Vec3 heading,
             boolean swimming,
-            boolean crawling,
+            double crawlBlend,
             double speed,
             long tick,
             double phaseOffset
@@ -60,10 +61,13 @@ public final class WormShellPhysics {
         previousPositions[0] = head;
 
         double activity = clamp(speed / 0.105, 0.0, 1.0);
-        double damping = crawling ? 0.86 : swimming ? 0.91 : 0.82;
-        double baseWave = crawling
-                ? 0.018 + activity * 0.014
-                : swimming ? 0.0045 + activity * 0.0065 : 0.00012;
+        double crawl = clamp(crawlBlend, 0.0, 1.0);
+        double damping = lerp(swimming ? 0.91 : 0.82, 0.86, crawl);
+        double swimmingWave = swimming ? 0.0045 + activity * 0.0065 : 0.00012;
+        double crawlingWave = 0.018 + activity * 0.014;
+        double baseWave = lerp(swimmingWave, crawlingWave, crawl);
+        double frequency = lerp(0.105, 0.19, crawl);
+        double phaseSpacing = lerp(0.74, 1.06, crawl);
 
         for (int i = 1; i < positions.length; i++) {
             Vec3 current = positions[i];
@@ -84,12 +88,11 @@ public final class WormShellPhysics {
 
             double progress = (double) i / (positions.length - 1);
             double envelope = 0.25 + progress * 0.75;
-            double phase = tick * (crawling ? 0.19 : 0.135)
-                    - i * (crawling ? 1.06 : 0.74) + phaseOffset;
+            double phase = tick * frequency - i * phaseSpacing + phaseOffset;
             double lateralDrive = Math.sin(phase) * baseWave * envelope;
-            double verticalDrive = crawling
-                    ? Math.max(0.0, Math.sin(phase * 0.78 + 1.15)) * baseWave * 0.20 * envelope
-                    : Math.sin(phase * 0.91 + 1.15) * baseWave * 0.18 * envelope;
+            double swimVertical = Math.sin(phase * 0.91 + 1.15) * baseWave * 0.18;
+            double crawlVertical = Math.max(0.0, Math.sin(phase * 0.78 + 1.15)) * baseWave * 0.20;
+            double verticalDrive = lerp(swimVertical, crawlVertical, crawl) * envelope;
             positions[i] = current
                     .add(velocity)
                     .add(lateral.scale(lateralDrive))
@@ -148,15 +151,31 @@ public final class WormShellPhysics {
         return targets;
     }
 
+    private static double[] sampleFloorSupport(BobbitWormEntity entity, Vec3[] positions) {
+        double[] targets = new double[positions.length];
+        java.util.Arrays.fill(targets, Double.NaN);
+        for (int i = 1; i < positions.length; i++) {
+            Vec3 current = positions[i];
+            targets[i] = WormSeafloorPathfinder.findSupportAnchorY(
+                    entity,
+                    current.x,
+                    current.z,
+                    current.y,
+                    2.6
+            );
+        }
+        return targets;
+    }
+
     private static void applySeafloorSupport(
             Vec3[] positions,
             Vec3[] previousPositions,
-            double[] targetY,
+            double[] floorTargets,
             double crawlBlend
     ) {
         for (int i = 1; i < positions.length; i++) {
             Vec3 current = positions[i];
-            Vec3 supported = applyFloorSupport(current, targetY[i], crawlBlend);
+            Vec3 supported = applyFloorSupport(current, floorTargets[i], crawlBlend);
             Vec3 correction = supported.subtract(current);
             positions[i] = supported;
             previousPositions[i] = previousPositions[i].add(correction.scale(0.88));
@@ -179,6 +198,10 @@ public final class WormShellPhysics {
         Vec3 correction = correctedPosition.subtract(positions[1]);
         positions[1] = correctedPosition;
         previousPositions[1] = previousPositions[1].add(correction);
+    }
+
+    private static double lerp(double start, double end, double amount) {
+        return start + (end - start) * clamp(amount, 0.0, 1.0);
     }
 
     static Vec3 applyFloorSupport(Vec3 position, double targetY, double crawlBlend) {

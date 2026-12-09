@@ -59,6 +59,7 @@ public final class WormMotion {
 
         double phase = (entity.getUUID().getLeastSignificantBits() & 0xFFFFL) * 0.00017;
         WormShellPhysics.advance(
+                entity,
                 positions,
                 previousPositions,
                 entity.position(),

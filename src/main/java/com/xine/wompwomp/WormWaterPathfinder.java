@@ -17,7 +17,7 @@ import java.util.Set;
 
 public final class WormWaterPathfinder {
     private static final int MAX_VISITED_STATES = 3600;
-    private static final int MAX_HORIZONTAL_RANGE = 22;
+    private static final int MAX_HORIZONTAL_RANGE = 26;
     private static final int MAX_VERTICAL_RANGE = 4;
     private static final double CLEARANCE_HALF_WIDTH = 1.42;
     private static final double CLEARANCE_HALF_HEIGHT = 1.42;
@@ -28,27 +28,26 @@ public final class WormWaterPathfinder {
     private WormWaterPathfinder() {
     }
 
-    public static ChunkPatrol.Route findPatrolPath(
+    public static ChunkAwareCourse.Route findCoursePath(
             BobbitWormEntity entity,
-            ChunkPatrol.Bounds bounds,
             Vec3 preferredCourse,
-            List<ChunkPatrol.Plan> plans
+            List<ChunkAwareCourse.Plan> plans
     ) {
         Vec3 startPosition = entity.position();
         BlockPos start = BlockPos.containing(startPosition).immutable();
         Vec3 forward = horizontalDirection(preferredCourse, entity);
 
-        for (ChunkPatrol.Plan plan : plans) {
+        for (ChunkAwareCourse.Plan plan : plans) {
             BlockPos goal = BlockPos.containing(plan.targetPosition()).immutable();
             if (goal.equals(start)
-                    || !bounds.containsPatrolPoint(plan.targetPosition())
-                    || !bounds.containsPatrolCell(goal)) {
+                    || !withinSearchRange(start, goal)
+                    || !isNavigable(entity, goal)) {
                 continue;
             }
 
-            List<Vec3> naturalCurve = ChunkPatrol.createCurve(startPosition, forward, plan);
-            if (isCurveNavigable(entity, naturalCurve, bounds)) {
-                return new ChunkPatrol.Route(
+            List<Vec3> naturalCurve = ChunkAwareCourse.createCurve(startPosition, forward, plan);
+            if (isCurveNavigable(entity, naturalCurve)) {
+                return new ChunkAwareCourse.Route(
                         naturalCurve,
                         plan.direction(),
                         plan.arcDegrees(),
@@ -56,15 +55,11 @@ public final class WormWaterPathfinder {
                 );
             }
 
-            if (!isNavigable(entity, goal)) {
-                continue;
-            }
-
-            List<BlockPos> route = search(entity, start, goal, bounds);
+            List<BlockPos> route = search(entity, start, goal);
             if (route.size() > 1) {
-                List<Vec3> smoothed = smoothRoute(entity, route, bounds);
+                List<Vec3> smoothed = smoothRoute(entity, route);
                 if (smoothed.size() > 1) {
-                    return new ChunkPatrol.Route(
+                    return new ChunkAwareCourse.Route(
                             smoothed,
                             plan.direction(),
                             plan.arcDegrees(),
@@ -76,21 +71,24 @@ public final class WormWaterPathfinder {
         return null;
     }
 
+    private static boolean withinSearchRange(BlockPos start, BlockPos goal) {
+        int dx = Math.abs(goal.getX() - start.getX());
+        int dy = Math.abs(goal.getY() - start.getY());
+        int dz = Math.abs(goal.getZ() - start.getZ());
+        return Math.max(dx, dz) <= MAX_HORIZONTAL_RANGE && dy <= MAX_VERTICAL_RANGE;
+    }
+
     private static boolean isCurveNavigable(
             BobbitWormEntity entity,
-            List<Vec3> curve,
-            ChunkPatrol.Bounds bounds
+            List<Vec3> curve
     ) {
-        if (curve.size() < 2 || !bounds.containsWholeChunk(curve.get(0))) {
+        if (curve.size() < 2) {
             return false;
         }
         for (int i = 1; i < curve.size(); i++) {
             Vec3 start = curve.get(i - 1);
             Vec3 end = curve.get(i);
-            if (!bounds.containsChunk(end)
-                    || (i > 1 && !bounds.containsPatrolPoint(end))
-                    || !isNavigableWithinChunk(entity, end, bounds)
-                    || !clearCorridor(entity, start, end, bounds)) {
+            if (!isNavigable(entity, end) || !clearCorridor(entity, start, end)) {
                 return false;
             }
         }
@@ -112,21 +110,6 @@ public final class WormWaterPathfinder {
             forward = new Vec3(-Math.sin(yaw), 0.0, Math.cos(yaw));
         }
         return forward.normalize();
-    }
-
-    public static boolean isNavigableWithinChunk(
-            BobbitWormEntity entity,
-            Vec3 position,
-            ChunkPatrol.Bounds bounds
-    ) {
-        if (!bounds.containsChunk(position)) {
-            return false;
-        }
-        BlockPos blockPos = BlockPos.containing(position);
-        if (!isWater(entity, blockPos)) {
-            return false;
-        }
-        return !bounds.containsPatrolPoint(position) || hasClearance(entity, position);
     }
 
     public static boolean isNavigable(BobbitWormEntity entity, Vec3 position) {
@@ -171,8 +154,7 @@ public final class WormWaterPathfinder {
     private static List<BlockPos> search(
             BobbitWormEntity entity,
             BlockPos start,
-            BlockPos goal,
-            ChunkPatrol.Bounds bounds
+            BlockPos goal
     ) {
         PriorityQueue<SearchNode> open = new PriorityQueue<>(
                 Comparator.comparingDouble(SearchNode::priority)
@@ -209,10 +191,9 @@ public final class WormWaterPathfinder {
                 int dz = Math.abs(next.getZ() - start.getZ());
                 if (Math.max(dx, dz) > MAX_HORIZONTAL_RANGE
                         || dy > MAX_VERTICAL_RANGE
-                        || !bounds.containsPatrolCell(next)
                         || closed.contains(new SearchState(next, directionIndex))
                         || !isNavigableCached(entity, next, navigabilityCache)
-                        || !clearStep(entity, currentState.position(), next, bounds)) {
+                        || !clearStep(entity, currentState.position(), next)) {
                     continue;
                 }
 
@@ -263,14 +244,13 @@ public final class WormWaterPathfinder {
     private static boolean clearStep(
             BobbitWormEntity entity,
             BlockPos from,
-            BlockPos to,
-            ChunkPatrol.Bounds bounds
+            BlockPos to
     ) {
         Vec3 start = center(from);
         Vec3 end = center(to);
         for (int sample = 1; sample < 3; sample++) {
             Vec3 point = start.lerp(end, sample / 3.0);
-            if (!isNavigableWithinChunk(entity, point, bounds)) {
+            if (!isNavigable(entity, point)) {
                 return false;
             }
         }
@@ -298,8 +278,7 @@ public final class WormWaterPathfinder {
 
     private static List<Vec3> smoothRoute(
             BobbitWormEntity entity,
-            List<BlockPos> route,
-            ChunkPatrol.Bounds bounds
+            List<BlockPos> route
     ) {
         List<Vec3> result = new ArrayList<>();
         result.add(entity.position());
@@ -308,7 +287,7 @@ public final class WormWaterPathfinder {
             int next = index + 1;
             Vec3 corridorStart = index == 0 ? entity.position() : center(route.get(index));
             for (int candidate = route.size() - 1; candidate > index + 1; candidate--) {
-                if (clearCorridor(entity, corridorStart, center(route.get(candidate)), bounds)) {
+                if (clearCorridor(entity, corridorStart, center(route.get(candidate)))) {
                     next = candidate;
                     break;
                 }
@@ -322,16 +301,13 @@ public final class WormWaterPathfinder {
     private static boolean clearCorridor(
             BobbitWormEntity entity,
             Vec3 start,
-            Vec3 end,
-            ChunkPatrol.Bounds bounds
+            Vec3 end
     ) {
         double distance = start.distanceTo(end);
         int samples = Math.max(2, (int) Math.ceil(distance * 2.0));
         for (int i = 1; i <= samples; i++) {
             Vec3 point = start.lerp(end, i / (double) samples);
-            if (!bounds.containsChunk(point)
-                    || (i > 1 && !bounds.containsPatrolPoint(point))
-                    || !isNavigableWithinChunk(entity, point, bounds)) {
+            if (!isNavigable(entity, point)) {
                 return false;
             }
         }

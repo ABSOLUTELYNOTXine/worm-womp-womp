@@ -7,6 +7,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -16,41 +17,43 @@ import java.util.PriorityQueue;
 import java.util.Set;
 
 public final class WormWaterPathfinder {
-    private static final int GOAL_ATTEMPTS = 10;
-    private static final int MAX_VISITED_NODES = 1200;
-    private static final int MAX_HORIZONTAL_RANGE = 20;
-    private static final int MAX_VERTICAL_RANGE = 16;
+    private static final int GOAL_ATTEMPTS = 7;
+    private static final int MAX_VISITED_STATES = 3600;
+    private static final int MAX_HORIZONTAL_RANGE = 22;
+    private static final int MAX_VERTICAL_RANGE = 4;
     private static final double CLEARANCE_HALF_WIDTH = 1.42;
     private static final double CLEARANCE_HALF_HEIGHT = 1.42;
+    private static final double VERTICAL_STEP_COST = 2.5;
+    private static final double TURN_COST = 1.4;
+    private static final double[] GOAL_TURN_OFFSETS = {
+            0.0, 9.0, -9.0, 18.0, -18.0, 27.0, -27.0
+    };
     private static final int[][] NEIGHBORS = createNeighbors();
 
     private WormWaterPathfinder() {
     }
 
-    public static List<Vec3> findPath(BobbitWormEntity entity, RandomSource random, boolean seekingDepth) {
+    public static List<Vec3> findPath(
+            BobbitWormEntity entity,
+            RandomSource random,
+            Vec3 preferredCourse
+    ) {
         BlockPos start = BlockPos.containing(entity.position()).immutable();
+        Vec3 forward = horizontalDirection(preferredCourse, entity);
+        Vec3 right = new Vec3(-forward.z, 0.0, forward.x);
+
         for (int attempt = 0; attempt < GOAL_ATTEMPTS; attempt++) {
-            Vec3 look = entity.getLookAngle();
-            Vec3 forward = new Vec3(look.x, 0.0, look.z);
-            if (forward.lengthSqr() < 1.0E-6) {
-                double yaw = Math.toRadians(entity.getYRot());
-                forward = new Vec3(-Math.sin(yaw), 0.0, Math.cos(yaw));
-            }
-            forward = forward.normalize();
-            Vec3 right = new Vec3(-forward.z, 0.0, forward.x);
-            double turnAngle = (random.nextDouble() * 2.0 - 1.0) * Math.toRadians(58.0);
+            double smallVariation = attempt == 0
+                    ? (random.nextDouble() - 0.5) * 2.0
+                    : (random.nextDouble() - 0.5) * 1.5;
+            double turnAngle = Math.toRadians(GOAL_TURN_OFFSETS[attempt] + smallVariation);
             Vec3 horizontal = forward.scale(Math.cos(turnAngle))
                     .add(right.scale(Math.sin(turnAngle)));
-            double vertical = seekingDepth
-                    ? -(0.12 + random.nextDouble() * 0.08)
-                    : (random.nextDouble() * 2.0 - 1.0) * 0.08;
-            Vec3 direction = new Vec3(horizontal.x, vertical, horizontal.z);
-            double distance = 10.0 + random.nextDouble() * 8.0;
-            Vec3 destination = entity.position().add(direction.normalize().scale(distance));
+            double distance = 17.0 + random.nextDouble() * 3.0;
+            Vec3 destination = entity.position().add(horizontal.normalize().scale(distance));
             BlockPos goal = BlockPos.containing(destination).immutable();
-            if (goal.equals(start)
-                    || (seekingDepth && goal.getY() > start.getY() - 2)
-                    || !isNavigable(entity, goal)) {
+
+            if (goal.equals(start) || goal.getY() != start.getY() || !isNavigable(entity, goal)) {
                 continue;
             }
 
@@ -60,6 +63,23 @@ public final class WormWaterPathfinder {
             }
         }
         return List.of();
+    }
+
+    private static Vec3 horizontalDirection(Vec3 preferredCourse, BobbitWormEntity entity) {
+        Vec3 forward = preferredCourse == null ? Vec3.ZERO : new Vec3(
+                preferredCourse.x,
+                0.0,
+                preferredCourse.z
+        );
+        if (forward.lengthSqr() < 1.0E-6) {
+            Vec3 look = entity.getLookAngle();
+            forward = new Vec3(look.x, 0.0, look.z);
+        }
+        if (forward.lengthSqr() < 1.0E-6) {
+            double yaw = Math.toRadians(entity.getYRot());
+            forward = new Vec3(-Math.sin(yaw), 0.0, Math.cos(yaw));
+        }
+        return forward.normalize();
     }
 
     public static boolean isNavigable(BobbitWormEntity entity, Vec3 position) {
@@ -91,51 +111,83 @@ public final class WormWaterPathfinder {
         PriorityQueue<SearchNode> open = new PriorityQueue<>(
                 Comparator.comparingDouble(SearchNode::priority)
         );
-        Map<BlockPos, Double> costs = new HashMap<>();
-        Map<BlockPos, BlockPos> parents = new HashMap<>();
-        Set<BlockPos> closed = new HashSet<>();
+        Map<SearchState, Double> costs = new HashMap<>();
+        Map<SearchState, SearchState> parents = new HashMap<>();
+        Set<SearchState> closed = new HashSet<>();
+        SearchState startState = new SearchState(start, -1);
 
-        costs.put(start, 0.0);
-        open.add(new SearchNode(start, 0.0, heuristic(start, goal)));
+        costs.put(startState, 0.0);
+        open.add(new SearchNode(startState, 0.0, heuristic(start, goal)));
         int visited = 0;
 
-        while (!open.isEmpty() && visited < MAX_VISITED_NODES) {
+        while (!open.isEmpty() && visited < MAX_VISITED_STATES) {
             SearchNode current = open.poll();
-            double bestKnown = costs.getOrDefault(current.position(), Double.POSITIVE_INFINITY);
-            if (current.cost() > bestKnown + 1.0E-7 || !closed.add(current.position())) {
+            SearchState currentState = current.state();
+            double bestKnown = costs.getOrDefault(currentState, Double.POSITIVE_INFINITY);
+            if (current.cost() > bestKnown + 1.0E-7 || !closed.add(currentState)) {
                 continue;
             }
-            if (current.position().equals(goal)) {
-                return reconstruct(parents, start, goal);
+            if (currentState.position().equals(goal)) {
+                return reconstruct(parents, startState, currentState);
             }
             visited++;
 
-            for (int[] offset : NEIGHBORS) {
-                BlockPos next = current.position().offset(offset[0], offset[1], offset[2]).immutable();
+            for (int directionIndex = 0; directionIndex < NEIGHBORS.length; directionIndex++) {
+                int[] offset = NEIGHBORS[directionIndex];
+                BlockPos next = currentState.position()
+                        .offset(offset[0], offset[1], offset[2])
+                        .immutable();
                 int dx = Math.abs(next.getX() - start.getX());
                 int dy = Math.abs(next.getY() - start.getY());
                 int dz = Math.abs(next.getZ() - start.getZ());
-                if (Math.max(dx, dz) > MAX_HORIZONTAL_RANGE || dy > MAX_VERTICAL_RANGE
-                        || closed.contains(next) || !isNavigable(entity, next)
-                        || !clearStep(entity, current.position(), next)) {
+                if (Math.max(dx, dz) > MAX_HORIZONTAL_RANGE
+                        || dy > MAX_VERTICAL_RANGE
+                        || closed.contains(new SearchState(next, directionIndex))
+                        || !isNavigable(entity, next)
+                        || !clearStep(entity, currentState.position(), next)) {
                     continue;
                 }
 
-                double distance = Math.sqrt(
-                        offset[0] * offset[0] + offset[1] * offset[1] + offset[2] * offset[2]
-                );
-                double stepCost = distance + Math.abs(offset[1]) * 0.16;
+                double stepCost = calculateStepCost(currentState.incomingDirection(), directionIndex);
                 double nextCost = current.cost() + stepCost;
-                if (nextCost + 1.0E-7 >= costs.getOrDefault(next, Double.POSITIVE_INFINITY)) {
+                SearchState nextState = new SearchState(next, directionIndex);
+                if (nextCost + 1.0E-7 >= costs.getOrDefault(nextState, Double.POSITIVE_INFINITY)) {
                     continue;
                 }
 
-                costs.put(next, nextCost);
-                parents.put(next, current.position());
-                open.add(new SearchNode(next, nextCost, nextCost + heuristic(next, goal)));
+                costs.put(nextState, nextCost);
+                parents.put(nextState, currentState);
+                open.add(new SearchNode(nextState, nextCost, nextCost + heuristic(next, goal)));
             }
         }
         return List.of();
+    }
+
+    static double calculateStepCost(int previousDirection, int nextDirection) {
+        int[] offset = NEIGHBORS[nextDirection];
+        double distance = Math.sqrt(
+                offset[0] * offset[0] + offset[1] * offset[1] + offset[2] * offset[2]
+        );
+        double verticalCost = Math.abs(offset[1]) * VERTICAL_STEP_COST;
+        double turnCost = 0.0;
+
+        if (previousDirection >= 0) {
+            int[] previous = NEIGHBORS[previousDirection];
+            double previousLength = Math.sqrt(
+                    previous[0] * previous[0]
+                            + previous[1] * previous[1]
+                            + previous[2] * previous[2]
+            );
+            double nextLength = distance;
+            double alignment = (
+                    previous[0] * offset[0]
+                            + previous[1] * offset[1]
+                            + previous[2] * offset[2]
+            ) / (previousLength * nextLength);
+            turnCost = TURN_COST * (1.0 - Math.max(-1.0, Math.min(1.0, alignment)));
+        }
+
+        return distance + verticalCost + turnCost;
     }
 
     private static boolean clearStep(BobbitWormEntity entity, BlockPos from, BlockPos to) {
@@ -151,26 +203,27 @@ public final class WormWaterPathfinder {
     }
 
     private static List<BlockPos> reconstruct(
-            Map<BlockPos, BlockPos> parents,
-            BlockPos start,
-            BlockPos goal
+            Map<SearchState, SearchState> parents,
+            SearchState start,
+            SearchState goal
     ) {
         List<BlockPos> route = new ArrayList<>();
-        BlockPos current = goal;
-        route.add(current);
+        SearchState current = goal;
+        route.add(current.position());
         while (!current.equals(start)) {
             current = parents.get(current);
             if (current == null) {
                 return List.of();
             }
-            route.add(current);
+            route.add(current.position());
         }
-        java.util.Collections.reverse(route);
+        Collections.reverse(route);
         return List.copyOf(route);
     }
 
     private static List<Vec3> smoothRoute(BobbitWormEntity entity, List<BlockPos> route) {
         List<Vec3> result = new ArrayList<>();
+        result.add(entity.position());
         int index = 0;
         while (index < route.size() - 1) {
             int next = index + 1;
@@ -213,19 +266,22 @@ public final class WormWaterPathfinder {
     }
 
     private static int[][] createNeighbors() {
-        List<int[]> offsets = new ArrayList<>(26);
+        List<int[]> offsets = new ArrayList<>(10);
         for (int x = -1; x <= 1; x++) {
-            for (int y = -1; y <= 1; y++) {
-                for (int z = -1; z <= 1; z++) {
-                    if (x != 0 || y != 0 || z != 0) {
-                        offsets.add(new int[]{x, y, z});
-                    }
+            for (int z = -1; z <= 1; z++) {
+                if (x != 0 || z != 0) {
+                    offsets.add(new int[]{x, 0, z});
                 }
             }
         }
+        offsets.add(new int[]{0, -1, 0});
+        offsets.add(new int[]{0, 1, 0});
         return offsets.toArray(int[][]::new);
     }
 
-    private record SearchNode(BlockPos position, double cost, double priority) {
+    private record SearchState(BlockPos position, int incomingDirection) {
+    }
+
+    private record SearchNode(SearchState state, double cost, double priority) {
     }
 }

@@ -54,7 +54,7 @@ public final class ModelValidationMain {
 
         String[] texturePaths = {
                 "/assets/womp_womp/textures/entity/bobbit_worm.png",
-                "/assets/womp_womp/textures/entity/bobbit_worm_glowmask.png"
+                "/assets/womp_womp/textures/entity/bobbit_worm_glow.png"
         };
         StringBuilder textureErrors = new StringBuilder();
         for (String texturePath : texturePaths) {

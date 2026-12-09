@@ -18,9 +18,9 @@ import java.util.PriorityQueue;
 import java.util.Set;
 
 public final class WormSeafloorPathfinder {
-    public static final double CRAWL_CLEARANCE_HEIGHT = 1.58;
+    public static final double CRAWL_CLEARANCE_HEIGHT = 1.18;
     private static final double BODY_HALF_WIDTH = 1.34;
-    private static final double BODY_HALF_HEIGHT = 1.42;
+    private static final double BODY_HALF_HEIGHT = 1.12;
     private static final double MAX_STEP_HEIGHT = 1.05;
     private static final double FLOOR_SEARCH_RANGE = 2.5;
     private static final int MAX_VISITED_STATES = 1500;

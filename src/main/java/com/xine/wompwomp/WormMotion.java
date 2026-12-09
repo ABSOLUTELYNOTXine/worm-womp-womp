@@ -361,7 +361,7 @@ public final class WormMotion {
     }
 
     public void readSyncData(CompoundTag tag) {
-        if (tag == null || tag.equals(lastClientTag)) {
+        if (tag == null || tag.isEmpty() || tag.equals(lastClientTag)) {
             return;
         }
 

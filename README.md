@@ -24,7 +24,7 @@ The first prototype establishes the creature in the world as a swimming entity.
 - Each sensory feeler is split into a fixed base and two spring-driven links. The joints receive their own low-amplitude procedural swim motion and retain spring response to contact, so they move while swimming instead of waiting for a collision to animate them
 - The orange tail tip has its own low-stiffness spring joint and yields to blocks and living entities without treating the whole tail as a rigid wall
 - The six-node shell uses a separate position-based solver: inertial movement and a progressive swimming wave are integrated first, then link lengths and a soft anti-fold bend limit are projected iteratively. The solver does not pull the body toward a straight heading line; shell contact, self-collision and look-ahead avoidance remain connected to the same nodes
-- Curves are checked against water, full-body block clearance and chunk bounds. Obstacle detours cannot silently extend the patrol into another chunk
+- Curves are checked against water, the head's movement-clearance volume and chunk bounds. Obstacle detours cannot silently extend the patrol into another chunk
 - Open-water patrol routes use short cubic arcs that preserve incoming and outgoing course tangents. Curves are checked against chunk bounds, water and the head's movement-clearance volume; blocked arcs fall back to chunk-constrained A*
 - Head steering follows a look-ahead point along the actual curve. Vertical changes are kept out of ordinary search movement and only occur when the obstacle planner needs them
 - The first head-shell link retains a separate 95-degree physical anti-fold safety guard; it does not decide the route or clamp the navigation target

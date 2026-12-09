@@ -543,17 +543,14 @@ public final class WormMotion {
                 ? nodePosition(entity, index + 1, partialTick)
                 : start.add(start.subtract(nodePosition(entity, index - 1, partialTick)));
         Vec3 direction = end.subtract(start);
-        Quaternionf rotation = new Quaternionf();
-        if (direction.lengthSqr() > 1.0E-8) {
-            rotation.rotationTo(
-                    new Vector3f(0.0F, -1.0F, 0.0F),
-                    new Vector3f((float) direction.x, (float) direction.y, (float) direction.z).normalize()
-            );
-        }
+        Vec3 forward = direction.lengthSqr() > 1.0E-8
+                ? direction.scale(-1.0).normalize()
+                : currentHeading;
+        Quaternionf rotation = rotationFromForward(forward);
         float blend = entity.level().isClientSide
                 ? previousCrawlBlend + (currentCrawlBlend - previousCrawlBlend) * partialTick
                 : currentCrawlBlend;
-        rotation = rollDorsalSideUp(rotation, direction.scale(-1.0), blend);
+        rotation = rollDorsalSideUp(rotation, forward, blend);
         return new SegmentPose(start, end, rotation);
     }
 

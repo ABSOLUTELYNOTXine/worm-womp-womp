@@ -15,6 +15,7 @@ import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -309,7 +310,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
         }
         double normalDotTowardCamera = 0.0;
         if (WormGeometry.isEmissiveFace(boneName, cubeName, faceName)) {
-            normalDotCameraForward = cameraFacingDot(poseStack, normal);
+            normalDotTowardCamera = cameraFacingDot(poseStack, vertices, normal);
         }
         if (!WormGeometry.shouldRenderTipSideFace(
                 boneName,
@@ -360,17 +361,30 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
         }
     }
 
-    private static double cameraFacingDot(PoseStack poseStack, Vec3 localNormal) {
-        Vector3f worldNormal = new Vector3f(
-                (float) localNormal.x,
-                (float) localNormal.y,
-                (float) localNormal.z
+    private static double cameraFacingDot(
+            PoseStack poseStack,
+            Vec3[] faceVertices,
+            Vec3 localNormal
+    ) {
+        Vector3f cameraPosition = new Vector3f();
+        new Matrix4f(poseStack.last().pose())
+                .invert()
+                .transformPosition(cameraPosition);
+
+        Vec3 faceCenter = faceVertices[0]
+                .add(faceVertices[1])
+                .add(faceVertices[2])
+                .add(faceVertices[3])
+                .scale(0.25);
+        Vec3 towardCamera = new Vec3(
+                cameraPosition.x - faceCenter.x,
+                cameraPosition.y - faceCenter.y,
+                cameraPosition.z - faceCenter.z
         );
-        poseStack.last().normal().transform(worldNormal);
-        Vec3 cameraForward = Minecraft.getInstance().gameRenderer.getMainCamera().getLookVector();
-        return worldNormal.x * (float) cameraForward.x
-                + worldNormal.y * (float) cameraForward.y
-                + worldNormal.z * (float) cameraForward.z;
+        if (towardCamera.lengthSqr() < 1.0E-10) {
+            return 0.0;
+        }
+        return localNormal.normalize().dot(towardCamera.normalize());
     }
 
     private static void translatePivot(PoseStack poseStack, Vec3 pivotPixels) {

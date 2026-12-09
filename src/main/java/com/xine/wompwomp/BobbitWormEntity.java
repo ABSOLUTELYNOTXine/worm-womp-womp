@@ -32,11 +32,8 @@ public final class BobbitWormEntity extends WaterAnimal {
     private int swimPathSegment;
     private double swimPathProgress;
     private Vec3 swimCourseHeading = Vec3.ZERO;
-    private int patrolChunkX;
-    private int patrolChunkZ;
-    private int patrolDirection;
+    private int courseDirection;
     private int swimRouteSequence;
-    private boolean patrolInitialized;
     private int blockedTicks;
     private float yawVelocity;
     private float pitchVelocity;
@@ -136,7 +133,7 @@ public final class BobbitWormEntity extends WaterAnimal {
         }
 
         Vec3 nextPosition = this.position().add(velocity);
-        if (!WormWaterPathfinder.isNavigableWithinChunk(this, nextPosition, this.patrolBounds())) {
+        if (!WormWaterPathfinder.isNavigable(this, nextPosition)) {
             this.blockedTicks++;
             this.setDeltaMovement(WormMotion.approachVelocity(
                     this.getDeltaMovement(),
@@ -157,7 +154,6 @@ public final class BobbitWormEntity extends WaterAnimal {
     }
 
     private boolean startWaterRoute() {
-        ChunkPatrol.Bounds bounds = this.ensurePatrolBounds();
         Vec3 preferredCourse = this.swimCourseHeading;
         if (preferredCourse.lengthSqr() < 1.0E-6) {
             Vec3 look = this.getLookAngle();
@@ -169,17 +165,19 @@ public final class BobbitWormEntity extends WaterAnimal {
         }
         preferredCourse = preferredCourse.normalize();
 
-        List<ChunkPatrol.Plan> plans = ChunkPatrol.createPlans(
+        if (this.courseDirection == 0) {
+            this.courseDirection = (this.getUUID().getLeastSignificantBits() & 1L) == 0L ? 1 : -1;
+        }
+
+        List<ChunkAwareCourse.Plan> plans = ChunkAwareCourse.createPlans(
                 this.position(),
                 preferredCourse,
-                bounds,
-                this.patrolDirection,
+                this.courseDirection,
                 this.getUUID().getLeastSignificantBits(),
                 this.swimRouteSequence
         );
-        ChunkPatrol.Route route = WormWaterPathfinder.findPatrolPath(
+        ChunkAwareCourse.Route route = WormWaterPathfinder.findCoursePath(
                 this,
-                bounds,
                 preferredCourse,
                 plans
         );
@@ -192,7 +190,7 @@ public final class BobbitWormEntity extends WaterAnimal {
             return false;
         }
 
-        this.patrolDirection = route.direction();
+        this.courseDirection = route.direction();
         this.swimRouteSequence++;
         this.swimPath = route.points();
         this.swimPathFollower = new SwimPathFollower(route.points());
@@ -215,27 +213,6 @@ public final class BobbitWormEntity extends WaterAnimal {
         return true;
     }
 
-    private ChunkPatrol.Bounds ensurePatrolBounds() {
-        int currentChunkX = ChunkPatrol.chunkCoordinate(this.getX());
-        int currentChunkZ = ChunkPatrol.chunkCoordinate(this.getZ());
-        if (!this.patrolInitialized
-                || currentChunkX != this.patrolChunkX
-                || currentChunkZ != this.patrolChunkZ) {
-            this.patrolChunkX = currentChunkX;
-            this.patrolChunkZ = currentChunkZ;
-            if (!this.patrolInitialized) {
-                this.patrolDirection = (this.getUUID().getLeastSignificantBits() & 1L) == 0L ? 1 : -1;
-            }
-            this.patrolInitialized = true;
-            this.swimRouteSequence = 0;
-        }
-        return this.patrolBounds();
-    }
-
-    private ChunkPatrol.Bounds patrolBounds() {
-        return new ChunkPatrol.Bounds(this.patrolChunkX, this.patrolChunkZ);
-    }
-
     private SwimPathFollower.Sample advanceSwimPath() {
         if (this.swimPathFollower == null) {
             return new SwimPathFollower.Sample(this.position(), 0, 0.0, true);
@@ -244,7 +221,7 @@ public final class BobbitWormEntity extends WaterAnimal {
                 this.position(),
                 this.swimPathSegment,
                 this.swimPathProgress,
-                2.2
+                3.8
         );
         this.swimPathSegment = sample.segmentIndex();
         this.swimPathProgress = sample.progress();
@@ -367,11 +344,8 @@ public final class BobbitWormEntity extends WaterAnimal {
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         tag.putInt("StateTicks", this.stateTicks);
-        tag.putInt("PatrolChunkX", this.patrolChunkX);
-        tag.putInt("PatrolChunkZ", this.patrolChunkZ);
-        tag.putInt("PatrolDirection", this.patrolDirection);
+        tag.putInt("CourseDirection", this.courseDirection);
         tag.putInt("SwimRouteSequence", this.swimRouteSequence);
-        tag.putBoolean("PatrolInitialized", this.patrolInitialized);
     }
 
     @Override
@@ -386,11 +360,12 @@ public final class BobbitWormEntity extends WaterAnimal {
         this.swimPathProgress = 0.0;
         this.blockedTicks = 0;
         this.swimCourseHeading = Vec3.ZERO;
-        this.patrolChunkX = tag.getInt("PatrolChunkX");
-        this.patrolChunkZ = tag.getInt("PatrolChunkZ");
-        this.patrolDirection = tag.getInt("PatrolDirection") < 0 ? -1 : 1;
+        this.courseDirection = tag.contains("CourseDirection")
+                ? (tag.getInt("CourseDirection") < 0 ? -1 : 1)
+                : tag.contains("PatrolDirection")
+                        ? (tag.getInt("PatrolDirection") < 0 ? -1 : 1)
+                        : 0;
         this.swimRouteSequence = Math.max(0, tag.getInt("SwimRouteSequence"));
-        this.patrolInitialized = tag.getBoolean("PatrolInitialized");
     }
 
     private enum SwimState {

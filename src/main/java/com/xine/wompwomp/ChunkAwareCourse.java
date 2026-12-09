@@ -1,0 +1,161 @@
+package com.xine.wompwomp;
+
+import net.minecraft.world.phys.Vec3;
+
+import java.util.ArrayList;
+import java.util.List;
+
+public final class ChunkAwareCourse {
+    public static final double MIN_TURN_DEGREES = 18.0;
+    public static final double MAX_TURN_DEGREES = 25.0;
+    public static final double MIN_RADIUS = 40.0;
+    public static final double MAX_RADIUS = 48.0;
+
+    private static final int CURVE_STEPS = 24;
+
+    private ChunkAwareCourse() {
+    }
+
+    public static int chunkCoordinate(double coordinate) {
+        return ((int) Math.floor(coordinate)) >> 4;
+    }
+
+    public static List<Plan> createPlans(
+            Vec3 position,
+            Vec3 currentHeading,
+            int preferredDirection,
+            long entitySeed,
+            int routeSequence
+    ) {
+        Vec3 forward = horizontal(currentHeading);
+        int direction = preferredDirection < 0 ? -1 : 1;
+        long chunkSalt = ((long) chunkCoordinate(position.x) << 32)
+                ^ (chunkCoordinate(position.z) & 0xFFFFFFFFL);
+        long regionalSeed = entitySeed ^ chunkSalt;
+
+        double primaryAngle = MIN_TURN_DEGREES
+                + sample(regionalSeed, routeSequence, 0x243F6A8885A308D3L)
+                * (MAX_TURN_DEGREES - MIN_TURN_DEGREES);
+        double baseRadius = MIN_RADIUS
+                + sample(regionalSeed, routeSequence, 0x13198A2E03707344L)
+                * (MAX_RADIUS - MIN_RADIUS);
+
+        double[] arcCandidates = {
+                primaryAngle,
+                Math.min(30.0, primaryAngle + 4.0
+                        + sample(regionalSeed, routeSequence, 0xA4093822299F31D0L) * 3.0),
+                Math.max(14.0, primaryAngle - 4.0
+                        - sample(regionalSeed, routeSequence, 0x082EFA98EC4E6C89L)),
+                primaryAngle,
+                27.0 + sample(regionalSeed, routeSequence, 0x452821E638D01377L) * 3.0
+        };
+        int[] directions = {
+                direction,
+                direction,
+                direction,
+                -direction,
+                -direction
+        };
+        double[] radiusOffsets = {
+                0.0,
+                1.0,
+                -1.0,
+                0.0,
+                -1.5
+        };
+
+        List<Plan> plans = new ArrayList<>(arcCandidates.length);
+        for (int i = 0; i < arcCandidates.length; i++) {
+            double angle = arcCandidates[i];
+            double radius = Math.max(MIN_RADIUS - 2.0,
+                    Math.min(MAX_RADIUS, baseRadius + radiusOffsets[i]));
+            plans.add(createPlan(position, forward, directions[i], angle, radius));
+        }
+        return List.copyOf(plans);
+    }
+
+    private static Plan createPlan(
+            Vec3 position,
+            Vec3 forward,
+            int direction,
+            double arcDegrees,
+            double radius
+    ) {
+        double angle = Math.toRadians(arcDegrees);
+        Vec3 side = new Vec3(-forward.z, 0.0, forward.x).scale(direction);
+        Vec3 target = position
+                .add(forward.scale(radius * Math.sin(angle)))
+                .add(side.scale(radius * (1.0 - Math.cos(angle))));
+        Vec3 endHeading = forward.scale(Math.cos(angle))
+                .add(side.scale(Math.sin(angle)))
+                .normalize();
+        return new Plan(target, endHeading, direction, arcDegrees, radius);
+    }
+
+    public static List<Vec3> createCurve(
+            Vec3 start,
+            Vec3 startHeading,
+            Plan plan
+    ) {
+        Vec3 firstDirection = horizontal(startHeading);
+        Vec3 lastDirection = horizontal(plan.endHeading());
+        Vec3 end = plan.targetPosition();
+        double distance = start.distanceTo(end);
+        if (distance < 0.25) {
+            return List.of(start, end);
+        }
+
+        double circleHandle = (4.0 / 3.0)
+                * plan.radius()
+                * Math.tan(Math.toRadians(plan.arcDegrees()) / 4.0);
+        double handleLength = Math.max(0.65, Math.min(distance * 0.49, circleHandle));
+        Vec3 controlOne = start.add(firstDirection.scale(handleLength));
+        Vec3 controlTwo = end.subtract(lastDirection.scale(handleLength));
+
+        List<Vec3> points = new ArrayList<>(CURVE_STEPS + 1);
+        points.add(start);
+        for (int step = 1; step <= CURVE_STEPS; step++) {
+            double t = step / (double) CURVE_STEPS;
+            double inverse = 1.0 - t;
+            Vec3 point = start.scale(inverse * inverse * inverse)
+                    .add(controlOne.scale(3.0 * inverse * inverse * t))
+                    .add(controlTwo.scale(3.0 * inverse * t * t))
+                    .add(end.scale(t * t * t));
+            points.add(point);
+        }
+        return List.copyOf(points);
+    }
+
+    private static double sample(long entitySeed, int routeSequence, long salt) {
+        long value = entitySeed
+                ^ (0x9E3779B97F4A7C15L * (routeSequence + 1L))
+                ^ salt;
+        value = (value ^ (value >>> 30)) * 0xBF58476D1CE4E5B9L;
+        value = (value ^ (value >>> 27)) * 0x94D049BB133111EBL;
+        value ^= value >>> 31;
+        return (value >>> 11) * 0x1.0p-53;
+    }
+
+    private static Vec3 horizontal(Vec3 direction) {
+        Vec3 result = new Vec3(direction.x, 0.0, direction.z);
+        if (result.lengthSqr() < 1.0E-8) {
+            return new Vec3(0.0, 0.0, 1.0);
+        }
+        return result.normalize();
+    }
+
+    public record Plan(
+            Vec3 targetPosition,
+            Vec3 endHeading,
+            int direction,
+            double arcDegrees,
+            double radius
+    ) {
+    }
+
+    public record Route(List<Vec3> points, int direction, double arcDegrees, double radius) {
+        public Route {
+            points = List.copyOf(points);
+        }
+    }
+}

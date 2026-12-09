@@ -45,14 +45,14 @@ public final class WormGeometry {
             String boneName,
             String cubeName,
             String faceName,
-            double normalDotCameraForward,
+            double normalDotTowardCamera,
             boolean emissive
     ) {
         boolean glowTipSide = isEmissiveFace(boneName, cubeName, faceName);
         if (emissive && !glowTipSide) {
             return false;
         }
-        return !glowTipSide || normalDotCameraForward < -1.0E-4;
+        return !glowTipSide || normalDotTowardCamera > 1.0E-4;
     }
 
     public static void validate() {

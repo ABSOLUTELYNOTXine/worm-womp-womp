@@ -23,8 +23,8 @@ public final class WormSeafloorPathfinder {
     private static final double BODY_HALF_HEIGHT = 1.42;
     private static final double MAX_STEP_HEIGHT = 1.05;
     private static final double FLOOR_SEARCH_RANGE = 2.5;
-    private static final int MAX_VISITED_STATES = 2200;
-    private static final int MAX_HORIZONTAL_RANGE = 25;
+    private static final int MAX_VISITED_STATES = 1500;
+    private static final int MAX_HORIZONTAL_RANGE = 24;
     private static final double TURN_COST = 2.8;
     private static final int[][] NEIGHBORS = createNeighbors();
 
@@ -78,6 +78,9 @@ public final class WormSeafloorPathfinder {
             Vec3 preferredCourse,
             List<ChunkAwareCourse.Plan> plans
     ) {
+        if (plans.isEmpty()) {
+            return null;
+        }
         Vec3 startPosition = entity.position();
         Vec3 forward = horizontal(preferredCourse);
         FloorSample startFloor = findFloorBelow(entity, startPosition, 12.0);
@@ -96,40 +99,38 @@ public final class WormSeafloorPathfinder {
                         plan.radius()
                 );
             }
-
-            int goalX = (int) Math.floor(plan.targetPosition().x);
-            int goalZ = (int) Math.floor(plan.targetPosition().z);
-            FloorSample goalFloor = findFloorNear(
-                    entity,
-                    goalX,
-                    goalZ,
-                    startFloor.surfaceY(),
-                    FLOOR_SEARCH_RANGE
-            );
-            if (goalFloor == null
-                    || Math.max(Math.abs(goalX - startFloor.x()), Math.abs(goalZ - startFloor.z()))
-                    > MAX_HORIZONTAL_RANGE) {
-                continue;
-            }
-
-            List<FloorSample> cells = search(entity, startFloor, goalFloor);
-            if (cells.size() > 1) {
-                List<Vec3> smoothed = smoothFloorRoute(entity, startPosition, cells);
-                if (smoothed.size() > 2) {
-                    Vec3 last = smoothed.get(smoothed.size() - 1);
-                    Vec3 previous = smoothed.get(smoothed.size() - 2);
-                    Vec3 tangent = horizontal(last.subtract(previous));
-                    Vec3 endHeading = tangent.lengthSqr() < 1.0E-8 ? plan.endHeading() : tangent;
-                    return new ChunkAwareCourse.Route(
-                            smoothed,
-                            plan.direction(),
-                            plan.arcDegrees(),
-                            plan.radius()
-                    );
-                }
-            }
         }
-        return null;
+
+        ChunkAwareCourse.Plan fallbackPlan = plans.get(0);
+        int goalX = (int) Math.floor(fallbackPlan.targetPosition().x);
+        int goalZ = (int) Math.floor(fallbackPlan.targetPosition().z);
+        FloorSample goalFloor = findFloorNear(
+                entity,
+                goalX,
+                goalZ,
+                startFloor.surfaceY(),
+                FLOOR_SEARCH_RANGE
+        );
+        if (goalFloor == null
+                || Math.max(Math.abs(goalX - startFloor.x()), Math.abs(goalZ - startFloor.z()))
+                > MAX_HORIZONTAL_RANGE) {
+            return null;
+        }
+
+        List<FloorSample> cells = search(entity, startFloor, goalFloor);
+        if (cells.size() <= 1) {
+            return null;
+        }
+        List<Vec3> smoothed = smoothFloorRoute(entity, startPosition, cells);
+        if (smoothed.size() <= 2) {
+            return null;
+        }
+        return new ChunkAwareCourse.Route(
+                smoothed,
+                fallbackPlan.direction(),
+                fallbackPlan.arcDegrees(),
+                fallbackPlan.radius()
+        );
     }
 
     private static List<Vec3> followNaturalCurve(

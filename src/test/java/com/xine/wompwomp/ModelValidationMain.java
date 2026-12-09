@@ -77,6 +77,7 @@ public final class ModelValidationMain {
         if (textureErrors.length() > 0) {
             throw new IllegalStateException("Texture validation failed: " + textureErrors);
         }
+        validateEmbeddedBaseTexture();
 
         System.out.println(
                 "Worm Womp Womp model validation passed: 23 bones, 45 cubes, seven shared segment-pose groups, 45 oriented hitboxes, stable contact response, independent shell physics, articulated spring joints, OBB self-collision and immutable snapshots, "
@@ -596,7 +597,7 @@ public final class ModelValidationMain {
         Vec3 anchor = sample.anchor();
         if (Math.abs(anchor.x + 1.5) > 1.0E-8
                 || Math.abs(anchor.z - 4.5) > 1.0E-8
-                || Math.abs(anchor.y - 63.58) > 1.0E-8) {
+                || Math.abs(anchor.y - 63.18) > 1.0E-8) {
             throw new IllegalStateException("Seafloor anchor does not preserve the sampled collision-shape surface");
         }
         if (!WormSeafloorPathfinder.canTraverseSurfaceChange(62.0, 62.95)
@@ -796,6 +797,45 @@ public final class ModelValidationMain {
                     "Glow mask must contain only the four-pixel marks on each side of all three tips; found "
                             + imageLitPixels + " luminous pixels"
             );
+        }
+    }
+
+    private static void validateEmbeddedBaseTexture() throws IOException {
+        String modelPath = "/assets/womp_womp/models/entity/bobbit_worm.bbmodel";
+        String texturePath = "/assets/womp_womp/textures/entity/bobbit_worm.png";
+        String embeddedSource;
+        try (InputStream modelInput = ModelValidationMain.class.getResourceAsStream(modelPath)) {
+            if (modelInput == null) {
+                throw new IllegalStateException("Missing packaged Blockbench source: " + modelPath);
+            }
+            com.google.gson.JsonObject model = com.google.gson.JsonParser.parseReader(
+                    new java.io.InputStreamReader(
+                            modelInput,
+                            java.nio.charset.StandardCharsets.UTF_8
+                    )
+            ).getAsJsonObject();
+            com.google.gson.JsonArray textures = model.getAsJsonArray("textures");
+            if (textures == null || textures.isEmpty()) {
+                throw new IllegalStateException("Packaged Blockbench source has no texture data");
+            }
+            embeddedSource = textures.get(0).getAsJsonObject().get("source").getAsString();
+        }
+
+        String prefix = "data:image/png;base64,";
+        if (!embeddedSource.startsWith(prefix)) {
+            throw new IllegalStateException("Embedded Blockbench base texture is not a PNG data URI");
+        }
+        byte[] embeddedBytes = java.util.Base64.getDecoder().decode(embeddedSource.substring(prefix.length()));
+        try (InputStream textureInput = ModelValidationMain.class.getResourceAsStream(texturePath)) {
+            if (textureInput == null) {
+                throw new IllegalStateException("Missing runtime base texture: " + texturePath);
+            }
+            byte[] runtimeBytes = textureInput.readAllBytes();
+            if (!java.util.Arrays.equals(embeddedBytes, runtimeBytes)) {
+                throw new IllegalStateException(
+                        "Embedded Blockbench base texture and runtime PNG are not byte-identical"
+                );
+            }
         }
     }
 

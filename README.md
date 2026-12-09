@@ -12,7 +12,7 @@ The first prototype establishes the creature in the world as a swimming entity.
 - Registered Bobbit Worm entity and a creative-tab spawn egg
 - Natural spawning in deep-ocean biomes, below Y = -30
 - Exposed swimming now follows a repeating circular patrol loop inside the 16×16 XZ bounds of the chunk where the head began its patrol. Chunk bounds come directly from world coordinates, not from loaded/unloaded chunk status
-- The orbit is assembled from short cubic arc routes around the chunk center. Each route changes the course by roughly 48–72 degrees, producing frequent decisive turns instead of long straight swims. The head path stays at least 1.5 blocks inside the chunk border
+- The orbit is assembled from short cubic arc routes around the chunk center. Each route changes the course by roughly 48–72 degrees, producing frequent decisive turns instead of long straight swims. Patrol targets and route samples keep at least a 1.5-block margin from chunk borders after the initial inward transition when spawning near an edge
 - If an arc is obstructed, alternate arc sizes and the opposite orbit direction are tried before a direction-aware A* detour. A* cells remain inside the same chunk, with a 1.5-block edge margin; vertical transitions are used only for obstacles
 - A short 2.2-block look-ahead follows each local arc closely, while forward thrust still scales continuously with head-to-course alignment
 - Patrol chunk, orbit direction and route sequence are saved with the entity. The head stays inside its patrol chunk; because the articulated creature is longer than 16 blocks, its trailing body can naturally extend into adjacent chunks
@@ -25,7 +25,7 @@ The first prototype establishes the creature in the world as a swimming entity.
 - The orange tail tip has its own low-stiffness spring joint and yields to blocks and living entities without treating the whole tail as a rigid wall
 - The six-node shell uses a separate position-based solver: inertial movement and a progressive swimming wave are integrated first, then link lengths and a soft anti-fold bend limit are projected iteratively. The solver does not pull the body toward a straight heading line; shell contact, self-collision and look-ahead avoidance remain connected to the same nodes
 - Curves are checked against water, full-body block clearance and chunk bounds. Obstacle detours cannot silently extend the patrol into another chunk
-- Clear water routes use a cubic curve that preserves the incoming and outgoing course tangents. Curves are checked against full-body clearance; blocked curves fall back to direction-aware A* detours
+- Open-water patrol routes use short cubic arcs that preserve incoming and outgoing course tangents. Curves are checked against chunk bounds, water and the head's movement-clearance volume; blocked arcs fall back to chunk-constrained A*
 - Head steering follows a look-ahead point along the actual curve. Vertical changes are kept out of ordinary search movement and only occur when the obstacle planner needs them
 - The first head-shell link retains a separate 95-degree physical anti-fold safety guard; it does not decide the route or clamp the navigation target
 - The head orientation and spring angles are interpolated from server motion snapshots on clients

@@ -31,7 +31,7 @@ public final class WormShellPhysics {
 
         double activity = clamp(speed / 0.105, 0.0, 1.0);
         double damping = swimming ? 0.91 : 0.82;
-        double baseWave = swimming ? 0.0012 + activity * 0.0022 : 0.00008;
+        double baseWave = swimming ? 0.0045 + activity * 0.0065 : 0.00012;
 
         for (int i = 1; i < positions.length; i++) {
             Vec3 current = positions[i];
@@ -54,7 +54,7 @@ public final class WormShellPhysics {
             double envelope = 0.25 + progress * 0.75;
             double phase = tick * 0.135 - i * 0.74 + phaseOffset;
             double lateralDrive = Math.sin(phase) * baseWave * envelope;
-            double verticalDrive = Math.sin(phase * 0.91 + 1.15) * baseWave * 0.12 * envelope;
+            double verticalDrive = Math.sin(phase * 0.91 + 1.15) * baseWave * 0.18 * envelope;
             positions[i] = current
                     .add(velocity)
                     .add(lateral.scale(lateralDrive))

@@ -24,8 +24,21 @@ public final class WormGeometry {
     private WormGeometry() {
     }
 
+    public static final double BASE_FLAT_FACE_OFFSET_PIXELS = 0.06;
+    public static final double EMISSIVE_FACE_OFFSET_PIXELS = 0.12;
+
     public static Model model() {
         return MODEL;
+    }
+
+    public static boolean isEmissiveFace(String boneName, String cubeName, String faceName) {
+        if (!"tip".equals(cubeName)
+                || !("north".equals(faceName) || "south".equals(faceName))) {
+            return false;
+        }
+        return "feel_1_tip".equals(boneName)
+                || "feel_2_tip".equals(boneName)
+                || "feel_3_tip".equals(boneName);
     }
 
     public static void validate() {

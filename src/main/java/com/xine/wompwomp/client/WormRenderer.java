@@ -368,11 +368,9 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
         );
         poseStack.last().normal().transform(worldNormal);
         Vec3 cameraForward = Minecraft.getInstance().gameRenderer.getMainCamera().getLookVector();
-        return worldNormal.dot(
-                (float) cameraForward.x,
-                (float) cameraForward.y,
-                (float) cameraForward.z
-        );
+        return worldNormal.x * (float) cameraForward.x
+                + worldNormal.y * (float) cameraForward.y
+                + worldNormal.z * (float) cameraForward.z;
     }
 
     private static void translatePivot(PoseStack poseStack, Vec3 pivotPixels) {

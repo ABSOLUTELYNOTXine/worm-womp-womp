@@ -158,7 +158,7 @@ public final class WormSeafloorPathfinder {
                     previousSurface,
                     FLOOR_SEARCH_RANGE
             );
-            if (floor == null || Math.abs(floor.surfaceY() - previousSurface) > MAX_STEP_HEIGHT) {
+            if (floor == null || !canTraverseSurfaceChange(previousSurface, floor.surfaceY())) {
                 return null;
             }
             Vec3 anchor = new Vec3(point.x, floor.anchor().y, point.z);
@@ -224,7 +224,7 @@ public final class WormSeafloorPathfinder {
 
                 FloorSample nextFloor = cachedFloor(entity, nextX, nextZ, currentFloor.surfaceY(), floorCache);
                 if (nextFloor == null
-                        || Math.abs(nextFloor.surfaceY() - currentFloor.surfaceY()) > MAX_STEP_HEIGHT) {
+                        || !canTraverseSurfaceChange(currentFloor.surfaceY(), nextFloor.surfaceY())) {
                     continue;
                 }
                 Vec3 nextAnchor = nextFloor.anchor();
@@ -368,20 +368,22 @@ public final class WormSeafloorPathfinder {
     ) {
         int highest = (int) Math.floor(referenceSurface + verticalRange);
         int lowest = (int) Math.floor(referenceSurface - verticalRange) - 1;
-        FloorSample best = null;
-        double bestDelta = Double.POSITIVE_INFINITY;
+        List<FloorSample> candidates = new ArrayList<>();
         for (int y = highest; y >= lowest; y--) {
             FloorSample candidate = sampleAtBlock(entity, x, z, y);
-            if (candidate == null) {
-                continue;
-            }
-            double delta = Math.abs(candidate.surfaceY() - referenceSurface);
-            if (delta < bestDelta) {
-                best = candidate;
-                bestDelta = delta;
+            if (candidate != null) {
+                candidates.add(candidate);
             }
         }
-        return best != null && isCrawlClear(entity, best.anchor()) ? best : null;
+        candidates.sort(Comparator.comparingDouble(
+                candidate -> Math.abs(candidate.surfaceY() - referenceSurface)
+        ));
+        for (FloorSample candidate : candidates) {
+            if (isCrawlClear(entity, candidate.anchor())) {
+                return candidate;
+            }
+        }
+        return null;
     }
 
     private static FloorSample sampleAtBlock(
@@ -424,6 +426,12 @@ public final class WormSeafloorPathfinder {
                 anchor.z + BODY_HALF_WIDTH
         );
         return entity.level().noCollision(entity, clearance);
+    }
+
+    public static boolean canTraverseSurfaceChange(double firstSurfaceY, double secondSurfaceY) {
+        return Double.isFinite(firstSurfaceY)
+                && Double.isFinite(secondSurfaceY)
+                && Math.abs(secondSurfaceY - firstSurfaceY) <= MAX_STEP_HEIGHT + 1.0E-8;
     }
 
     private static double calculateTurnCost(int previousDirection, int nextDirection) {

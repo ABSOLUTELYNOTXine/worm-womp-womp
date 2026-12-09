@@ -86,8 +86,35 @@ public final class WormShellPhysics {
             solveLinkDistances(positions, forward);
             solveHeadLinkLimit(positions, previousPositions, head, forward);
             solveBendLimits(positions, forward);
+            if (crawling) {
+                applySeafloorSupport(entity, positions, previousPositions);
+            }
         }
         positions[0] = head;
+    }
+
+    private static void applySeafloorSupport(
+            BobbitWormEntity entity,
+            Vec3[] positions,
+            Vec3[] previousPositions
+    ) {
+        for (int i = 1; i < positions.length; i++) {
+            Vec3 current = positions[i];
+            double targetY = WormSeafloorPathfinder.findSupportAnchorY(
+                    entity,
+                    current.x,
+                    current.z,
+                    current.y,
+                    2.6
+            );
+            if (!Double.isFinite(targetY)) {
+                continue;
+            }
+            Vec3 supported = applyFloorSupport(current, targetY, 1.0);
+            Vec3 correction = supported.subtract(current);
+            positions[i] = supported;
+            previousPositions[i] = previousPositions[i].add(correction.scale(0.88));
+        }
     }
 
     private static void solveHeadLinkLimit(
@@ -106,6 +133,15 @@ public final class WormShellPhysics {
         Vec3 correction = correctedPosition.subtract(positions[1]);
         positions[1] = correctedPosition;
         previousPositions[1] = previousPositions[1].add(correction);
+    }
+
+    static Vec3 applyFloorSupport(Vec3 position, double targetY, double crawlBlend) {
+        double blend = clamp(crawlBlend, 0.0, 1.0);
+        if (!Double.isFinite(targetY) || blend <= 1.0E-6) {
+            return position;
+        }
+        double correction = clamp((targetY - position.y) * 0.42 * blend, -0.18, 0.18);
+        return position.add(0.0, correction, 0.0);
     }
 
     static Vec3 constrainDirectionToCone(Vec3 axis, Vec3 candidate, double maximumAngle) {

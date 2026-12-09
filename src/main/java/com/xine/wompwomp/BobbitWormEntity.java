@@ -117,8 +117,7 @@ public final class BobbitWormEntity extends WaterAnimal {
             heading = heading.normalize();
         }
 
-        double alignment = Mth.clamp(heading.dot(desiredHeading), 0.0, 1.0);
-        double thrustScale = alignment * alignment;
+        double thrustScale = SwimSteering.forwardThrustScale(heading, desiredHeading);
         Vec3 desiredVelocity = heading.scale(SWIM_SPEED * thrustScale);
         Vec3 velocity = WormMotion.approachVelocity(
                 this.getDeltaMovement(),

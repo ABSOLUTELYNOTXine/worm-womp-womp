@@ -402,14 +402,20 @@ public final class WormSeafloorPathfinder {
         if (shape.isEmpty()) {
             return null;
         }
-        AABB bounds = shape.bounds();
-        if (bounds.maxY < 0.1
-                || bounds.minX > 0.5 || bounds.maxX < 0.5
-                || bounds.minZ > 0.5 || bounds.maxZ < 0.5) {
+
+        double topSurface = Double.NEGATIVE_INFINITY;
+        for (AABB box : shape.toAabbs()) {
+            boolean supportsColumnCenter =
+                    box.minX <= 0.5 && box.maxX >= 0.5
+                            && box.minZ <= 0.5 && box.maxZ >= 0.5;
+            if (supportsColumnCenter) {
+                topSurface = Math.max(topSurface, box.maxY);
+            }
+        }
+        if (topSurface < 0.1) {
             return null;
         }
-        double surfaceY = y + bounds.maxY;
-        return new FloorSample(x, z, surfaceY);
+        return new FloorSample(x, z, y + topSurface);
     }
 
     private static boolean isCrawlClear(BobbitWormEntity entity, Vec3 anchor) {

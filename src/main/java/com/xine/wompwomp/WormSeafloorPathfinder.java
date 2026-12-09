@@ -38,7 +38,9 @@ public final class WormSeafloorPathfinder {
         int endY = (int) Math.floor(position.y - Math.max(1.0, maximumDepth));
         for (int y = startY; y >= endY; y--) {
             FloorSample sample = sampleAtBlock(entity, x, z, y);
-            if (sample != null && sample.surfaceY() <= position.y + 0.15) {
+            if (sample != null
+                    && sample.surfaceY() <= position.y + 0.15
+                    && isCrawlClear(entity, sample.anchor())) {
                 return sample;
             }
         }
@@ -379,7 +381,7 @@ public final class WormSeafloorPathfinder {
                 bestDelta = delta;
             }
         }
-        return best;
+        return best != null && isCrawlClear(entity, best.anchor()) ? best : null;
     }
 
     private static FloorSample sampleAtBlock(
@@ -405,8 +407,7 @@ public final class WormSeafloorPathfinder {
             return null;
         }
         double surfaceY = y + bounds.maxY;
-        FloorSample sample = new FloorSample(x, z, surfaceY);
-        return isCrawlClear(entity, sample.anchor()) ? sample : null;
+        return new FloorSample(x, z, surfaceY);
     }
 
     private static boolean isCrawlClear(BobbitWormEntity entity, Vec3 anchor) {

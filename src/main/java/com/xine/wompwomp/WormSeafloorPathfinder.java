@@ -220,7 +220,7 @@ public final class WormSeafloorPathfinder {
                     continue;
                 }
 
-                FloorSample nextFloor = cachedFloor(entity, nextX, nextZ, start.surfaceY(), floorCache);
+                FloorSample nextFloor = cachedFloor(entity, nextX, nextZ, currentFloor.surfaceY(), floorCache);
                 if (nextFloor == null
                         || Math.abs(nextFloor.surfaceY() - currentFloor.surfaceY()) > MAX_STEP_HEIGHT) {
                     continue;

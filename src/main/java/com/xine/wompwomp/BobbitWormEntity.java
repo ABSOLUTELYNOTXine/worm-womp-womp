@@ -496,8 +496,8 @@ public final class BobbitWormEntity extends WaterAnimal {
         this.pitchVelocity = WormMotion.smoothTurnVelocity(
                 this.pitchVelocity,
                 pitchError,
-                1.45F,
-                crawling ? 0.18F : 0.12F
+                crawling ? 4.5F : 1.45F,
+                crawling ? 0.65F : 0.12F
         );
         this.setYRot(this.getYRot() + this.yawVelocity);
         this.setXRot(Mth.clamp(this.getXRot() + this.pitchVelocity, -48.0F, 48.0F));

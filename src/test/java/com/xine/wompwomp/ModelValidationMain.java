@@ -21,6 +21,7 @@ public final class ModelValidationMain {
         validateSpringResponse();
         validateFlexibleContactTorque();
         validateSmoothMovement();
+        validatePathFollowing();
         validateShellPhysics();
         validateHeadTurnSafety();
         if (WormMotion.springJointCount() != 7) {
@@ -184,31 +185,35 @@ public final class ModelValidationMain {
 
     private static void validateHeadTurnSafety() {
         Vec3 facing = new Vec3(0.0, 0.0, -1.0);
+        Vec3 diagonal = new Vec3(Math.sqrt(0.5), 0.0, -Math.sqrt(0.5));
         Vec3 sideways = new Vec3(1.0, 0.0, 0.0);
         Vec3 backwards = new Vec3(0.0, 0.0, 1.0);
 
-        double insideAngle = Math.toRadians(34.0);
-        double outsideAngle = Math.toRadians(36.0);
-        Vec3 insideHeading = new Vec3(Math.sin(insideAngle), 0.0, -Math.cos(insideAngle));
-        Vec3 outsideHeading = new Vec3(Math.sin(outsideAngle), 0.0, -Math.cos(outsideAngle));
-        Vec3 boundedReverse = WormShellPhysics.constrainDirectionToCone(
-                facing,
-                backwards,
-                WormShellPhysics.MAX_HEAD_SHELL_BEND_ANGLE
+        double directThrust = SwimSteering.forwardThrustScale(facing, facing);
+        double diagonalThrust = SwimSteering.forwardThrustScale(facing, diagonal);
+        double sideThrust = SwimSteering.forwardThrustScale(facing, sideways);
+        double reverseThrust = SwimSteering.forwardThrustScale(facing, backwards);
+        double straightCost = WormWaterPathfinder.calculateStepCost(
+                new int[]{1, 0, 0}, new int[]{1, 0, 0}
         );
-        double minimumHeadDot = Math.cos(WormShellPhysics.MAX_HEAD_SHELL_BEND_ANGLE);
+        double turningCost = WormWaterPathfinder.calculateStepCost(
+                new int[]{1, 0, 0}, new int[]{0, 0, 1}
+        );
+        double verticalCost = WormWaterPathfinder.calculateStepCost(
+                new int[]{1, 0, 0}, new int[]{0, 1, 0}
+        );
 
-        if (!SwimSteering.canThrustToward(facing, facing)
-                || !SwimSteering.canThrustToward(facing, insideHeading)
-                || SwimSteering.canThrustToward(facing, outsideHeading)
-                || SwimSteering.canThrustToward(facing, sideways)
-                || SwimSteering.canThrustToward(facing, backwards)
-                || Math.abs(boundedReverse.dot(facing) - minimumHeadDot) > 1.0E-6
-                || Math.abs(boundedReverse.length() - 1.0) > 1.0E-6) {
-            throw new IllegalStateException("The head-shell cone or 35-degree propulsion interlock is invalid");
+        if (Math.abs(directThrust - 1.0) > 1.0E-8
+                || Math.abs(diagonalThrust - 0.5) > 1.0E-8
+                || sideThrust > 1.0E-8
+                || reverseThrust > 1.0E-8) {
+            throw new IllegalStateException("Forward thrust must decrease continuously with course misalignment");
+        }
+        if (!(straightCost < turningCost && turningCost < verticalCost)) {
+            throw new IllegalStateException("Route search must prefer straight horizontal travel over turns and vertical detours");
         }
 
-        Vec3 reversedVelocity = SwimSteering.constrainVelocityToForward(
+        Vec3 backwardsVelocity = SwimSteering.constrainVelocityToForward(
                 new Vec3(0.0, 0.0, 0.10),
                 facing
         );
@@ -220,12 +225,54 @@ public final class ModelValidationMain {
                 new Vec3(0.10, 0.0, -0.05),
                 facing
         );
-
-        if (reversedVelocity.lengthSqr() != 0.0
+        if (backwardsVelocity.lengthSqr() != 0.0
                 || lateralVelocity.lengthSqr() != 0.0
                 || Math.abs(forwardVelocity.z + 0.05) > 1.0E-8
                 || Math.abs(forwardVelocity.x) > 1.0E-8) {
-            throw new IllegalStateException("The worm's swim velocity must be forward-only relative to its head");
+            throw new IllegalStateException("Swimming velocity must remain aligned with the head's forward axis");
+        }
+    }
+
+    private static void validatePathFollowing() {
+        List<Vec3> path = List.of(
+                Vec3.ZERO,
+                new Vec3(10.0, 0.0, 0.0),
+                new Vec3(10.0, 0.0, 10.0)
+        );
+
+        SwimPathFollower.Sample first = SwimPathFollower.advance(
+                path, new Vec3(4.0, 0.0, 0.0), 0, 0.0, 5.0
+        );
+        SwimPathFollower.Sample second = SwimPathFollower.advance(
+                path, new Vec3(7.0, 0.0, 0.0), first.segmentIndex(), first.progress(), 5.0
+        );
+        SwimPathFollower.Sample third = SwimPathFollower.advance(
+                path, new Vec3(8.0, 0.0, 0.0), second.segmentIndex(), second.progress(), 5.0
+        );
+        SwimPathFollower.Sample fourth = SwimPathFollower.advance(
+                path, new Vec3(9.0, 0.0, 0.0), third.segmentIndex(), third.progress(), 5.0
+        );
+
+        Vec3 firstDirection = first.lookAheadTarget().subtract(new Vec3(4.0, 0.0, 0.0)).normalize();
+        Vec3 secondDirection = second.lookAheadTarget().subtract(new Vec3(7.0, 0.0, 0.0)).normalize();
+        Vec3 thirdDirection = third.lookAheadTarget().subtract(new Vec3(8.0, 0.0, 0.0)).normalize();
+        Vec3 fourthDirection = fourth.lookAheadTarget().subtract(new Vec3(9.0, 0.0, 0.0)).normalize();
+
+        if (first.progress() <= 0.0
+                || second.progress() < first.progress()
+                || third.progress() < second.progress()
+                || fourth.progress() < third.progress()
+                || firstDirection.dot(secondDirection) < 0.80
+                || secondDirection.dot(thirdDirection) < 0.80
+                || thirdDirection.dot(fourthDirection) < 0.80) {
+            throw new IllegalStateException("Look-ahead path following introduced a discontinuous heading change");
+        }
+
+        SwimPathFollower.Sample nearEnd = SwimPathFollower.advance(
+                path, new Vec3(10.0, 0.0, 9.5), 1, fourth.progress(), 5.0
+        );
+        if (!nearEnd.complete()) {
+            throw new IllegalStateException("The route follower did not recognize the end of its path");
         }
     }
 

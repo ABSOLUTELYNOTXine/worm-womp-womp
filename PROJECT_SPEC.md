@@ -696,7 +696,6 @@ The rig exposes OBB intersection and ray-segment query helpers. Vanilla crosshai
 - Extend the articulated shell solver with a separate traveling crawl wave and gradual per-node seafloor support correction. Terrain is sampled once per body node per tick, outside the shell's iterative constraint loop.
 - Synchronize a crawl blend between server and client. The head, each shell segment and their shared hitbox poses progressively roll the dorsal side toward world-up. The three sensory feelers therefore face upward in the finished belly-up crawl posture. The six feeler joints also receive a distinct procedural crawling wave.
 - Fix the feeler-tip texture sandwich at its source: the renderer selects the camera-facing side of each thin tip plane in both the base and emissive passes. The far-side base surface and far-side glow are not drawn through the near-side surface. Keep the glow-mask pixels unchanged and place emission outside the selected base face.
-- Replace the Blockbench base texture consistently in the source model and runtime resource. Keep the root editor copy, packaged model and game texture synchronized.
 - Add deterministic checks for decisive courses, gradual dorsal roll, crawling shell dynamics, floor-support smoothing, camera-side selection and unchanged glow-mask pixels.
 
 Automated validation covers geometry selection, turn math, orientation math, shell gait stability and texture resources. Ground navigation and visual rendering still require a live Minecraft client for final confirmation.

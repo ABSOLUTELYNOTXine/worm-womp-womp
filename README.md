@@ -15,7 +15,7 @@ The first prototype establishes the creature in the world as a swimming entity.
 - Open-water routes use more decisive 36–52 degree course changes over 18–26 block radii, producing clear broad turns instead of repeated minor corrections
 - Obstacle alternatives include gentler and wider arcs in either direction. If a curve is obstructed, direction-aware A* searches a bounded local window that can cross multiple chunks; water and head-clearance checks remain active throughout
 - Chunk boundaries are geometric coordinates, not loaded-chunk tests. The route planner does not pin the head to its current chunk or stop it from entering neighboring chunks
-- A 3.8-block look-ahead follows the longer curves while forward thrust still scales continuously with head-to-course alignment
+- A 2.9-block look-ahead follows the stronger curves responsively while forward thrust still scales continuously with head-to-course alignment
 - Course direction and route sequence are saved with the entity; old patrol-direction data remains readable for existing saves
 - Project-owned Blockbench renderer with runtime bone transforms using the Blockbench ZYX rotation order
 - Six-node body follow simulation with per-link orientation, segment spacing, inertia and noise-driven secondary motion
@@ -39,8 +39,8 @@ The first prototype establishes the creature in the world as a swimming entity.
 - Third-party entity occlusion culling bypass for the long articulated model; normal camera-frustum culling remains enabled
 - The three paper-thin feeler tips render only the side facing the camera in both the base and emissive passes; the opposite side is not submitted through the near-side texture
 - The six selected tip faces receive full-bright emission with a wider exterior offset than the base surface, avoiding a second visible layer between the two sides
-- Seafloor locomotion uses a separate terrain-aware route planner and a slower crawling gait. The head follows sampled collision-shape surfaces, and each articulated body node progressively settles to the local seafloor height
-- The creature gradually rolls its dorsal side, including all three feeler groups, upward as it transitions from swimming to crawling. The roll is synchronized and blended with the live procedural shell and feeler dynamics
+- Seafloor locomotion uses a separate terrain-aware route planner and a slower crawling gait. The head follows sampled collision-shape surfaces, and each articulated body node progressively settles to the local seafloor height with link constraints re-applied after support correction
+- The creature gradually rolls its dorsal side, including all three feeler groups, upward as it transitions from swimming to crawling. The roll completes in about 15 ticks and is synchronized with continuously blended shell and feeler gait waves
 - Verified rail pivots and feeler-tip pivot continuity at startup
 - No authored animation clips, keyframes or canned movement sequences
 

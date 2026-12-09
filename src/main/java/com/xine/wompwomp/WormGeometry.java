@@ -25,7 +25,7 @@ public final class WormGeometry {
     }
 
     public static final double BASE_FLAT_FACE_OFFSET_PIXELS = 0.06;
-    public static final double EMISSIVE_FACE_OFFSET_PIXELS = 0.12;
+    public static final double EMISSIVE_FACE_OFFSET_PIXELS = 0.18;
 
     public static Model model() {
         return MODEL;

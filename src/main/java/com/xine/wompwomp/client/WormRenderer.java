@@ -304,11 +304,20 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
             int packedLight,
             boolean emissive
     ) {
-        boolean twoSidedGlowTip = WormGeometry.isEmissiveFace(boneName, cubeName, faceName);
-        if (face == null || (emissive && !twoSidedGlowTip)) {
+        if (face == null) {
             return;
         }
-        if (twoSidedGlowTip && !facesCamera(poseStack, normal)) {
+        double normalDotCameraForward = 0.0;
+        if (WormGeometry.isEmissiveFace(boneName, cubeName, faceName)) {
+            normalDotCameraForward = cameraFacingDot(poseStack, normal);
+        }
+        if (!WormGeometry.shouldRenderTipSideFace(
+                boneName,
+                cubeName,
+                faceName,
+                normalDotCameraForward,
+                emissive
+        )) {
             return;
         }
         Vec3 edgeA = vertices[1].subtract(vertices[0]);
@@ -351,7 +360,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
         }
     }
 
-    private static boolean facesCamera(PoseStack poseStack, Vec3 localNormal) {
+    private static double cameraFacingDot(PoseStack poseStack, Vec3 localNormal) {
         Vector3f worldNormal = new Vector3f(
                 (float) localNormal.x,
                 (float) localNormal.y,
@@ -359,7 +368,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
         );
         poseStack.last().normal().transform(worldNormal);
         Vector3f cameraForward = Minecraft.getInstance().gameRenderer.getMainCamera().getLookVector();
-        return worldNormal.dot(cameraForward) < -1.0E-4F;
+        return worldNormal.dot(cameraForward);
     }
 
     private static void translatePivot(PoseStack poseStack, Vec3 pivotPixels) {

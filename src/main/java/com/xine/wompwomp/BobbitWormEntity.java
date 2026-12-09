@@ -591,14 +591,15 @@ public final class BobbitWormEntity extends WaterAnimal {
         tag.putInt("StateTicks", this.stateTicks);
         tag.putInt("CourseDirection", this.courseDirection);
         tag.putInt("SwimRouteSequence", this.swimRouteSequence);
+        tag.putBoolean("Crawling", this.swimState == SwimState.CRAWLING);
         tag.putFloat("CrawlBlend", this.crawlBlend);
     }
 
     @Override
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
-        this.swimState = SwimState.IDLE;
-        this.stateTicks = Math.max(20, tag.getInt("StateTicks"));
+        this.swimState = tag.getBoolean("Crawling") ? SwimState.CRAWLING : SwimState.IDLE;
+        this.stateTicks = this.swimState == SwimState.CRAWLING ? 0 : Math.max(20, tag.getInt("StateTicks"));
         this.swimTarget = null;
         this.swimPath = List.of();
         this.swimPathFollower = null;

@@ -137,7 +137,15 @@ public final class WormCollisionHandler {
             Vec3 velocity = target.getDeltaMovement();
             double inwardVelocity = velocity.dot(best.normal());
             if (inwardVelocity < 0.0) {
-                target.setDeltaMovement(velocity.subtract(best.normal().scale(inwardVelocity)));
+                velocity = velocity.subtract(best.normal().scale(inwardVelocity));
+                target.setDeltaMovement(velocity);
+            }
+            if (best.normal().y > 0.55 && velocity.y <= 0.001) {
+                target.setOnGround(true);
+                target.resetFallDistance();
+                if (velocity.y < 0.0) {
+                    target.setDeltaMovement(velocity.x, 0.0, velocity.z);
+                }
             }
         }
     }

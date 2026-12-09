@@ -357,6 +357,8 @@ public final class BobbitWormEntity extends WaterAnimal {
             this.swimPathSegment = 0;
             this.swimPathProgress = 0.0;
             this.swimTarget = null;
+            this.swimRouteSequence++;
+            this.courseDirection = -this.courseDirection;
             return false;
         }
 

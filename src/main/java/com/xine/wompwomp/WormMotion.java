@@ -18,6 +18,8 @@ public final class WormMotion {
     private Vec3 previousHeading = new Vec3(0.0, 0.0, -1.0);
     private Vec3 currentHeading = new Vec3(0.0, 0.0, -1.0);
     private boolean headingInitialized;
+    private float previousCrawlBlend;
+    private float currentCrawlBlend;
     private static final int SPRING_JOINT_COUNT = 7;
     private final SpringJoint[] springJoints = {
             new SpringJoint(0.075, 0.42, 1.05),
@@ -47,11 +49,13 @@ public final class WormMotion {
         }
     }
 
-    public void tickServer(BobbitWormEntity entity, boolean swimming) {
+    public void tickServer(BobbitWormEntity entity, boolean swimming, boolean crawling, float crawlBlend) {
         ensureInitialized(entity);
         previousHeading = currentHeading;
         currentHeading = normalizeDirection(entity.getLookAngle());
-        tickSpringJoints(entity, swimming);
+        previousCrawlBlend = currentCrawlBlend;
+        currentCrawlBlend = Math.max(0.0F, Math.min(1.0F, crawlBlend));
+        tickSpringJoints(entity, swimming, crawling);
 
         double phase = (entity.getUUID().getLeastSignificantBits() & 0xFFFFL) * 0.00017;
         WormShellPhysics.advance(
@@ -60,6 +64,7 @@ public final class WormMotion {
                 entity.position(),
                 currentHeading,
                 swimming,
+                crawling,
                 entity.getDeltaMovement().length(),
                 entity.tickCount,
                 phase
@@ -195,18 +200,27 @@ public final class WormMotion {
         return SPRING_JOINT_COUNT;
     }
 
-    private void tickSpringJoints(BobbitWormEntity entity, boolean swimming) {
+    private void tickSpringJoints(BobbitWormEntity entity, boolean swimming, boolean crawling) {
         double speedActivity = Math.max(0.0, Math.min(1.0, entity.getDeltaMovement().length() / 0.19));
-        double amplitude = swimming ? 0.10 + speedActivity * 0.055 : 0.025;
+        double amplitude = crawling
+                ? 0.075 + speedActivity * 0.035
+                : swimming ? 0.10 + speedActivity * 0.055 : 0.025;
+        double frequency = crawling ? 0.155 : 0.105;
         double phaseOffset = (entity.getUUID().getLeastSignificantBits() & 0xFFFFL) * 0.00013;
         for (int i = 0; i < SPRING_JOINT_COUNT; i++) {
             SpringJoint joint = springJoints[i];
-            double phase = entity.tickCount * 0.105 + phaseOffset + (i / 2) * 2.094;
-            Vec3 wave = new Vec3(
-                    Math.sin(phase) * amplitude * 0.55,
-                    Math.sin(phase * 0.74 + 1.3) * amplitude * 0.42,
-                    Math.cos(phase * 0.87 + 0.5) * amplitude * 0.80
-            );
+            double phase = entity.tickCount * frequency + phaseOffset + (i / 2) * 2.094;
+            Vec3 wave = crawling
+                    ? new Vec3(
+                            Math.sin(phase) * amplitude * 0.42,
+                            Math.sin(phase * 0.68 + 1.1) * amplitude * 0.16,
+                            Math.cos(phase * 0.81 + 0.5) * amplitude * 0.62
+                    )
+                    : new Vec3(
+                            Math.sin(phase) * amplitude * 0.55,
+                            Math.sin(phase * 0.74 + 1.3) * amplitude * 0.42,
+                            Math.cos(phase * 0.87 + 0.5) * amplitude * 0.80
+                    );
             Vec3 target;
             if (i < 6 && (i & 1) == 1) {
                 target = springJoints[i - 1].angle.scale(0.62).add(wave.scale(0.25));
@@ -340,6 +354,7 @@ public final class WormMotion {
         tag.putDouble("hx", currentHeading.x);
         tag.putDouble("hy", currentHeading.y);
         tag.putDouble("hz", currentHeading.z);
+        tag.putFloat("cb", currentCrawlBlend);
         return tag;
     }
 
@@ -373,6 +388,8 @@ public final class WormMotion {
                 tag.getDouble("hz")
         ));
         headingInitialized = true;
+        previousCrawlBlend = currentCrawlBlend;
+        currentCrawlBlend = Math.max(0.0F, Math.min(1.0F, tag.getFloat("cb")));
         lastClientTag = tag.copy();
     }
 
@@ -419,7 +436,10 @@ public final class WormMotion {
         Vec3 direction = entity.level().isClientSide
                 ? smoothDirection(previousHeading, currentHeading, partialTick)
                 : currentHeading;
-        return rotationFromForward(direction);
+        float blend = entity.level().isClientSide
+                ? previousCrawlBlend + (currentCrawlBlend - previousCrawlBlend) * partialTick
+                : currentCrawlBlend;
+        return bellyUpRotation(direction, blend);
     }
 
     public Vec3 avoidSelfHeading(BobbitWormEntity entity, Vec3 requestedDirection) {
@@ -528,6 +548,10 @@ public final class WormMotion {
                     new Vector3f((float) direction.x, (float) direction.y, (float) direction.z).normalize()
             );
         }
+        float blend = entity.level().isClientSide
+                ? previousCrawlBlend + (currentCrawlBlend - previousCrawlBlend) * partialTick
+                : currentCrawlBlend;
+        rotation = rollDorsalSideUp(rotation, direction.scale(-1.0), blend);
         return new SegmentPose(start, end, rotation);
     }
 
@@ -629,6 +653,46 @@ public final class WormMotion {
                 Math.toRadians(b * (0.7 + activity * 0.3)),
                 0.0
         );
+    }
+
+    public static Quaternionf bellyUpRotation(Vec3 forward, double blend) {
+        return rollDorsalSideUp(rotationFromForward(forward), forward, blend);
+    }
+
+    public static Vec3 dorsalDirection(Vec3 forward, double blend) {
+        return rotate(new Vec3(1.0, 0.0, 0.0), bellyUpRotation(forward, blend));
+    }
+
+    private static Quaternionf rollDorsalSideUp(
+            Quaternionf baseRotation,
+            Vec3 forward,
+            double blend
+    ) {
+        double amount = Math.max(0.0, Math.min(1.0, blend));
+        Vec3 axis = normalizeDirection(forward);
+        Vec3 projectedUp = new Vec3(0.0, 1.0, 0.0)
+                .subtract(axis.scale(axis.y));
+        if (amount <= 1.0E-6 || projectedUp.lengthSqr() < 1.0E-6) {
+            return new Quaternionf(baseRotation);
+        }
+
+        projectedUp = projectedUp.normalize();
+        Vec3 dorsal = rotate(new Vec3(1.0, 0.0, 0.0), baseRotation);
+        dorsal = dorsal.subtract(axis.scale(dorsal.dot(axis)));
+        if (dorsal.lengthSqr() < 1.0E-8) {
+            return new Quaternionf(baseRotation);
+        }
+        dorsal = dorsal.normalize();
+
+        double dot = Math.max(-1.0, Math.min(1.0, dorsal.dot(projectedUp)));
+        double angle = Math.atan2(axis.dot(dorsal.cross(projectedUp)), dot);
+        Quaternionf roll = new Quaternionf().rotationAxis(
+                (float) (angle * amount),
+                (float) axis.x,
+                (float) axis.y,
+                (float) axis.z
+        );
+        return roll.mul(new Quaternionf(baseRotation));
     }
 
     public static Quaternionf rotationFromForward(Vec3 forward) {

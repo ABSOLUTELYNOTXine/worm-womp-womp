@@ -420,9 +420,12 @@ public final class WormSeafloorPathfinder {
     }
 
     private static boolean isCrawlClear(BobbitWormEntity entity, Vec3 anchor) {
-        BlockPos waterProbe = BlockPos.containing(anchor.x, anchor.y - 0.75, anchor.z);
-        if (!entity.level().getFluidState(waterProbe).is(FluidTags.WATER)) {
-            return false;
+        double[] waterOffsets = {-0.75, 0.0, 0.75, 1.35};
+        for (double offset : waterOffsets) {
+            BlockPos waterProbe = BlockPos.containing(anchor.x, anchor.y + offset, anchor.z);
+            if (!entity.level().getFluidState(waterProbe).is(FluidTags.WATER)) {
+                return false;
+            }
         }
         AABB clearance = new AABB(
                 anchor.x - BODY_HALF_WIDTH,

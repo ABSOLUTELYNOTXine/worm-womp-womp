@@ -33,7 +33,7 @@ public final class BobbitWormEntity extends WaterAnimal {
     private double swimPathProgress;
     private Vec3 swimCourseHeading = Vec3.ZERO;
     private int swimRouteSequence;
-    private int lastSharpTurnTick = -10000;
+    private int sharpTurnCooldownTicks;
     private int blockedTicks;
     private float yawVelocity;
     private float pitchVelocity;
@@ -70,6 +70,9 @@ public final class BobbitWormEntity extends WaterAnimal {
             return;
         }
 
+        if (this.sharpTurnCooldownTicks > 0) {
+            this.sharpTurnCooldownTicks--;
+        }
         this.tickSwimBehavior();
         this.motion.tickServer(this, this.swimState == SwimState.SWIMMING);
         WormHitboxRig.resolveSelfContacts(this, this.motion);
@@ -170,7 +173,7 @@ public final class BobbitWormEntity extends WaterAnimal {
                 this.tickCount,
                 this.getUUID().getLeastSignificantBits(),
                 routeSequence,
-                this.lastSharpTurnTick
+                this.sharpTurnCooldownTicks
         );
         List<Vec3> route = WormWaterPathfinder.findPath(
                 this,
@@ -189,7 +192,7 @@ public final class BobbitWormEntity extends WaterAnimal {
 
         this.swimRouteSequence = routeSequence + 1;
         if (courseChoice.sharpTurn()) {
-            this.lastSharpTurnTick = this.tickCount;
+            this.sharpTurnCooldownTicks = SwimCoursePattern.SHARP_TURN_COOLDOWN_TICKS;
         }
 
         this.swimPath = route;
@@ -344,7 +347,7 @@ public final class BobbitWormEntity extends WaterAnimal {
         super.addAdditionalSaveData(tag);
         tag.putInt("StateTicks", this.stateTicks);
         tag.putInt("SwimRouteSequence", this.swimRouteSequence);
-        tag.putInt("LastSharpTurnTick", this.lastSharpTurnTick);
+        tag.putInt("SharpTurnCooldownTicks", this.sharpTurnCooldownTicks);
     }
 
     @Override
@@ -360,9 +363,11 @@ public final class BobbitWormEntity extends WaterAnimal {
         this.blockedTicks = 0;
         this.swimCourseHeading = Vec3.ZERO;
         this.swimRouteSequence = Math.max(0, tag.getInt("SwimRouteSequence"));
-        this.lastSharpTurnTick = tag.contains("LastSharpTurnTick")
-                ? tag.getInt("LastSharpTurnTick")
-                : -10000;
+        this.sharpTurnCooldownTicks = Mth.clamp(
+                tag.getInt("SharpTurnCooldownTicks"),
+                0,
+                SwimCoursePattern.SHARP_TURN_COOLDOWN_TICKS
+        );
     }
 
     private enum SwimState {

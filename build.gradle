@@ -17,7 +17,7 @@ java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 def glowPixelSource = file("src/main/glow/bobbit_worm_glowmask.pixels")
 def generatedGlowMaskDir = layout.buildDirectory.dir("generated/resources/glowMask")
 def generatedGlowMaskFile = generatedGlowMaskDir.map {
-    it.file("assets/womp_womp/textures/entity/bobbit_worm_glowmask.png")
+    it.file("assets/womp_womp/textures/entity/bobbit_worm_glow.png")
 }
 
 sourceSets.main.resources.srcDir(generatedGlowMaskDir)

@@ -591,3 +591,15 @@ The rig exposes OBB intersection and ray-segment query helpers. Vanilla crosshai
 - Swimming propulsion is inhibited while the head is more than 35 degrees away from the selected route heading. During that interval the entity turns in place with zero translation; propulsion resumes only after alignment. The remaining velocity is projected onto the positive head-forward axis, removing lateral and reverse drift.
 - The swim velocity is constrained to the positive forward component of the head direction, discarding lateral and reverse drift before moving the entity.
 - Automated validation covers side-facing and backward-facing head alignment as well as forward-only velocity projection.
+
+
+### 0.3.6: active swimming and complete per-part collision
+
+- Increase active swimming speed and acceleration, shorten idle intervals, and allow routes to continue longer. During turns, forward thrust scales with head-to-route alignment rather than freezing translation until a hard angle threshold is crossed.
+- Use the same authoritative head direction for steering and the synchronized model pose so the worm does not visually face into its own body while translating.
+- Add independent low-amplitude procedural movement to the six feeler joints and the tail-tip spring target. Contact-driven spring deflection remains layered on top of the active movement.
+- Include every one of the 45 model-derived OBBs in block-contact and living-entity collision passes. Living entities are moved away from the creature's surfaces without moving the creature away from them; upward-facing contacts establish grounded state and reset fall distance to support standing on the model.
+- Keep all structural body volumes rigid against external contact. Adjacent structural shell sections are allowed a separate low-strength self-separation correction so neighboring sections do not collapse into one another while remaining articulated.
+- Render the supplied base texture and a separately named bobbit_worm_glow.png overlay. The emissive pass uses the model UVs, full-bright light and a small outward face offset; it is drawn after the base-texture batch.
+
+CI validates compilation, the Blockbench rig and deterministic math checks. Live-client behavior, standing stability on moving surfaces, turn feel, feeler motion and multiplayer contact synchronization still require in-game testing.

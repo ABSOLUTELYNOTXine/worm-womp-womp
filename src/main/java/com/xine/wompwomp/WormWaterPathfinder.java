@@ -16,10 +16,10 @@ import java.util.PriorityQueue;
 import java.util.Set;
 
 public final class WormWaterPathfinder {
-    private static final int GOAL_ATTEMPTS = 6;
-    private static final int MAX_VISITED_NODES = 900;
-    private static final int MAX_HORIZONTAL_RANGE = 18;
-    private static final int MAX_VERTICAL_RANGE = 12;
+    private static final int GOAL_ATTEMPTS = 10;
+    private static final int MAX_VISITED_NODES = 1200;
+    private static final int MAX_HORIZONTAL_RANGE = 20;
+    private static final int MAX_VERTICAL_RANGE = 16;
     private static final double CLEARANCE_HALF_WIDTH = 1.42;
     private static final double CLEARANCE_HALF_HEIGHT = 1.42;
     private static final int[][] NEIGHBORS = createNeighbors();
@@ -40,7 +40,7 @@ public final class WormWaterPathfinder {
                 continue;
             }
 
-            double distance = 8.0 + random.nextDouble() * 7.0;
+            double distance = 10.0 + random.nextDouble() * 8.0;
             Vec3 destination = entity.position().add(direction.normalize().scale(distance));
             BlockPos goal = BlockPos.containing(destination).immutable();
             if (goal.equals(start)

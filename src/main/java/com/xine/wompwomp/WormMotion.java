@@ -50,8 +50,8 @@ public final class WormMotion {
     public void tickServer(BobbitWormEntity entity, boolean swimming) {
         ensureInitialized(entity);
         previousHeading = currentHeading;
-        currentHeading = smoothDirection(currentHeading, entity.getLookAngle(), 0.58);
-        tickSpringJoints();
+        currentHeading = normalizeDirection(entity.getLookAngle());
+        tickSpringJoints(entity, swimming);
 
         double phase = (entity.getUUID().getLeastSignificantBits() & 0xFFFFL) * 0.00017;
         WormShellPhysics.advance(
@@ -195,12 +195,30 @@ public final class WormMotion {
         return SPRING_JOINT_COUNT;
     }
 
-    private void tickSpringJoints() {
+    private void tickSpringJoints(BobbitWormEntity entity, boolean swimming) {
+        double speedActivity = Math.max(0.0, Math.min(1.0, entity.getDeltaMovement().length() / 0.19));
+        double amplitude = swimming ? 0.10 + speedActivity * 0.055 : 0.025;
+        double phaseOffset = (entity.getUUID().getLeastSignificantBits() & 0xFFFFL) * 0.00013;
         for (int i = 0; i < SPRING_JOINT_COUNT; i++) {
             SpringJoint joint = springJoints[i];
-            Vec3 target = i < 6 && (i & 1) == 1
-                    ? springJoints[i - 1].angle.scale(0.55)
-                    : Vec3.ZERO;
+            double phase = entity.tickCount * 0.105 + phaseOffset + (i / 2) * 2.094;
+            Vec3 wave = new Vec3(
+                    Math.sin(phase) * amplitude * 0.55,
+                    Math.sin(phase * 0.74 + 1.3) * amplitude * 0.42,
+                    Math.cos(phase * 0.87 + 0.5) * amplitude * 0.80
+            );
+            Vec3 target;
+            if (i < 6 && (i & 1) == 1) {
+                target = springJoints[i - 1].angle.scale(0.62).add(wave.scale(0.25));
+            } else if (i < 6) {
+                target = wave;
+            } else {
+                target = new Vec3(
+                        Math.sin(phase) * 0.045,
+                        Math.cos(phase * 0.83) * 0.025,
+                        Math.sin(phase * 0.71 + 0.8) * 0.035
+                );
+            }
             SpringState next = stepSpring(
                     joint.angle,
                     joint.velocity,

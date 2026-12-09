@@ -15,7 +15,7 @@ import java.util.Map;
 
 @Mod.EventBusSubscriber(modid = WormWompWomp.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class WormCollisionHandler {
-    private static final int MAX_CORRECTION_PASSES = 4;
+    private static final int MAX_CORRECTION_PASSES = 8;
     private static final double CONTACT_EPSILON = 0.002;
     private static final double SEARCH_RADIUS = 23.0;
 
@@ -102,7 +102,7 @@ public final class WormCollisionHandler {
 
             for (BobbitWormEntity worm : worms) {
                 for (WormHitboxRig.WorldHitbox hitbox : worm.collisionSnapshot().hitboxes()) {
-                    if (hitbox.isFlexible() || !hitbox.bounds().intersects(targetBounds)) {
+                    if (!hitbox.bounds().intersects(targetBounds)) {
                         continue;
                     }
 
@@ -137,16 +137,15 @@ public final class WormCollisionHandler {
             Vec3 velocity = target.getDeltaMovement();
             double inwardVelocity = velocity.dot(best.normal());
             if (inwardVelocity < 0.0) {
-                target.setDeltaMovement(velocity.subtract(best.normal().scale(inwardVelocity)));
+                velocity = velocity.subtract(best.normal().scale(inwardVelocity));
+                target.setDeltaMovement(velocity);
             }
-            if (!best.hitbox().isRigidShell()) {
-                Vec3 wormCorrectionDirection = best.normal().scale(-1.0);
-                best.worm().motion().applyContact(
-                        best.worm(),
-                        best.hitbox().contactNode(),
-                        wormCorrectionDirection.scale(Math.min(best.depth() + CONTACT_EPSILON, 0.20)),
-                        best.hitbox().directionalCompliance(wormCorrectionDirection)
-                );
+            if (best.normal().y > 0.55 && velocity.y <= 0.001) {
+                target.setOnGround(true);
+                target.resetFallDistance();
+                if (velocity.y < 0.0) {
+                    target.setDeltaMovement(velocity.x, 0.0, velocity.z);
+                }
             }
         }
     }

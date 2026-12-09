@@ -62,8 +62,8 @@ public final class WormHitboxRig {
             throw new IllegalStateException("Expected six feeler joints and one flexible tail-tip joint");
         }
         if (complianceFor("seg_03", "seg_03", "shell", PartKind.BODY).lengthSqr() != 0.0
-                || complianceFor("tail", "tail", "base", PartKind.BODY).lengthSqr() == 0.0) {
-            throw new IllegalStateException("Shell cubes must be rigid while non-shell body structures retain their material profiles");
+                || complianceFor("tail", "tail", "base", PartKind.BODY).lengthSqr() != 0.0) {
+            throw new IllegalStateException("All structural body volumes must have block-like zero compliance");
         }
         for (String attachment : new String[]{
                 "feel_1_mid", "feel_1_tip", "feel_2_mid", "feel_2_tip",
@@ -127,7 +127,7 @@ public final class WormHitboxRig {
                 PartKind.FLEXIBLE, new Vec3(0.7, 0.7, 0.7), VolumeType.PHYSICAL,
                 Vec3.ZERO, new Vec3(0.5, 0.5, 0.5), new Quaternionf()
         );
-        if (!shouldSkipSelfPair(first, adjacentBody)
+        if (shouldSkipSelfPair(first, adjacentBody)
                 || shouldSkipSelfPair(feelerMid, otherFeeler)
                 || !shouldSkipSelfPair(feelerMid, feelerTip)
                 || shouldSkipSelfPair(feelerMid, first)
@@ -320,7 +320,7 @@ public final class WormHitboxRig {
             }
             return new Vec3(0.38, 0.30, 0.38);
         }
-        if ("shell".equals(part)) {
+        if (kind == PartKind.BODY) {
             return Vec3.ZERO;
         }
         return switch (segment) {
@@ -393,7 +393,8 @@ public final class WormHitboxRig {
                     double totalMobility = firstMobility + secondMobility;
                     double firstShare = totalMobility <= 1.0E-8 ? 0.5 : firstMobility / totalMobility;
                     double secondShare = totalMobility <= 1.0E-8 ? 0.5 : secondMobility / totalMobility;
-                    double correction = Math.min(0.24, overlap.depth() + CONTACT_EPSILON);
+                    double correctionLimit = first.isRigidShell() && second.isRigidShell() ? 0.08 : 0.24;
+                    double correction = Math.min(correctionLimit, overlap.depth() + CONTACT_EPSILON);
                     Vec3 firstCorrection = overlap.normal().scale(-correction * firstShare);
                     Vec3 secondCorrection = overlap.normal().scale(correction * secondShare);
                     motion.applyContact(entity, first.contactNode(), firstCorrection, firstCompliance);
@@ -444,6 +445,9 @@ public final class WormHitboxRig {
 
     private static boolean shouldSkipSelfPair(WorldHitbox first, WorldHitbox second) {
         if (first.kind() == PartKind.BODY && second.kind() == PartKind.BODY) {
+            if (first.isRigidShell() && second.isRigidShell()) {
+                return first.segmentIndex() == second.segmentIndex();
+            }
             return Math.abs(first.segmentIndex() - second.segmentIndex()) <= 1;
         }
 
@@ -510,9 +514,6 @@ public final class WormHitboxRig {
         Map<Integer, BlockContact> deepestByNode = new HashMap<>();
         Map<String, BlockContact> flexibleContacts = new HashMap<>();
         for (WorldHitbox hitbox : transformPhysical(entity, 1.0F)) {
-            if (hitbox.kind() == PartKind.DETAIL) {
-                continue;
-            }
             AABB bounds = hitbox.bounds();
             int minX = net.minecraft.util.Mth.floor(bounds.minX);
             int minY = net.minecraft.util.Mth.floor(bounds.minY);
@@ -787,7 +788,7 @@ public final class WormHitboxRig {
         }
 
         public boolean isRigidShell() {
-            return kind == PartKind.BODY && "shell".equals(part);
+            return kind == PartKind.BODY;
         }
 
         public Vec3 attachmentPivot() {

@@ -15,6 +15,7 @@ public final class ModelValidationMain {
 
     public static void main(String[] args) throws IOException {
         WormGeometry.validate();
+        validateCrawlFrameGeometry();
         validateGlowFaceRouting();
         WormHitboxRig.validate();
         WormHitboxRig.validateSelfCollisionMath();
@@ -622,6 +623,34 @@ public final class ModelValidationMain {
             snapshot.hitboxes().add(null);
             throw new IllegalStateException("Collision snapshot hitbox list is mutable");
         } catch (UnsupportedOperationException expected) {
+        }
+    }
+
+    private static void validateCrawlFrameGeometry() {
+        WormGeometry.Bone head = WormGeometry.findBone("head");
+        if (head == null) {
+            throw new IllegalStateException("Missing head bone for seafloor frame validation");
+        }
+        WormGeometry.Cube shell = null;
+        for (WormGeometry.Cube cube : head.cubes()) {
+            if ("shell".equals(cube.name())) {
+                shell = cube;
+                break;
+            }
+        }
+        if (shell == null) {
+            throw new IllegalStateException("Missing head shell for seafloor frame validation");
+        }
+
+        double verticalHalfExtentAfterRoll = Math.abs(shell.to().x - shell.from().x) / 32.0;
+        double horizontalHalfExtentAfterRoll = Math.abs(shell.to().z - shell.from().z) / 32.0;
+        if (WormSeafloorPathfinder.CRAWL_BODY_HALF_HEIGHT < verticalHalfExtentAfterRoll
+                || WormSeafloorPathfinder.CRAWL_BODY_HALF_WIDTH < horizontalHalfExtentAfterRoll
+                || WormSeafloorPathfinder.CRAWL_CLEARANCE_HEIGHT
+                        - WormSeafloorPathfinder.CRAWL_BODY_HALF_HEIGHT < 0.05) {
+            throw new IllegalStateException(
+                    "Crawl floor anchor and clearance no longer fit the rolled Blockbench shell dimensions"
+            );
         }
     }
 

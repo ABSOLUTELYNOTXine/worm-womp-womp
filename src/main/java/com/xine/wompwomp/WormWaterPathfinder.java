@@ -164,26 +164,28 @@ public final class WormWaterPathfinder {
     }
 
     static double calculateStepCost(int previousDirection, int nextDirection) {
-        int[] offset = NEIGHBORS[nextDirection];
+        int[] previous = previousDirection < 0 ? null : NEIGHBORS[previousDirection];
+        return calculateStepCost(previous, NEIGHBORS[nextDirection]);
+    }
+
+    static double calculateStepCost(int[] previous, int[] offset) {
         double distance = Math.sqrt(
                 offset[0] * offset[0] + offset[1] * offset[1] + offset[2] * offset[2]
         );
         double verticalCost = Math.abs(offset[1]) * VERTICAL_STEP_COST;
         double turnCost = 0.0;
 
-        if (previousDirection >= 0) {
-            int[] previous = NEIGHBORS[previousDirection];
+        if (previous != null) {
             double previousLength = Math.sqrt(
                     previous[0] * previous[0]
                             + previous[1] * previous[1]
                             + previous[2] * previous[2]
             );
-            double nextLength = distance;
             double alignment = (
                     previous[0] * offset[0]
                             + previous[1] * offset[1]
                             + previous[2] * offset[2]
-            ) / (previousLength * nextLength);
+            ) / (previousLength * distance);
             turnCost = TURN_COST * (1.0 - Math.max(-1.0, Math.min(1.0, alignment)));
         }
 

@@ -32,7 +32,8 @@ public final class BobbitWormEntity extends WaterAnimal {
     private int swimPathSegment;
     private double swimPathProgress;
     private Vec3 swimCourseHeading = Vec3.ZERO;
-    private Vec3 swimBaseHeading = Vec3.ZERO;
+    private int swimRouteSequence;
+    private int sharpTurnCooldownTicks;
     private int blockedTicks;
     private float yawVelocity;
     private float pitchVelocity;
@@ -69,6 +70,9 @@ public final class BobbitWormEntity extends WaterAnimal {
             return;
         }
 
+        if (this.sharpTurnCooldownTicks > 0) {
+            this.sharpTurnCooldownTicks--;
+        }
         this.tickSwimBehavior();
         this.motion.tickServer(this, this.swimState == SwimState.SWIMMING);
         WormHitboxRig.resolveSelfContacts(this, this.motion);
@@ -163,20 +167,19 @@ public final class BobbitWormEntity extends WaterAnimal {
             preferredCourse = new Vec3(-Math.sin(yaw), 0.0, Math.cos(yaw));
         }
         preferredCourse = preferredCourse.normalize();
-        if (this.swimBaseHeading.lengthSqr() < 1.0E-6) {
-            this.swimBaseHeading = preferredCourse;
-        }
-
-        Vec3 desiredCourse = SwimCoursePattern.desiredHeading(
-                this.swimBaseHeading,
+        int routeSequence = this.swimRouteSequence;
+        SwimCoursePattern.CourseChoice courseChoice = SwimCoursePattern.chooseNextCourse(
+                preferredCourse,
                 this.tickCount,
-                this.getUUID().getLeastSignificantBits()
+                this.getUUID().getLeastSignificantBits(),
+                routeSequence,
+                this.sharpTurnCooldownTicks
         );
         List<Vec3> route = WormWaterPathfinder.findPath(
                 this,
                 this.random,
                 preferredCourse,
-                desiredCourse
+                courseChoice.heading()
         );
         if (route.size() < 2) {
             this.swimPath = List.of();
@@ -185,6 +188,11 @@ public final class BobbitWormEntity extends WaterAnimal {
             this.swimPathProgress = 0.0;
             this.swimTarget = null;
             return false;
+        }
+
+        this.swimRouteSequence = routeSequence + 1;
+        if (courseChoice.sharpTurn()) {
+            this.sharpTurnCooldownTicks = SwimCoursePattern.SHARP_TURN_COOLDOWN_TICKS;
         }
 
         this.swimPath = route;
@@ -338,6 +346,8 @@ public final class BobbitWormEntity extends WaterAnimal {
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         tag.putInt("StateTicks", this.stateTicks);
+        tag.putInt("SwimRouteSequence", this.swimRouteSequence);
+        tag.putInt("SharpTurnCooldownTicks", this.sharpTurnCooldownTicks);
     }
 
     @Override
@@ -352,7 +362,12 @@ public final class BobbitWormEntity extends WaterAnimal {
         this.swimPathProgress = 0.0;
         this.blockedTicks = 0;
         this.swimCourseHeading = Vec3.ZERO;
-        this.swimBaseHeading = Vec3.ZERO;
+        this.swimRouteSequence = Math.max(0, tag.getInt("SwimRouteSequence"));
+        this.sharpTurnCooldownTicks = Mth.clamp(
+                tag.getInt("SharpTurnCooldownTicks"),
+                0,
+                SwimCoursePattern.SHARP_TURN_COOLDOWN_TICKS
+        );
     }
 
     private enum SwimState {

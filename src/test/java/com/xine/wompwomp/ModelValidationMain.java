@@ -279,55 +279,104 @@ public final class ModelValidationMain {
 
     private static void validateNaturalCoursePattern() {
         long seed = 0x1234L;
-        double minimumAngle = Double.POSITIVE_INFINITY;
-        double maximumAngle = Double.NEGATIVE_INFINITY;
-        double maximumStep = 0.0;
-        double previousAngle = SwimCoursePattern.wanderAngle(0L, seed);
+        Vec3 heading = new Vec3(0.0, 0.0, 1.0);
+        int sharpTurnCooldownTicks = 0;
+        int sharpTurns = 0;
+        int ordinaryTurns = 0;
+        int gentleCorrections = 0;
+        int positiveTurns = 0;
+        int negativeTurns = 0;
 
-        for (long tick = 10L; tick <= 2400L; tick += 10L) {
-            double angle = SwimCoursePattern.wanderAngle(tick, seed);
-            minimumAngle = Math.min(minimumAngle, angle);
-            maximumAngle = Math.max(maximumAngle, angle);
-            maximumStep = Math.max(maximumStep, Math.abs(angle - previousAngle));
-            previousAngle = angle;
+        for (int route = 0; route < 400; route++) {
+            int tick = route * 115;
+            sharpTurnCooldownTicks = Math.max(0, sharpTurnCooldownTicks - (route == 0 ? 0 : 115));
+            SwimCoursePattern.CourseChoice choice = SwimCoursePattern.chooseNextCourse(
+                    heading,
+                    tick,
+                    seed,
+                    route,
+                    sharpTurnCooldownTicks
+            );
+            double angleDegrees = Math.toDegrees(choice.turnAngle());
+            double absoluteAngle = Math.abs(angleDegrees);
+
+            if (choice.sharpTurn()) {
+                if (sharpTurnCooldownTicks > 0
+                        || absoluteAngle < 24.0
+                        || absoluteAngle > 42.0) {
+                    throw new IllegalStateException("A sharp course change ignored its angle range or cooldown");
+                }
+                sharpTurnCooldownTicks = SwimCoursePattern.SHARP_TURN_COOLDOWN_TICKS;
+                sharpTurns++;
+            } else if (absoluteAngle > 17.0) {
+                throw new IllegalStateException("An ordinary course correction became an unintended sharp turn");
+            }
+
+            if (absoluteAngle <= 3.5) {
+                gentleCorrections++;
+            } else if (!choice.sharpTurn() && absoluteAngle >= 7.0) {
+                ordinaryTurns++;
+            }
+            if (angleDegrees > 0.0) {
+                positiveTurns++;
+            } else if (angleDegrees < 0.0) {
+                negativeTurns++;
+            }
+            heading = choice.heading();
         }
 
-        if (minimumAngle > Math.toRadians(-10.0)
-                || maximumAngle < Math.toRadians(10.0)
-                || maximumAngle - minimumAngle < Math.toRadians(25.0)
-                || maximumStep > Math.toRadians(4.0)) {
-            throw new IllegalStateException("The exploratory course must meander in both directions without abrupt heading changes");
+        if (sharpTurns < 8
+                || sharpTurns > 40
+                || ordinaryTurns < 70
+                || gentleCorrections < 180
+                || positiveTurns < 100
+                || negativeTurns < 100) {
+            throw new IllegalStateException(
+                    "Course selection must favor small corrections, retain ordinary turns and use sharp turns sparingly in both directions"
+            );
         }
 
         Vec3 start = new Vec3(2.0, 24.0, -4.0);
         Vec3 initialHeading = new Vec3(0.0, 0.0, 1.0);
-        Vec3 finalHeading = SwimCoursePattern.desiredHeading(initialHeading, 800L, seed);
+        SwimCoursePattern.CourseChoice sharpChoice = SwimCoursePattern.chooseNextCourse(
+                initialHeading,
+                1725L,
+                seed,
+                15,
+                0
+        );
+        if (!sharpChoice.sharpTurn()) {
+            throw new IllegalStateException("The deterministic sharp-turn validation case did not select a sharp turn");
+        }
+
         List<Vec3> curve = SwimCoursePattern.createCurve(
                 start,
                 initialHeading,
-                finalHeading,
+                sharpChoice.heading(),
                 18.0
         );
         if (curve.size() != 6
                 || curve.get(0).distanceTo(start) > 1.0E-8
                 || Math.abs(curve.get(5).y - start.y) > 1.0E-8) {
-            throw new IllegalStateException("The meandering swim curve has an invalid shape or changes altitude");
+            throw new IllegalStateException("The course-change curve has an invalid shape or changes altitude");
         }
 
         Vec3 firstTangent = curve.get(1).subtract(curve.get(0)).normalize();
         Vec3 lastTangent = curve.get(5).subtract(curve.get(4)).normalize();
         Vec3 chordMidpoint = curve.get(0).lerp(curve.get(5), 0.5);
         if (firstTangent.dot(initialHeading) < 0.98
-                || lastTangent.dot(finalHeading) < 0.98
+                || lastTangent.dot(sharpChoice.heading()) < 0.98
                 || curve.get(2).distanceTo(chordMidpoint) < 0.35) {
-            throw new IllegalStateException("The swim path must start and end tangentially while following a visible broad curve");
+            throw new IllegalStateException("A sharp course change lost its endpoint tangents or visible curvature");
         }
 
         for (int i = 1; i < curve.size(); i++) {
             Vec3 segmentDirection = curve.get(i).subtract(curve.get(i - 1)).normalize();
             if (Math.abs(curve.get(i).y - curve.get(0).y) > 1.0E-8
-                    || segmentDirection.dot(curve.get(i - 1).subtract(curve.get(Math.max(0, i - 2))).normalize()) < 0.90 && i > 1) {
-                throw new IllegalStateException("The meandering route introduced altitude drift or a sharp corner");
+                    || (i > 1 && segmentDirection.dot(
+                            curve.get(i - 1).subtract(curve.get(i - 2)).normalize()
+                    ) < 0.90)) {
+                throw new IllegalStateException("The course-change curve introduced altitude drift or a sharp corner");
             }
         }
     }

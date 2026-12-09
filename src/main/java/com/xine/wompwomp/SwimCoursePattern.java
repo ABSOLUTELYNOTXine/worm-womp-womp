@@ -6,34 +6,52 @@ import java.util.ArrayList;
 import java.util.List;
 
 public final class SwimCoursePattern {
-    private static final double MAX_WANDER_ANGLE = Math.toRadians(38.0);
-    private static final double PRIMARY_NOISE_RATE = 0.0032;
-    private static final double SECONDARY_NOISE_RATE = 0.0085;
+    public static final int SHARP_TURN_COOLDOWN_TICKS = 700;
+
+    private static final double SHARP_TURN_CHANCE = 0.075;
+    private static final double ORDINARY_TURN_CHANCE = 0.34;
     private static final int CURVE_STEPS = 5;
 
     private SwimCoursePattern() {
     }
 
-    public static double wanderAngle(long tick, long entitySeed) {
-        double phase = (entitySeed & 0xFFFFL) * 0.00011;
-        double primary = WormMotion.smoothNoise(tick * PRIMARY_NOISE_RATE + phase);
-        double secondary = WormMotion.smoothNoise(
-                tick * SECONDARY_NOISE_RATE + phase * 1.37 + 17.3
-        );
-        double combined = primary * 0.82 + secondary * 0.18;
-        return MAX_WANDER_ANGLE * Math.max(-1.0, Math.min(1.0, combined));
-    }
+    public static CourseChoice chooseNextCourse(
+            Vec3 currentHeading,
+            long tick,
+            long entitySeed,
+            int routeSequence,
+            int sharpTurnCooldownRemaining
+    ) {
+        double category = sample(entitySeed, routeSequence, 0x243F6A8885A308D3L);
+        double sign = sample(entitySeed, routeSequence, 0x13198A2E03707344L) < 0.5 ? -1.0 : 1.0;
+        boolean sharpTurn = sharpTurnCooldownRemaining <= 0
+                && category < SHARP_TURN_CHANCE;
 
-    public static Vec3 desiredHeading(Vec3 baseHeading, long tick, long entitySeed) {
-        Vec3 base = horizontal(baseHeading);
-        double angle = wanderAngle(tick, entitySeed);
-        double cosine = Math.cos(angle);
-        double sine = Math.sin(angle);
-        return new Vec3(
+        double turnAngle;
+        if (sharpTurn) {
+            double magnitude = 24.0 + sample(entitySeed, routeSequence, 0xA4093822299F31D0L) * 18.0;
+            turnAngle = Math.toRadians(magnitude) * sign;
+        } else if (category < ORDINARY_TURN_CHANCE) {
+            double magnitude = 7.0 + sample(entitySeed, routeSequence, 0x082EFA98EC4E6C89L) * 10.0;
+            turnAngle = Math.toRadians(magnitude) * sign;
+        } else {
+            double phase = (entitySeed & 0xFFFFL) * 0.00011;
+            double slowDrift = WormMotion.smoothNoise(tick * 0.0015 + phase) * Math.toRadians(2.4);
+            double localVariation = (sample(entitySeed, routeSequence, 0x452821E638D01377L) - 0.5)
+                    * Math.toRadians(1.0);
+            turnAngle = slowDrift + localVariation;
+        }
+
+        Vec3 base = horizontal(currentHeading);
+        double cosine = Math.cos(turnAngle);
+        double sine = Math.sin(turnAngle);
+        Vec3 heading = new Vec3(
                 base.x * cosine - base.z * sine,
                 0.0,
                 base.x * sine + base.z * cosine
         ).normalize();
+
+        return new CourseChoice(heading, turnAngle, sharpTurn);
     }
 
     public static List<Vec3> createCurve(
@@ -71,11 +89,24 @@ public final class SwimCoursePattern {
         return List.copyOf(points);
     }
 
+    private static double sample(long entitySeed, int routeSequence, long salt) {
+        long value = entitySeed
+                ^ (0x9E3779B97F4A7C15L * (routeSequence + 1L))
+                ^ salt;
+        value = (value ^ (value >>> 30)) * 0xBF58476D1CE4E5B9L;
+        value = (value ^ (value >>> 27)) * 0x94D049BB133111EBL;
+        value ^= value >>> 31;
+        return (value >>> 11) * 0x1.0p-53;
+    }
+
     private static Vec3 horizontal(Vec3 direction) {
         Vec3 result = new Vec3(direction.x, 0.0, direction.z);
         if (result.lengthSqr() < 1.0E-8) {
             return new Vec3(0.0, 0.0, 1.0);
         }
         return result.normalize();
+    }
+
+    public record CourseChoice(Vec3 heading, double turnAngle, boolean sharpTurn) {
     }
 }

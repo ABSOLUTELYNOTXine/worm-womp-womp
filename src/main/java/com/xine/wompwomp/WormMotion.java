@@ -662,7 +662,7 @@ public final class WormMotion {
     }
 
     public static Vec3 dorsalDirection(Vec3 forward, double blend) {
-        return rotate(new Vec3(1.0, 0.0, 0.0), bellyUpRotation(forward, blend));
+        return rotate(new Vec3(0.84654718, 0.00000000, 0.53231370), bellyUpRotation(forward, blend));
     }
 
     private static Quaternionf rollDorsalSideUp(
@@ -679,7 +679,7 @@ public final class WormMotion {
         }
 
         projectedUp = projectedUp.normalize();
-        Vec3 dorsal = rotate(new Vec3(1.0, 0.0, 0.0), baseRotation);
+        Vec3 dorsal = rotate(new Vec3(0.84654718, 0.00000000, 0.53231370), baseRotation);
         dorsal = dorsal.subtract(axis.scale(dorsal.dot(axis)));
         if (dorsal.lengthSqr() < 1.0E-8) {
             return new Quaternionf(baseRotation);

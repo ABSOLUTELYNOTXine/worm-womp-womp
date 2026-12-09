@@ -307,7 +307,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
         if (face == null) {
             return;
         }
-        double normalDotCameraForward = 0.0;
+        double normalDotTowardCamera = 0.0;
         if (WormGeometry.isEmissiveFace(boneName, cubeName, faceName)) {
             normalDotCameraForward = cameraFacingDot(poseStack, normal);
         }
@@ -315,7 +315,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
                 boneName,
                 cubeName,
                 faceName,
-                normalDotCameraForward,
+                normalDotTowardCamera,
                 emissive
         )) {
             return;

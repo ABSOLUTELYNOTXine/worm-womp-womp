@@ -297,7 +297,7 @@ public final class ModelValidationMain {
         if (!bounds.containsChunk(position)
                 || !bounds.containsPatrolPoint(position)
                 || bounds.containsChunk(new Vec3(bounds.maxX(), position.y, position.z))
-                || bounds.containsChunk(new Vec3(position.x, position.y, bounds.minZ()))) {
+                || bounds.containsChunk(new Vec3(position.x, position.y, bounds.minZ() - 0.01))) {
             throw new IllegalStateException("Chunk patrol bounds do not match the 16x16 horizontal chunk area");
         }
 

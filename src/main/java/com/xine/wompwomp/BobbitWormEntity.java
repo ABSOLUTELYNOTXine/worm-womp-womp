@@ -32,6 +32,7 @@ public final class BobbitWormEntity extends WaterAnimal {
     private int swimPathSegment;
     private double swimPathProgress;
     private Vec3 swimCourseHeading = Vec3.ZERO;
+    private Vec3 swimBaseHeading = Vec3.ZERO;
     private int blockedTicks;
     private float yawVelocity;
     private float pitchVelocity;
@@ -157,11 +158,25 @@ public final class BobbitWormEntity extends WaterAnimal {
             Vec3 look = this.getLookAngle();
             preferredCourse = new Vec3(look.x, 0.0, look.z);
         }
+        if (preferredCourse.lengthSqr() < 1.0E-6) {
+            double yaw = Math.toRadians(this.getYRot());
+            preferredCourse = new Vec3(-Math.sin(yaw), 0.0, Math.cos(yaw));
+        }
+        preferredCourse = preferredCourse.normalize();
+        if (this.swimBaseHeading.lengthSqr() < 1.0E-6) {
+            this.swimBaseHeading = preferredCourse;
+        }
 
+        Vec3 desiredCourse = SwimCoursePattern.desiredHeading(
+                this.swimBaseHeading,
+                this.tickCount,
+                this.getUUID().getLeastSignificantBits()
+        );
         List<Vec3> route = WormWaterPathfinder.findPath(
                 this,
                 this.random,
-                preferredCourse
+                preferredCourse,
+                desiredCourse
         );
         if (route.size() < 2) {
             this.swimPath = List.of();
@@ -337,6 +352,7 @@ public final class BobbitWormEntity extends WaterAnimal {
         this.swimPathProgress = 0.0;
         this.blockedTicks = 0;
         this.swimCourseHeading = Vec3.ZERO;
+        this.swimBaseHeading = Vec3.ZERO;
     }
 
     private enum SwimState {

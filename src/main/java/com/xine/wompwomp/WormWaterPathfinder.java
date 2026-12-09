@@ -36,23 +36,40 @@ public final class WormWaterPathfinder {
     public static List<Vec3> findPath(
             BobbitWormEntity entity,
             RandomSource random,
-            Vec3 preferredCourse
+            Vec3 preferredCourse,
+            Vec3 desiredCourse
     ) {
-        BlockPos start = BlockPos.containing(entity.position()).immutable();
+        Vec3 startPosition = entity.position();
+        BlockPos start = BlockPos.containing(startPosition).immutable();
         Vec3 forward = horizontalDirection(preferredCourse, entity);
+        Vec3 intendedHeading = horizontalDirection(desiredCourse, entity);
+        double distance = 17.0 + random.nextDouble() * 3.0;
+
+        List<Vec3> naturalCurve = SwimCoursePattern.createCurve(
+                startPosition,
+                forward,
+                intendedHeading,
+                distance
+        );
+        if (isCurveNavigable(entity, naturalCurve)) {
+            return naturalCurve;
+        }
+
         Vec3 right = new Vec3(-forward.z, 0.0, forward.x);
-
         for (int attempt = 0; attempt < GOAL_ATTEMPTS; attempt++) {
-            double smallVariation = attempt == 0
-                    ? (random.nextDouble() - 0.5) * 2.0
-                    : (random.nextDouble() - 0.5) * 1.5;
-            double turnAngle = Math.toRadians(GOAL_TURN_OFFSETS[attempt] + smallVariation);
-            Vec3 horizontal = forward.scale(Math.cos(turnAngle))
-                    .add(right.scale(Math.sin(turnAngle)));
-            double distance = 17.0 + random.nextDouble() * 3.0;
-            Vec3 destination = entity.position().add(horizontal.normalize().scale(distance));
-            BlockPos goal = BlockPos.containing(destination).immutable();
+            double turnAngle = Math.toRadians(GOAL_TURN_OFFSETS[attempt]);
+            Vec3 candidateHeading = intendedHeading.scale(Math.cos(turnAngle))
+                    .add(new Vec3(-intendedHeading.z, 0.0, intendedHeading.x).scale(Math.sin(turnAngle)))
+                    .normalize();
+            Vec3 goalDirection = forward.add(candidateHeading);
+            if (goalDirection.lengthSqr() < 1.0E-8) {
+                goalDirection = forward;
+            } else {
+                goalDirection = goalDirection.normalize();
+            }
 
+            Vec3 destination = startPosition.add(goalDirection.scale(distance));
+            BlockPos goal = BlockPos.containing(destination).immutable();
             if (goal.equals(start) || goal.getY() != start.getY() || !isNavigable(entity, goal)) {
                 continue;
             }
@@ -63,6 +80,20 @@ public final class WormWaterPathfinder {
             }
         }
         return List.of();
+    }
+
+    private static boolean isCurveNavigable(BobbitWormEntity entity, List<Vec3> curve) {
+        if (curve.size() < 2) {
+            return false;
+        }
+        for (int i = 1; i < curve.size(); i++) {
+            Vec3 start = curve.get(i - 1);
+            Vec3 end = curve.get(i);
+            if (!isNavigable(entity, end) || !clearCorridor(entity, start, end)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static Vec3 horizontalDirection(Vec3 preferredCourse, BobbitWormEntity entity) {

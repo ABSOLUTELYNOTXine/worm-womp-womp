@@ -22,6 +22,7 @@ public final class ModelValidationMain {
         validateFlexibleContactTorque();
         validateSmoothMovement();
         validatePathFollowing();
+        validateNaturalCoursePattern();
         validateShellPhysics();
         validateHeadTurnSafety();
         if (WormMotion.springJointCount() != 7) {
@@ -273,6 +274,61 @@ public final class ModelValidationMain {
         );
         if (!nearEnd.complete()) {
             throw new IllegalStateException("The route follower did not recognize the end of its path");
+        }
+    }
+
+    private static void validateNaturalCoursePattern() {
+        long seed = 0x1234L;
+        double minimumAngle = Double.POSITIVE_INFINITY;
+        double maximumAngle = Double.NEGATIVE_INFINITY;
+        double maximumStep = 0.0;
+        double previousAngle = SwimCoursePattern.wanderAngle(0L, seed);
+
+        for (long tick = 10L; tick <= 2400L; tick += 10L) {
+            double angle = SwimCoursePattern.wanderAngle(tick, seed);
+            minimumAngle = Math.min(minimumAngle, angle);
+            maximumAngle = Math.max(maximumAngle, angle);
+            maximumStep = Math.max(maximumStep, Math.abs(angle - previousAngle));
+            previousAngle = angle;
+        }
+
+        if (minimumAngle > Math.toRadians(-10.0)
+                || maximumAngle < Math.toRadians(10.0)
+                || maximumAngle - minimumAngle < Math.toRadians(25.0)
+                || maximumStep > Math.toRadians(4.0)) {
+            throw new IllegalStateException("The exploratory course must meander in both directions without abrupt heading changes");
+        }
+
+        Vec3 start = new Vec3(2.0, 24.0, -4.0);
+        Vec3 initialHeading = new Vec3(0.0, 0.0, 1.0);
+        Vec3 finalHeading = SwimCoursePattern.desiredHeading(initialHeading, 800L, seed);
+        List<Vec3> curve = SwimCoursePattern.createCurve(
+                start,
+                initialHeading,
+                finalHeading,
+                18.0
+        );
+        if (curve.size() != 6
+                || curve.get(0).distanceTo(start) > 1.0E-8
+                || Math.abs(curve.get(5).y - start.y) > 1.0E-8) {
+            throw new IllegalStateException("The meandering swim curve has an invalid shape or changes altitude");
+        }
+
+        Vec3 firstTangent = curve.get(1).subtract(curve.get(0)).normalize();
+        Vec3 lastTangent = curve.get(5).subtract(curve.get(4)).normalize();
+        Vec3 chordMidpoint = curve.get(0).lerp(curve.get(5), 0.5);
+        if (firstTangent.dot(initialHeading) < 0.98
+                || lastTangent.dot(finalHeading) < 0.98
+                || curve.get(2).distanceTo(chordMidpoint) < 0.35) {
+            throw new IllegalStateException("The swim path must start and end tangentially while following a visible broad curve");
+        }
+
+        for (int i = 1; i < curve.size(); i++) {
+            Vec3 segmentDirection = curve.get(i).subtract(curve.get(i - 1)).normalize();
+            if (Math.abs(curve.get(i).y - curve.get(0).y) > 1.0E-8
+                    || segmentDirection.dot(curve.get(i - 1).subtract(curve.get(Math.max(0, i - 2))).normalize()) < 0.90 && i > 1) {
+                throw new IllegalStateException("The meandering route introduced altitude drift or a sharp corner");
+            }
         }
     }
 

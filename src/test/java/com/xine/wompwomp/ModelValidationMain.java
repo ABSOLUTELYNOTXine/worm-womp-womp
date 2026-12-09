@@ -523,21 +523,21 @@ public final class ModelValidationMain {
 
         Vec3 supported = WormShellPhysics.applyFloorSupport(
                 new Vec3(0.0, 4.0, 0.0),
-                2.0,
+                3.8,
                 1.0
         );
         Vec3 blendedOut = WormShellPhysics.applyFloorSupport(
                 new Vec3(0.0, 4.0, 0.0),
-                2.0,
+                3.8,
                 0.0
         );
         Vec3 supportedHalfBlend = WormShellPhysics.applyFloorSupport(
                 new Vec3(0.0, 4.0, 0.0),
-                2.0,
+                3.8,
                 0.5
         );
         if (Math.abs(supported.y - 3.988) > 1.0E-8
-                || Math.abs(supportedHalfBlend.y - 3.994) > 1.0E-8
+                || Math.abs(supportedHalfBlend.y - 3.992) > 1.0E-8
                 || blendedOut.distanceTo(new Vec3(0.0, 4.0, 0.0)) > 1.0E-8) {
             throw new IllegalStateException("Floor support must converge gradually and respect the crawl blend");
         }

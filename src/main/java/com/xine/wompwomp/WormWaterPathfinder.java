@@ -89,7 +89,7 @@ public final class WormWaterPathfinder {
             Vec3 end = curve.get(i);
             if (!bounds.containsChunk(end)
                     || (i > 1 && !bounds.containsPatrolPoint(end))
-                    || !isNavigable(entity, end)
+                    || !isNavigableWithinChunk(entity, end, bounds)
                     || !clearCorridor(entity, start, end, bounds)) {
                 return false;
             }
@@ -112,6 +112,21 @@ public final class WormWaterPathfinder {
             forward = new Vec3(-Math.sin(yaw), 0.0, Math.cos(yaw));
         }
         return forward.normalize();
+    }
+
+    public static boolean isNavigableWithinChunk(
+            BobbitWormEntity entity,
+            Vec3 position,
+            ChunkPatrol.Bounds bounds
+    ) {
+        if (!bounds.containsChunk(position)) {
+            return false;
+        }
+        BlockPos blockPos = BlockPos.containing(position);
+        if (!isWater(entity, blockPos)) {
+            return false;
+        }
+        return !bounds.containsPatrolPoint(position) || hasClearance(entity, position);
     }
 
     public static boolean isNavigable(BobbitWormEntity entity, Vec3 position) {
@@ -255,7 +270,7 @@ public final class WormWaterPathfinder {
         Vec3 end = center(to);
         for (int sample = 1; sample < 3; sample++) {
             Vec3 point = start.lerp(end, sample / 3.0);
-            if (!bounds.containsChunk(point) || !isNavigable(entity, point)) {
+            if (!isNavigableWithinChunk(entity, point, bounds)) {
                 return false;
             }
         }
@@ -316,7 +331,7 @@ public final class WormWaterPathfinder {
             Vec3 point = start.lerp(end, i / (double) samples);
             if (!bounds.containsChunk(point)
                     || (i > 1 && !bounds.containsPatrolPoint(point))
-                    || !isNavigable(entity, point)) {
+                    || !isNavigableWithinChunk(entity, point, bounds)) {
                 return false;
             }
         }

@@ -91,6 +91,20 @@ public final class WormWaterPathfinder {
         return isWater(entity, position) && hasClearance(entity, center(position));
     }
 
+    private static boolean isNavigableCached(
+            BobbitWormEntity entity,
+            BlockPos position,
+            Map<BlockPos, Boolean> cache
+    ) {
+        Boolean known = cache.get(position);
+        if (known != null) {
+            return known;
+        }
+        boolean navigable = isNavigable(entity, position);
+        cache.put(position.immutable(), navigable);
+        return navigable;
+    }
+
     private static boolean isWater(BobbitWormEntity entity, BlockPos position) {
         return entity.level().getFluidState(position).is(FluidTags.WATER);
     }
@@ -114,6 +128,7 @@ public final class WormWaterPathfinder {
         Map<SearchState, Double> costs = new HashMap<>();
         Map<SearchState, SearchState> parents = new HashMap<>();
         Set<SearchState> closed = new HashSet<>();
+        Map<BlockPos, Boolean> navigabilityCache = new HashMap<>();
         SearchState startState = new SearchState(start, -1);
 
         costs.put(startState, 0.0);
@@ -143,7 +158,7 @@ public final class WormWaterPathfinder {
                 if (Math.max(dx, dz) > MAX_HORIZONTAL_RANGE
                         || dy > MAX_VERTICAL_RANGE
                         || closed.contains(new SearchState(next, directionIndex))
-                        || !isNavigable(entity, next)
+                        || !isNavigableCached(entity, next, navigabilityCache)
                         || !clearStep(entity, currentState.position(), next)) {
                     continue;
                 }

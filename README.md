@@ -40,7 +40,7 @@ The first prototype establishes the creature in the world as a swimming entity.
 - The three paper-thin feeler tips render only the side facing the camera in both the base and emissive passes; the opposite side is not submitted through the near-side texture
 - The six selected tip faces receive full-bright emission with a wider exterior offset than the base surface, avoiding a second visible layer between the two sides
 - Seafloor locomotion uses a separate terrain-aware route planner and a slower crawling gait. The head follows sampled collision-shape surfaces, and each articulated body node progressively settles to the local seafloor height with link constraints re-applied after support correction
-- The creature gradually rolls its dorsal side, including all three feeler groups, upward as it transitions from swimming to crawling. The roll completes in about 15 ticks and is synchronized with continuously blended shell and feeler gait waves
+- The creature gradually rolls its dorsal side, including all three feeler groups, upward as it transitions from swimming to crawling. The roll completes in about 20 ticks and is synchronized with continuously blended shell and feeler gait waves
 - Verified rail pivots and feeler-tip pivot continuity at startup
 - No authored animation clips, keyframes or canned movement sequences
 

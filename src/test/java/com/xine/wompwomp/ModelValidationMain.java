@@ -27,6 +27,7 @@ public final class ModelValidationMain {
         validateShellPhysics();
         validateCrawlShellPhysics();
         validateBellyUpOrientation();
+        validateSeafloorPlanningMath();
         validateHeadTurnSafety();
         if (WormMotion.springJointCount() != 7) {
             throw new IllegalStateException("Expected six independently simulated feeler joints and a spring tail tip");
@@ -561,6 +562,23 @@ public final class ModelValidationMain {
                         "Crawl orientation must progressively roll the three-feeler dorsal side onto the creature's upper side"
                 );
             }
+        }
+    }
+
+    private static void validateSeafloorPlanningMath() {
+        WormSeafloorPathfinder.FloorSample sample =
+                new WormSeafloorPathfinder.FloorSample(-2, 4, 62.0);
+        Vec3 anchor = sample.anchor();
+        if (Math.abs(anchor.x + 1.5) > 1.0E-8
+                || Math.abs(anchor.z - 4.5) > 1.0E-8
+                || Math.abs(anchor.y - 63.58) > 1.0E-8) {
+            throw new IllegalStateException("Seafloor anchor does not preserve the sampled collision-shape surface");
+        }
+        if (!WormSeafloorPathfinder.canTraverseSurfaceChange(62.0, 62.95)
+                || !WormSeafloorPathfinder.canTraverseSurfaceChange(62.0, 60.95)
+                || WormSeafloorPathfinder.canTraverseSurfaceChange(62.0, 63.06)
+                || WormSeafloorPathfinder.canTraverseSurfaceChange(62.0, Double.NaN)) {
+            throw new IllegalStateException("Seafloor routing must allow gradual slopes and reject abrupt ledges");
         }
     }
 

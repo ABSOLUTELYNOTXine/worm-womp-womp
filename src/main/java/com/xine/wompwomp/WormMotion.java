@@ -55,7 +55,7 @@ public final class WormMotion {
         currentHeading = normalizeDirection(entity.getLookAngle());
         previousCrawlBlend = currentCrawlBlend;
         currentCrawlBlend = Math.max(0.0F, Math.min(1.0F, crawlBlend));
-        tickSpringJoints(entity, swimming, crawling);
+        tickSpringJoints(entity, swimming, currentCrawlBlend);
 
         double phase = (entity.getUUID().getLeastSignificantBits() & 0xFFFFL) * 0.00017;
         WormShellPhysics.advance(
@@ -65,7 +65,7 @@ public final class WormMotion {
                 entity.position(),
                 currentHeading,
                 swimming,
-                crawling,
+                currentCrawlBlend,
                 entity.getDeltaMovement().length(),
                 entity.tickCount,
                 phase
@@ -201,27 +201,28 @@ public final class WormMotion {
         return SPRING_JOINT_COUNT;
     }
 
-    private void tickSpringJoints(BobbitWormEntity entity, boolean swimming, boolean crawling) {
+    private void tickSpringJoints(BobbitWormEntity entity, boolean swimming, float crawlBlend) {
         double speedActivity = Math.max(0.0, Math.min(1.0, entity.getDeltaMovement().length() / 0.19));
-        double amplitude = crawling
-                ? 0.075 + speedActivity * 0.035
-                : swimming ? 0.10 + speedActivity * 0.055 : 0.025;
-        double frequency = crawling ? 0.155 : 0.105;
+        double crawl = Math.max(0.0, Math.min(1.0, crawlBlend));
+        double swimAmplitude = swimming ? 0.10 + speedActivity * 0.055 : 0.025;
+        double crawlAmplitude = 0.075 + speedActivity * 0.035;
+        double amplitude = swimAmplitude + (crawlAmplitude - swimAmplitude) * crawl;
+        double frequency = 0.105 + (0.155 - 0.105) * crawl;
         double phaseOffset = (entity.getUUID().getLeastSignificantBits() & 0xFFFFL) * 0.00013;
         for (int i = 0; i < SPRING_JOINT_COUNT; i++) {
             SpringJoint joint = springJoints[i];
             double phase = entity.tickCount * frequency + phaseOffset + (i / 2) * 2.094;
-            Vec3 wave = crawling
-                    ? new Vec3(
-                            Math.sin(phase) * amplitude * 0.42,
-                            Math.sin(phase * 0.68 + 1.1) * amplitude * 0.16,
-                            Math.cos(phase * 0.81 + 0.5) * amplitude * 0.62
-                    )
-                    : new Vec3(
-                            Math.sin(phase) * amplitude * 0.55,
-                            Math.sin(phase * 0.74 + 1.3) * amplitude * 0.42,
-                            Math.cos(phase * 0.87 + 0.5) * amplitude * 0.80
-                    );
+            Vec3 swimWave = new Vec3(
+                    Math.sin(phase) * amplitude * 0.55,
+                    Math.sin(phase * 0.74 + 1.3) * amplitude * 0.42,
+                    Math.cos(phase * 0.87 + 0.5) * amplitude * 0.80
+            );
+            Vec3 crawlWave = new Vec3(
+                    Math.sin(phase) * amplitude * 0.42,
+                    Math.sin(phase * 0.68 + 1.1) * amplitude * 0.16,
+                    Math.cos(phase * 0.81 + 0.5) * amplitude * 0.62
+            );
+            Vec3 wave = swimWave.lerp(crawlWave, crawl);
             Vec3 target;
             if (i < 6 && (i & 1) == 1) {
                 target = springJoints[i - 1].angle.scale(0.62).add(wave.scale(0.25));

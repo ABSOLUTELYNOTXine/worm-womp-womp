@@ -365,33 +365,38 @@ public final class WormMotion {
             return;
         }
 
+        boolean initialSync = lastClientTag == null;
         for (int i = 1; i < NODE_COUNT; i++) {
-            previousOffsets[i] = currentOffsets[i];
-            currentOffsets[i] = new Vec3(
+            Vec3 synchronizedOffset = new Vec3(
                     tag.getDouble("x" + i),
                     tag.getDouble("y" + i),
                     tag.getDouble("z" + i)
             );
+            previousOffsets[i] = initialSync ? synchronizedOffset : currentOffsets[i];
+            currentOffsets[i] = synchronizedOffset;
         }
         previousOffsets[0] = Vec3.ZERO;
         currentOffsets[0] = Vec3.ZERO;
         for (int i = 0; i < SPRING_JOINT_COUNT; i++) {
-            previousSpringAngles[i] = currentSpringAngles[i];
-            currentSpringAngles[i] = new Vec3(
+            Vec3 synchronizedAngle = new Vec3(
                     tag.getDouble("a" + i + "x"),
                     tag.getDouble("a" + i + "y"),
                     tag.getDouble("a" + i + "z")
             );
+            previousSpringAngles[i] = initialSync ? synchronizedAngle : currentSpringAngles[i];
+            currentSpringAngles[i] = synchronizedAngle;
         }
-        previousHeading = currentHeading;
-        currentHeading = normalizeDirection(new Vec3(
+        Vec3 synchronizedHeading = normalizeDirection(new Vec3(
                 tag.getDouble("hx"),
                 tag.getDouble("hy"),
                 tag.getDouble("hz")
         ));
+        previousHeading = initialSync ? synchronizedHeading : currentHeading;
+        currentHeading = synchronizedHeading;
         headingInitialized = true;
-        previousCrawlBlend = currentCrawlBlend;
-        currentCrawlBlend = Math.max(0.0F, Math.min(1.0F, tag.getFloat("cb")));
+        float synchronizedBlend = Math.max(0.0F, Math.min(1.0F, tag.getFloat("cb")));
+        previousCrawlBlend = initialSync ? synchronizedBlend : currentCrawlBlend;
+        currentCrawlBlend = synchronizedBlend;
         lastClientTag = tag.copy();
     }
 
@@ -712,11 +717,12 @@ public final class WormMotion {
         }
         desiredSide = desiredSide.normalize();
 
-        Vec3 currentSide = rotate(new Vec3(1.0, 0.0, 0.0), base);
-        currentSide = currentSide.subtract(safe.scale(currentSide.dot(safe))).normalize();
+        Vec3 modelDorsalAxis = new Vec3(0.84654718, 0.0, 0.53231370);
+        Vec3 currentDorsal = rotate(modelDorsalAxis, base);
+        currentDorsal = currentDorsal.subtract(safe.scale(currentDorsal.dot(safe))).normalize();
         double sideAngle = Math.atan2(
-                safe.dot(currentSide.cross(desiredSide)),
-                Math.max(-1.0, Math.min(1.0, currentSide.dot(desiredSide)))
+                safe.dot(currentDorsal.cross(desiredSide)),
+                Math.max(-1.0, Math.min(1.0, currentDorsal.dot(desiredSide)))
         );
         Quaternionf rollCorrection = new Quaternionf().rotationAxis(
                 (float) sideAngle,

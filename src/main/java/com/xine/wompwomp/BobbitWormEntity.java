@@ -95,7 +95,7 @@ public final class BobbitWormEntity extends WaterAnimal {
                     WormSeafloorPathfinder.findFloorBelow(this, this.position(), 10.0);
             if (nearbyFloor != null) {
                 double floorGap = this.position().y - nearbyFloor.anchor().y;
-                if (floorGap >= -0.35 && floorGap <= 2.1) {
+                if (floorGap >= -0.25 && floorGap <= 1.1) {
                     this.enterCrawling();
                 }
             }

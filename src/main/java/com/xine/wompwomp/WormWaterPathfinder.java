@@ -30,16 +30,21 @@ public final class WormWaterPathfinder {
     public static List<Vec3> findPath(BobbitWormEntity entity, RandomSource random, boolean seekingDepth) {
         BlockPos start = BlockPos.containing(entity.position()).immutable();
         for (int attempt = 0; attempt < GOAL_ATTEMPTS; attempt++) {
-            double x = random.nextDouble() * 2.0 - 1.0;
-            double z = random.nextDouble() * 2.0 - 1.0;
-            double y = seekingDepth
-                    ? -(0.28 + random.nextDouble() * 0.62)
-                    : (random.nextDouble() * 2.0 - 1.0) * 0.28;
-            Vec3 direction = new Vec3(x, y, z);
-            if (direction.lengthSqr() < 0.05) {
-                continue;
+            Vec3 look = entity.getLookAngle();
+            Vec3 forward = new Vec3(look.x, 0.0, look.z);
+            if (forward.lengthSqr() < 1.0E-6) {
+                double yaw = Math.toRadians(entity.getYRot());
+                forward = new Vec3(-Math.sin(yaw), 0.0, Math.cos(yaw));
             }
-
+            forward = forward.normalize();
+            Vec3 right = new Vec3(-forward.z, 0.0, forward.x);
+            double turnAngle = (random.nextDouble() * 2.0 - 1.0) * Math.toRadians(58.0);
+            Vec3 horizontal = forward.scale(Math.cos(turnAngle))
+                    .add(right.scale(Math.sin(turnAngle)));
+            double vertical = seekingDepth
+                    ? -(0.12 + random.nextDouble() * 0.08)
+                    : (random.nextDouble() * 2.0 - 1.0) * 0.08;
+            Vec3 direction = new Vec3(horizontal.x, vertical, horizontal.z);
             double distance = 10.0 + random.nextDouble() * 8.0;
             Vec3 destination = entity.position().add(direction.normalize().scale(distance));
             BlockPos goal = BlockPos.containing(destination).immutable();

@@ -92,7 +92,9 @@ public final class BobbitWormEntity extends WaterAnimal {
         }
 
         if (this.stateTicks <= 0 || !this.advanceSwimPath()) {
-            this.beginIdle();
+            if (!this.startWaterRoute()) {
+                this.beginIdle();
+            }
             return;
         }
 
@@ -103,18 +105,19 @@ public final class BobbitWormEntity extends WaterAnimal {
         }
 
         Vec3 safeHeading = this.motion.avoidSelfHeading(this, toTarget.normalize());
+        safeHeading = this.motion.constrainHeadDirection(this, safeHeading);
         this.turnToward(safeHeading);
         Vec3 heading = this.getLookAngle();
         if (heading.lengthSqr() < 1.0E-8) {
-            heading = toTarget.normalize();
+            heading = safeHeading;
         } else {
             heading = heading.normalize();
         }
 
-        double alignment = Mth.clamp(heading.dot(safeHeading), -1.0, 1.0);
-        double thrustScale = 0.30 + 0.70 * Math.max(0.0, alignment);
-        Vec3 desiredVelocity = heading.scale(SWIM_SPEED * thrustScale);
-        Vec3 velocity = WormMotion.approachVelocity(this.getDeltaMovement(), desiredVelocity, 0.012);
+        boolean thrustAllowed = SwimSteering.canThrustToward(heading, safeHeading);
+        Vec3 desiredVelocity = thrustAllowed ? heading.scale(SWIM_SPEED) : Vec3.ZERO;
+        double acceleration = thrustAllowed ? 0.012 : 0.018;
+        Vec3 velocity = WormMotion.approachVelocity(this.getDeltaMovement(), desiredVelocity, acceleration);
         velocity = SwimSteering.constrainVelocityToForward(velocity, heading);
         if (velocity.length() > MAX_SPEED) {
             velocity = velocity.normalize().scale(MAX_SPEED);
@@ -181,16 +184,48 @@ public final class BobbitWormEntity extends WaterAnimal {
         if (direction.lengthSqr() < 1.0E-8) {
             return;
         }
-        double horizontal = Math.sqrt(direction.x * direction.x + direction.z * direction.z);
-        float targetYaw = (float) (Mth.atan2(direction.z, direction.x) * (180.0 / Math.PI)) - 90.0F;
-        float targetPitch = (float) (-(Mth.atan2(direction.y, horizontal) * (180.0 / Math.PI)));
+        Vec3 constrainedTarget = this.motion.constrainHeadDirection(this, direction);
+        double horizontal = Math.sqrt(
+                constrainedTarget.x * constrainedTarget.x
+                        + constrainedTarget.z * constrainedTarget.z
+        );
+        float targetYaw = (float) (Mth.atan2(
+                constrainedTarget.z,
+                constrainedTarget.x
+        ) * (180.0 / Math.PI)) - 90.0F;
+        float targetPitch = (float) (-(Mth.atan2(
+                constrainedTarget.y,
+                horizontal
+        ) * (180.0 / Math.PI)));
+        targetPitch = Mth.clamp(targetPitch, -60.0F, 60.0F);
         float yawError = Mth.wrapDegrees(targetYaw - this.getYRot());
         float pitchError = Mth.wrapDegrees(targetPitch - this.getXRot());
 
         this.yawVelocity = WormMotion.smoothTurnVelocity(this.yawVelocity, yawError, 4.0F, 0.48F);
         this.pitchVelocity = WormMotion.smoothTurnVelocity(this.pitchVelocity, pitchError, 2.8F, 0.34F);
         this.setYRot(this.getYRot() + this.yawVelocity);
-        this.setXRot(Mth.clamp(this.getXRot() + this.pitchVelocity, -82.0F, 82.0F));
+        this.setXRot(Mth.clamp(this.getXRot() + this.pitchVelocity, -60.0F, 60.0F));
+
+        Vec3 actualHeading = this.getLookAngle().normalize();
+        Vec3 constrainedHeading = this.motion.constrainHeadDirection(this, actualHeading);
+        if (actualHeading.dot(constrainedHeading) < 0.999999) {
+            double constrainedHorizontal = Math.sqrt(
+                    constrainedHeading.x * constrainedHeading.x
+                            + constrainedHeading.z * constrainedHeading.z
+            );
+            float constrainedYaw = (float) (Mth.atan2(
+                    constrainedHeading.z,
+                    constrainedHeading.x
+            ) * (180.0 / Math.PI)) - 90.0F;
+            float constrainedPitch = (float) (-(Mth.atan2(
+                    constrainedHeading.y,
+                    constrainedHorizontal
+            ) * (180.0 / Math.PI)));
+            this.setYRot(constrainedYaw);
+            this.setXRot(constrainedPitch);
+            this.yawVelocity = 0.0F;
+            this.pitchVelocity = 0.0F;
+        }
     }
 
     @Override

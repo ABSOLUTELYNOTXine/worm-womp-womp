@@ -5,6 +5,7 @@ import net.minecraft.world.phys.Vec3;
 public final class WormShellPhysics {
     private static final int CONSTRAINT_PASSES = 12;
     private static final double MAX_BEND_ANGLE = Math.toRadians(105.0);
+    static final double MAX_HEAD_SHELL_BEND_ANGLE = Math.toRadians(60.0);
 
     private WormShellPhysics() {
     }
@@ -64,9 +65,53 @@ public final class WormShellPhysics {
         for (int pass = 0; pass < CONSTRAINT_PASSES; pass++) {
             positions[0] = head;
             solveLinkDistances(positions, forward);
+            solveHeadLinkLimit(positions, previousPositions, head, forward);
             solveBendLimits(positions, forward);
         }
         positions[0] = head;
+    }
+
+    private static void solveHeadLinkLimit(
+            Vec3[] positions,
+            Vec3[] previousPositions,
+            Vec3 head,
+            Vec3 forward
+    ) {
+        Vec3 rearDirection = positions[1].subtract(head);
+        Vec3 limitedRearDirection = constrainDirectionToCone(
+                forward.scale(-1.0),
+                rearDirection,
+                MAX_HEAD_SHELL_BEND_ANGLE
+        );
+        Vec3 correctedPosition = head.add(limitedRearDirection.scale(WormMotion.REST_LENGTH));
+        Vec3 correction = correctedPosition.subtract(positions[1]);
+        positions[1] = correctedPosition;
+        previousPositions[1] = previousPositions[1].add(correction);
+    }
+
+    static Vec3 constrainDirectionToCone(Vec3 axis, Vec3 candidate, double maximumAngle) {
+        Vec3 normalizedAxis = normalizeOr(axis, new Vec3(0.0, 0.0, -1.0));
+        Vec3 normalizedCandidate = normalizeOr(candidate, normalizedAxis);
+        double angleLimit = clamp(maximumAngle, 0.0, Math.PI);
+        double minimumDot = Math.cos(angleLimit);
+        double dot = clamp(normalizedAxis.dot(normalizedCandidate), -1.0, 1.0);
+        if (dot >= minimumDot) {
+            return normalizedCandidate;
+        }
+
+        Vec3 perpendicular = normalizedCandidate.subtract(normalizedAxis.scale(dot));
+        if (perpendicular.lengthSqr() < 1.0E-8) {
+            Vec3 reference = Math.abs(normalizedAxis.y) < 0.9
+                    ? new Vec3(0.0, 1.0, 0.0)
+                    : new Vec3(1.0, 0.0, 0.0);
+            perpendicular = normalizedAxis.cross(reference);
+        }
+
+        return normalizeOr(
+                normalizedAxis.scale(minimumDot)
+                        .add(perpendicular.normalize().scale(Math.sin(angleLimit))),
+                normalizedAxis
+        );
     }
 
     private static void solveLinkDistances(Vec3[] positions, Vec3 forward) {

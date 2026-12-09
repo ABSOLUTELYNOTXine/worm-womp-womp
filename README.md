@@ -4,17 +4,18 @@ A deep-ocean creature project for **Minecraft 1.20.1 Forge**.
 
 The creature is a large segmented marine ambush predator. The long-term design requires fully runtime-computed body movement, accurate articulated hitboxes, physical collision response, sensory feelers, burrowing and grabbing. Authored animation clips and keyframes are strictly prohibited.
 
-## Current prototype: 0.3.8 intentional water navigation
+## Current prototype: 0.3.9 natural exploratory swimming
 
 The first prototype establishes the creature in the world as a swimming entity.
 
 - Forge 1.20.1 with no GeckoLib or other model-animation dependency
 - Registered Bobbit Worm entity and a creative-tab spawn egg
 - Natural spawning in deep-ocean biomes, below Y = -30
-- Water navigation retains a preferred course between routes. Goal selection tries straight ahead first and only introduces small 9°, 18° and 27° course changes when the straight route cannot be found
-- A* stores the incoming direction in its search state, charges for sharp turns and makes vertical movement expensive. Search uses eight horizontal directions plus pure vertical transitions, with a four-block vertical range; normal goals remain at the current height
-- A look-ahead path follower aims five blocks along the smoothed route rather than switching its target only when it reaches a waypoint. Head turning is acceleration-limited and forward thrust scales continuously with course alignment
-- Route handoff carries the final tangent into the next search, avoiding a fresh random heading at every route boundary. Burrowing is not yet implemented
+- Exposed search movement follows a slow, entity-specific meander instead of an endless straight line or randomly changing waypoints. A low-frequency steering signal gradually changes the desired course in broad S-shaped sweeps
+- Every open-water route is built as a smooth cubic curve with its starting tangent aligned to the previous course and its ending tangent aligned to the new search course. The curve is checked for full-body clearance before use
+- If the preferred curve is obstructed, direction-aware A* builds a safe detour, charging for sharp turns and vertical movement. Vertical transitions are reserved for obstacles, are strongly penalized and remain bounded to four blocks
+- A look-ahead path follower aims five blocks along the curve, so the head starts turning progressively instead of changing direction at a waypoint. Forward thrust scales continuously with course alignment
+- Course phase is deterministic per entity and changes gradually over time; route handoff preserves the final tangent. This is an exposed search/relocation behavior, not the worm's permanent lifestyle
 - Project-owned Blockbench renderer with runtime bone transforms using the Blockbench ZYX rotation order
 - Six-node body follow simulation with per-link orientation, segment spacing, inertia and noise-driven secondary motion
 - One shared Kraken-style collision rig with seven body sections and 45 per-cube OBBs; every model cube participates in physical block and living-entity contacts
@@ -23,10 +24,10 @@ The first prototype establishes the creature in the world as a swimming entity.
 - Each sensory feeler is split into a fixed base and two spring-driven links. The joints receive their own low-amplitude procedural swim motion and retain spring response to contact, so they move while swimming instead of waiting for a collision to animate them
 - The orange tail tip has its own low-stiffness spring joint and yields to blocks and living entities without treating the whole tail as a rigid wall
 - The six-node shell uses a separate position-based solver: inertial movement and a progressive swimming wave are integrated first, then link lengths and a soft anti-fold bend limit are projected iteratively. The solver does not pull the body toward a straight heading line; shell contact, self-collision and look-ahead avoidance remain connected to the same nodes
-- The swimming controller no longer chooses a fresh random direction at every route boundary. It preserves the route's final heading and uses deterministic small-angle fallback candidates only when the forward route is blocked
-- Path cost distinguishes straight travel, horizontal turns and vertical detours. Ordinary route goals do not change height; vertical travel is reserved for obstacle avoidance and is strongly penalized
-- The head aims at a look-ahead point along the path, so it begins turning before reaching a corner. Forward thrust falls continuously with course misalignment instead of switching at a fixed angle threshold
-- The first head-shell link retains a 95-degree physical anti-fold safety limit, but it no longer clamps the desired steering direction
+- The exposed search pattern uses an entity-specific low-frequency course signal to create gradual, broad S-curves rather than constant straight travel or random sharp turns
+- Clear water routes use a cubic curve that preserves the incoming and outgoing course tangents. Curves are checked against full-body clearance; blocked curves fall back to direction-aware A* detours
+- Head steering follows a look-ahead point along the actual curve. Vertical changes are kept out of ordinary search movement and only occur when the obstacle planner needs them
+- The first head-shell link retains a separate 95-degree physical anti-fold safety guard; it does not decide the route or clamp the navigation target
 - The head orientation and spring angles are interpolated from server motion snapshots on clients
 - One immutable model-derived server collision snapshot per tick is reused for living-entity contacts; block and self-contact use the same OBB/SAT transforms
 - F3+B draws exact oriented model-part hitboxes: green for main body, amber for details and orange for flexible appendages
@@ -74,9 +75,9 @@ gradle --no-daemon build
 
 The GitHub Actions workflow builds on `windows-2022` with Java 17 and uploads the resulting mod JAR as a workflow artifact.
 
-## Not in 0.3.8 yet
+## Not in 0.3.9 yet
 
-Burrowing, wall hiding, terrain modification, the dedicated Abyss biome, marine snow, detection, attacks, grabbing and passenger capture remain planned work. The current rig exposes exact OBB overlap and ray-segment queries from the same model geometry used by the renderer. Player and living-entity separation uses the immutable server snapshot. Block-contact correction uses segment-specific compliance and velocity response. Self-collision resolves non-adjacent OBB overlap, while flexible feelers and the tail tip receive spring impulses instead of pushing living entities away as rigid obstacles. Feelers expose a server-side recent-contact signal for future aggression logic, but the aggression/attack behavior is not connected yet. The revised motion still needs live-client tuning, especially shell contact at uneven terrain, path selection around complex underwater terrain, and feeler response at varied approach speeds. Vanilla crosshair selection and damage routing through individual OBBs are not yet connected. This still needs in-game and multiplayer testing and tuning.
+Seafloor crawling, burrowing, wall hiding, terrain modification, the dedicated Abyss biome, marine snow, detection, attacks, grabbing and passenger capture remain planned work. The current meandering route is only an interim exposed search/relocation pattern until seafloor crawling and burrow behavior are implemented. The current rig exposes exact OBB overlap and ray-segment queries from the same model geometry used by the renderer. Player and living-entity separation uses the immutable server snapshot. Block-contact correction uses segment-specific compliance and velocity response. Self-collision resolves non-adjacent OBB overlap, while flexible feelers and the tail tip receive spring impulses instead of pushing living entities away as rigid obstacles. Feelers expose a server-side recent-contact signal for future aggression logic, but the aggression/attack behavior is not connected yet. The revised motion still needs live-client tuning, especially shell contact at uneven terrain, path selection around complex underwater terrain, and feeler response at varied approach speeds. Vanilla crosshair selection and damage routing through individual OBBs are not yet connected. This still needs in-game and multiplayer testing and tuning.
 
 ## Project specification
 

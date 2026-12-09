@@ -137,7 +137,7 @@ public final class BobbitWormEntity extends WaterAnimal {
 
         Vec3 nextPosition = this.position().add(velocity);
         if (!this.patrolBounds().containsChunk(nextPosition)
-                || !WormWaterPathfinder.isNavigable(this, nextPosition)) {
+                || !WormWaterPathfinder.isNavigableWithinChunk(this, nextPosition, this.patrolBounds())) {
             this.blockedTicks++;
             this.setDeltaMovement(WormMotion.approachVelocity(
                     this.getDeltaMovement(),

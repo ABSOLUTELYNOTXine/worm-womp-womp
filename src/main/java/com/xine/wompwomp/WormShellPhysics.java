@@ -140,7 +140,7 @@ public final class WormShellPhysics {
         if (!Double.isFinite(targetY) || blend <= 1.0E-6) {
             return position;
         }
-        double correction = clamp((targetY - position.y) * 0.42 * blend, -0.18, 0.18);
+        double correction = clamp((targetY - position.y) * 0.055 * blend, -0.045, 0.045);
         return position.add(0.0, correction, 0.0);
     }
 

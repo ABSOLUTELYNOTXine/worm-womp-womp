@@ -374,9 +374,9 @@ public final class ModelValidationMain {
                 11
         );
         ChunkPatrol.Plan reverse = reversePlans.get(0);
-        double reverseSign = heading.x * reverse.endHeading().z - heading.z * reverse.endHeading().x;
-        if (reverse.direction() != -1 || reverseSign >= -0.25) {
-            throw new IllegalStateException("Chunk patrol cannot reverse its orbit direction when an obstacle requires it");
+        double reverseAlignment = heading.dot(reverse.endHeading());
+        if (reverse.direction() != -1 || reverseAlignment >= -0.25) {
+            throw new IllegalStateException("Chunk patrol cannot make a decisive U-turn when an obstacle requires it");
         }
 
         ChunkPatrol.Bounds deterministicBounds = ChunkPatrol.boundsAt(position);

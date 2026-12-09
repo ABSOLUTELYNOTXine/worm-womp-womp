@@ -41,6 +41,20 @@ public final class WormGeometry {
                 || "feel_3_tip".equals(boneName);
     }
 
+    public static boolean shouldRenderTipSideFace(
+            String boneName,
+            String cubeName,
+            String faceName,
+            double normalDotCameraForward,
+            boolean emissive
+    ) {
+        boolean glowTipSide = isEmissiveFace(boneName, cubeName, faceName);
+        if (emissive && !glowTipSide) {
+            return false;
+        }
+        return !glowTipSide || normalDotCameraForward < -1.0E-4;
+    }
+
     public static void validate() {
         String[] requiredBones = {
                 "root", "body", "head", "jaw_l", "jaw_r", "max_l", "max_r",

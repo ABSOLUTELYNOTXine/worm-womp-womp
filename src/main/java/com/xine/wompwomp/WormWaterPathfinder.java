@@ -229,8 +229,9 @@ public final class WormWaterPathfinder {
         int index = 0;
         while (index < route.size() - 1) {
             int next = index + 1;
+            Vec3 corridorStart = index == 0 ? entity.position() : center(route.get(index));
             for (int candidate = route.size() - 1; candidate > index + 1; candidate--) {
-                if (clearCorridor(entity, center(route.get(index)), center(route.get(candidate)))) {
+                if (clearCorridor(entity, corridorStart, center(route.get(candidate)))) {
                     next = candidate;
                     break;
                 }

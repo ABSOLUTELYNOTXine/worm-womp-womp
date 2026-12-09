@@ -28,6 +28,7 @@ public final class BobbitWormEntity extends WaterAnimal {
     private int stateTicks = 0;
     private Vec3 swimTarget;
     private List<Vec3> swimPath = List.of();
+    private SwimPathFollower swimPathFollower;
     private int swimPathSegment;
     private double swimPathProgress;
     private Vec3 swimCourseHeading = Vec3.ZERO;
@@ -164,6 +165,7 @@ public final class BobbitWormEntity extends WaterAnimal {
         );
         if (route.size() < 2) {
             this.swimPath = List.of();
+            this.swimPathFollower = null;
             this.swimPathSegment = 0;
             this.swimPathProgress = 0.0;
             this.swimTarget = null;
@@ -171,6 +173,7 @@ public final class BobbitWormEntity extends WaterAnimal {
         }
 
         this.swimPath = route;
+        this.swimPathFollower = new SwimPathFollower(route);
         this.swimPathSegment = 0;
         this.swimPathProgress = 0.0;
         this.swimTarget = route.get(Math.min(1, route.size() - 1));
@@ -190,8 +193,10 @@ public final class BobbitWormEntity extends WaterAnimal {
     }
 
     private SwimPathFollower.Sample advanceSwimPath() {
-        SwimPathFollower.Sample sample = SwimPathFollower.advance(
-                this.swimPath,
+        if (this.swimPathFollower == null) {
+            return new SwimPathFollower.Sample(this.position(), 0, 0.0, true);
+        }
+        SwimPathFollower.Sample sample = this.swimPathFollower.advance(
                 this.position(),
                 this.swimPathSegment,
                 this.swimPathProgress,
@@ -207,6 +212,7 @@ public final class BobbitWormEntity extends WaterAnimal {
         this.stateTicks = 8 + this.random.nextInt(15);
         this.swimTarget = null;
         this.swimPath = List.of();
+        this.swimPathFollower = null;
         this.swimPathSegment = 0;
         this.swimPathProgress = 0.0;
         this.blockedTicks = 0;
@@ -326,6 +332,7 @@ public final class BobbitWormEntity extends WaterAnimal {
         this.stateTicks = Math.max(20, tag.getInt("StateTicks"));
         this.swimTarget = null;
         this.swimPath = List.of();
+        this.swimPathFollower = null;
         this.swimPathSegment = 0;
         this.swimPathProgress = 0.0;
         this.blockedTicks = 0;

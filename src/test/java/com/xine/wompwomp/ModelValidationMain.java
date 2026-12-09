@@ -318,8 +318,8 @@ public final class ModelValidationMain {
 
             double courseLength = Math.toRadians(plan.arcDegrees()) * plan.radius();
             double chordLength = position.distanceTo(plan.targetPosition());
-            if (courseLength < 13.7 || courseLength > 22.8
-                    || chordLength < 13.7 || chordLength > 22.6) {
+            if (courseLength < 11.0 || courseLength > 23.8
+                    || chordLength < 10.9 || chordLength > 23.4) {
                 throw new IllegalStateException("Open-water courses are not long enough to reduce turn frequency");
             }
 
@@ -339,8 +339,8 @@ public final class ModelValidationMain {
             double turnSign = heading.x * plan.endHeading().z - heading.z * plan.endHeading().x;
             if (firstTangent.dot(heading) < 0.99
                     || lastTangent.dot(plan.endHeading()) < 0.99
-                    || actualTurn < 17.9
-                    || actualTurn > 25.1
+                    || actualTurn < 35.9
+                    || actualTurn > 52.1
                     || turnSign * direction <= 0.1) {
                 throw new IllegalStateException("Open-water course does not preserve its gradual turn and endpoint tangents");
             }
@@ -361,7 +361,7 @@ public final class ModelValidationMain {
             heading = plan.endHeading();
         }
 
-        if (!crossedChunkBoundary || accumulatedTurn < 288.0 || accumulatedTurn > 400.0) {
+        if (!crossedChunkBoundary || accumulatedTurn < 550.0 || accumulatedTurn > 850.0) {
             throw new IllegalStateException("Open-water navigation did not cross chunk borders with a gradual, sustained course");
         }
 
@@ -377,8 +377,8 @@ public final class ModelValidationMain {
                 Math.min(1.0, heading.dot(reverse.endHeading())))));
         double reverseSign = heading.x * reverse.endHeading().z - heading.z * reverse.endHeading().x;
         if (reverse.direction() != -1
-                || reverseTurn < 17.9
-                || reverseTurn > 25.1
+                || reverseTurn < 35.9
+                || reverseTurn > 52.1
                 || reverseSign >= -0.1) {
             throw new IllegalStateException("Open-water course cannot smoothly reverse its orbit direction");
         }

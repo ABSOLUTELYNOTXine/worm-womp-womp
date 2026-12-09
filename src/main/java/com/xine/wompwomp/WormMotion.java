@@ -701,10 +701,33 @@ public final class WormMotion {
         Vec3 safe = forward.lengthSqr() < 1.0E-8
                 ? new Vec3(0.0, 0.0, -1.0)
                 : forward.normalize();
-        return new Quaternionf().rotationTo(
+        Quaternionf base = new Quaternionf().rotationTo(
                 new Vector3f(0.0F, 1.0F, 0.0F),
                 new Vector3f((float) safe.x, (float) safe.y, (float) safe.z)
         );
+
+        Vec3 referenceUp = Math.abs(safe.y) > 0.92
+                ? new Vec3(0.0, 0.0, 1.0)
+                : new Vec3(0.0, 1.0, 0.0);
+        Vec3 desiredSide = referenceUp.cross(safe);
+        if (desiredSide.lengthSqr() < 1.0E-8) {
+            desiredSide = new Vec3(1.0, 0.0, 0.0).cross(safe);
+        }
+        desiredSide = desiredSide.normalize();
+
+        Vec3 currentSide = rotate(new Vec3(1.0, 0.0, 0.0), base);
+        currentSide = currentSide.subtract(safe.scale(currentSide.dot(safe))).normalize();
+        double sideAngle = Math.atan2(
+                safe.dot(currentSide.cross(desiredSide)),
+                Math.max(-1.0, Math.min(1.0, currentSide.dot(desiredSide)))
+        );
+        Quaternionf rollCorrection = new Quaternionf().rotationAxis(
+                (float) sideAngle,
+                (float) safe.x,
+                (float) safe.y,
+                (float) safe.z
+        );
+        return rollCorrection.mul(base);
     }
 
     public static double smoothNoise(double value) {

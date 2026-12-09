@@ -781,3 +781,10 @@ These checks validate the movement math and compile-time behavior; in-game steer
 - Render the supplied base texture and a separately named bobbit_worm_glow.png overlay. The emissive pass uses the model UVs, full-bright light and a small outward face offset; it is drawn after the base-texture batch.
 
 CI validates compilation, the Blockbench rig and deterministic math checks. Live-client behavior, standing stability on moving surfaces, turn feel, feeler motion and multiplayer contact synchronization still require in-game testing.
+
+
+## 0.3.15: floor anchoring and individual locomotion
+
+The crawl controller no longer steers the entity root toward the Y coordinate of a future route sample. It reads the current collision-shape floor anchor beneath the head and independently computes horizontal travel and bounded vertical correction. The vertical dead zone is narrow enough to keep the head settled at the floor anchor. The floor-loss grace period allows recovery from brief sampling gaps without turning a momentary miss into a switch back to swimming.
+
+Each worm has a UUID-derived, repeatable movement profile. It varies swim and crawl speed, turning response and acceleration, look-ahead distance, course curvature/radius, shell-wave frequency/amplitude, feeler phase and initial start delay. These values persist implicitly through the entity UUID, so reloading a world does not reroll an individual's movement style.

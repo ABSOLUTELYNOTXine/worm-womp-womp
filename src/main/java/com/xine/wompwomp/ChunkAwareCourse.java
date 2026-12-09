@@ -81,11 +81,15 @@ public final class ChunkAwareCourse {
                 -1.5
         };
 
+        double maximumRadius = Math.abs(boundedTurnBias) < 1.0E-8
+                && Math.abs(boundedRadiusScale - 1.0) < 1.0E-8
+                ? MAX_RADIUS
+                : 30.0;
         List<Plan> plans = new ArrayList<>(arcCandidates.length);
         for (int i = 0; i < arcCandidates.length; i++) {
             double angle = arcCandidates[i];
             double radius = Math.max(MIN_RADIUS - 2.0,
-                    Math.min(MAX_RADIUS, baseRadius + radiusOffsets[i]));
+                    Math.min(maximumRadius, baseRadius + radiusOffsets[i]));
             plans.add(createPlan(position, forward, directions[i], angle, radius));
         }
         return List.copyOf(plans);

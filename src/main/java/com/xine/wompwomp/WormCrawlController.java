@@ -3,7 +3,7 @@ package com.xine.wompwomp;
 public final class WormCrawlController {
     private static final double VERTICAL_GAIN = 0.22;
     private static final double MAX_VERTICAL_SPEED = 0.055;
-    private static final double VERTICAL_DEAD_ZONE = 0.012;
+    private static final double VERTICAL_DEAD_ZONE = 0.001;
 
     private WormCrawlController() {
     }

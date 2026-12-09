@@ -15,6 +15,7 @@ public final class ModelValidationMain {
 
     public static void main(String[] args) throws IOException {
         WormGeometry.validate();
+        validateCrawlFrameGeometry();
         validateGlowFaceRouting();
         WormHitboxRig.validate();
         WormHitboxRig.validateSelfCollisionMath();
@@ -25,6 +26,9 @@ public final class ModelValidationMain {
         validatePathFollowing();
         validateChunkAwareCourse();
         validateShellPhysics();
+        validateCrawlShellPhysics();
+        validateBellyUpOrientation();
+        validateSeafloorPlanningMath();
         validateHeadTurnSafety();
         if (WormMotion.springJointCount() != 7) {
             throw new IllegalStateException("Expected six independently simulated feeler joints and a spring tail tip");
@@ -73,6 +77,7 @@ public final class ModelValidationMain {
         if (textureErrors.length() > 0) {
             throw new IllegalStateException("Texture validation failed: " + textureErrors);
         }
+        validateEmbeddedBaseTexture();
 
         System.out.println(
                 "Worm Womp Womp model validation passed: 23 bones, 45 cubes, seven shared segment-pose groups, 45 oriented hitboxes, stable contact response, independent shell physics, articulated spring joints, OBB self-collision and immutable snapshots, "
@@ -318,8 +323,8 @@ public final class ModelValidationMain {
 
             double courseLength = Math.toRadians(plan.arcDegrees()) * plan.radius();
             double chordLength = position.distanceTo(plan.targetPosition());
-            if (courseLength < 13.7 || courseLength > 22.8
-                    || chordLength < 13.7 || chordLength > 22.6) {
+            if (courseLength < 11.0 || courseLength > 23.8
+                    || chordLength < 10.9 || chordLength > 23.4) {
                 throw new IllegalStateException("Open-water courses are not long enough to reduce turn frequency");
             }
 
@@ -339,8 +344,8 @@ public final class ModelValidationMain {
             double turnSign = heading.x * plan.endHeading().z - heading.z * plan.endHeading().x;
             if (firstTangent.dot(heading) < 0.99
                     || lastTangent.dot(plan.endHeading()) < 0.99
-                    || actualTurn < 17.9
-                    || actualTurn > 25.1
+                    || actualTurn < 35.9
+                    || actualTurn > 52.1
                     || turnSign * direction <= 0.1) {
                 throw new IllegalStateException("Open-water course does not preserve its gradual turn and endpoint tangents");
             }
@@ -361,7 +366,7 @@ public final class ModelValidationMain {
             heading = plan.endHeading();
         }
 
-        if (!crossedChunkBoundary || accumulatedTurn < 288.0 || accumulatedTurn > 400.0) {
+        if (!crossedChunkBoundary || accumulatedTurn < 550.0 || accumulatedTurn > 850.0) {
             throw new IllegalStateException("Open-water navigation did not cross chunk borders with a gradual, sustained course");
         }
 
@@ -377,8 +382,8 @@ public final class ModelValidationMain {
                 Math.min(1.0, heading.dot(reverse.endHeading())))));
         double reverseSign = heading.x * reverse.endHeading().z - heading.z * reverse.endHeading().x;
         if (reverse.direction() != -1
-                || reverseTurn < 17.9
-                || reverseTurn > 25.1
+                || reverseTurn < 35.9
+                || reverseTurn > 52.1
                 || reverseSign >= -0.1) {
             throw new IllegalStateException("Open-water course cannot smoothly reverse its orbit direction");
         }
@@ -460,6 +465,149 @@ public final class ModelValidationMain {
         }
     }
 
+    private static void validateCrawlShellPhysics() {
+        Vec3[] positions = new Vec3[WormMotion.NODE_COUNT];
+        Vec3[] previousPositions = new Vec3[WormMotion.NODE_COUNT];
+        for (int i = 0; i < WormMotion.NODE_COUNT; i++) {
+            positions[i] = new Vec3(0.0, 0.0, WormMotion.REST_LENGTH * i);
+            previousPositions[i] = positions[i];
+        }
+
+        Vec3 head = Vec3.ZERO;
+        double maximumCrawlWave = 0.0;
+        double maximumFirstLinkStep = 0.0;
+        Vec3 previousFirst = positions[1];
+        for (int tick = 0; tick < 360; tick++) {
+            double turn = Math.toRadians(tick < 90 ? 0.0 : Math.min(105.0, (tick - 90) * 0.55));
+            Vec3 heading = new Vec3(Math.sin(turn), 0.0, -Math.cos(turn));
+            head = head.add(heading.scale(0.045));
+            WormShellPhysics.advance(
+                    positions,
+                    previousPositions,
+                    head,
+                    heading,
+                    false,
+                    true,
+                    0.064,
+                    tick,
+                    0.31
+            );
+
+            for (int i = 1; i < positions.length; i++) {
+                if (!Double.isFinite(positions[i].x)
+                        || !Double.isFinite(positions[i].y)
+                        || !Double.isFinite(positions[i].z)) {
+                    throw new IllegalStateException("Seafloor gait generated a non-finite body position");
+                }
+                double linkLength = positions[i].distanceTo(positions[i - 1]);
+                if (Math.abs(linkLength - WormMotion.REST_LENGTH) > 0.002) {
+                    throw new IllegalStateException("Crawl gait broke the articulated shell spacing: " + linkLength);
+                }
+            }
+
+            Vec3 idealTail = head.subtract(heading.scale(WormMotion.REST_LENGTH * (positions.length - 1)));
+            maximumCrawlWave = Math.max(
+                    maximumCrawlWave,
+                    positions[positions.length - 1].distanceTo(idealTail)
+            );
+            maximumFirstLinkStep = Math.max(maximumFirstLinkStep, positions[1].distanceTo(previousFirst));
+            previousFirst = positions[1];
+        }
+
+        if (maximumCrawlWave < 0.18 || maximumFirstLinkStep > 0.32) {
+            throw new IllegalStateException(
+                    "The crawl gait must produce visible articulated movement without snapping: "
+                            + maximumCrawlWave + "/" + maximumFirstLinkStep
+            );
+        }
+
+        Vec3 supported = WormShellPhysics.applyFloorSupport(
+                new Vec3(0.0, 4.0, 0.0),
+                3.8,
+                1.0
+        );
+        Vec3 blendedOut = WormShellPhysics.applyFloorSupport(
+                new Vec3(0.0, 4.0, 0.0),
+                3.8,
+                0.0
+        );
+        Vec3 supportedHalfBlend = WormShellPhysics.applyFloorSupport(
+                new Vec3(0.0, 4.0, 0.0),
+                3.8,
+                0.5
+        );
+        if (Math.abs(supported.y - 3.988) > 1.0E-8
+                || Math.abs(supportedHalfBlend.y - 3.992) > 1.0E-8
+                || blendedOut.distanceTo(new Vec3(0.0, 4.0, 0.0)) > 1.0E-8) {
+            throw new IllegalStateException("Floor support must converge gradually and respect the crawl blend");
+        }
+
+        Vec3[] supportedNodes = new Vec3[WormMotion.NODE_COUNT];
+        Vec3[] previousNodes = new Vec3[WormMotion.NODE_COUNT];
+        double[] floorTargets = new double[WormMotion.NODE_COUNT];
+        for (int i = 0; i < supportedNodes.length; i++) {
+            supportedNodes[i] = new Vec3(0.0, 2.0, WormMotion.REST_LENGTH * i);
+            previousNodes[i] = supportedNodes[i];
+            floorTargets[i] = 1.58 + Math.sin(i * 0.28) * 0.18;
+        }
+        Vec3 supportHead = supportedNodes[0];
+        Vec3 forward = new Vec3(0.0, 0.0, -1.0);
+        WormShellPhysics.solveShellConstraints(
+                supportedNodes, previousNodes, supportHead, forward, floorTargets, 1.0
+        );
+        for (int i = 1; i < supportedNodes.length; i++) {
+            double length = supportedNodes[i].distanceTo(supportedNodes[i - 1]);
+            if (Math.abs(length - WormMotion.REST_LENGTH) > 0.002) {
+                throw new IllegalStateException("Terrain support broke a shell link: " + length);
+            }
+        }
+        if (supportedNodes[supportedNodes.length - 1].y
+                >= 2.0 - 0.05) {
+            throw new IllegalStateException("Seafloor support failed to lower the articulated shell");
+        }
+    }
+
+    private static void validateBellyUpOrientation() {
+        Vec3 worldUp = new Vec3(0.0, 1.0, 0.0);
+        Vec3[] headings = {
+                new Vec3(0.0, 0.0, -1.0),
+                new Vec3(0.0, 0.0, 1.0),
+                new Vec3(1.0, 0.0, 0.0),
+                new Vec3(-1.0, 0.0, 0.0),
+                new Vec3(0.6, 0.0, -0.8)
+        };
+        for (Vec3 heading : headings) {
+            Vec3 neutral = WormMotion.dorsalDirection(heading, 0.0);
+            Vec3 halfRoll = WormMotion.dorsalDirection(heading, 0.5);
+            Vec3 bellyUp = WormMotion.dorsalDirection(heading, 1.0);
+            if (Math.abs(neutral.dot(worldUp)) > 0.015
+                    || halfRoll.dot(worldUp) < 0.60
+                    || halfRoll.dot(worldUp) > 0.82
+                    || bellyUp.dot(worldUp) < 0.999) {
+                throw new IllegalStateException(
+                        "Crawl orientation must progressively roll the three-feeler dorsal side onto the creature's upper side"
+                );
+            }
+        }
+    }
+
+    private static void validateSeafloorPlanningMath() {
+        WormSeafloorPathfinder.FloorSample sample =
+                new WormSeafloorPathfinder.FloorSample(-2, 4, 62.0);
+        Vec3 anchor = sample.anchor();
+        if (Math.abs(anchor.x + 1.5) > 1.0E-8
+                || Math.abs(anchor.z - 4.5) > 1.0E-8
+                || Math.abs(anchor.y - 63.18) > 1.0E-8) {
+            throw new IllegalStateException("Seafloor anchor does not preserve the sampled collision-shape surface");
+        }
+        if (!WormSeafloorPathfinder.canTraverseSurfaceChange(62.0, 62.95)
+                || !WormSeafloorPathfinder.canTraverseSurfaceChange(62.0, 60.95)
+                || WormSeafloorPathfinder.canTraverseSurfaceChange(62.0, 63.06)
+                || WormSeafloorPathfinder.canTraverseSurfaceChange(62.0, Double.NaN)) {
+            throw new IllegalStateException("Seafloor routing must allow gradual slopes and reject abrupt ledges");
+        }
+    }
+
     private static void validateCollisionSnapshot() {
         List<WormHitboxRig.WorldHitbox> backing = new ArrayList<>();
         WormHitboxRig.CollisionSnapshot snapshot = new WormHitboxRig.CollisionSnapshot(
@@ -476,6 +624,34 @@ public final class ModelValidationMain {
             snapshot.hitboxes().add(null);
             throw new IllegalStateException("Collision snapshot hitbox list is mutable");
         } catch (UnsupportedOperationException expected) {
+        }
+    }
+
+    private static void validateCrawlFrameGeometry() {
+        WormGeometry.Bone head = WormGeometry.findBone("head");
+        if (head == null) {
+            throw new IllegalStateException("Missing head bone for seafloor frame validation");
+        }
+        WormGeometry.Cube shell = null;
+        for (WormGeometry.Cube cube : head.cubes()) {
+            if ("shell".equals(cube.name())) {
+                shell = cube;
+                break;
+            }
+        }
+        if (shell == null) {
+            throw new IllegalStateException("Missing head shell for seafloor frame validation");
+        }
+
+        double verticalHalfExtentAfterRoll = Math.abs(shell.to().x - shell.from().x) / 32.0;
+        double horizontalHalfExtentAfterRoll = Math.abs(shell.to().z - shell.from().z) / 32.0;
+        if (WormSeafloorPathfinder.CRAWL_BODY_HALF_HEIGHT < verticalHalfExtentAfterRoll
+                || WormSeafloorPathfinder.CRAWL_BODY_HALF_WIDTH < horizontalHalfExtentAfterRoll
+                || WormSeafloorPathfinder.CRAWL_CLEARANCE_HEIGHT
+                        - WormSeafloorPathfinder.CRAWL_BODY_HALF_HEIGHT < 0.05) {
+            throw new IllegalStateException(
+                    "Crawl floor anchor and clearance no longer fit the rolled Blockbench shell dimensions"
+            );
         }
     }
 
@@ -503,6 +679,21 @@ public final class ModelValidationMain {
                 || !(WormGeometry.EMISSIVE_FACE_OFFSET_PIXELS
                         > WormGeometry.BASE_FLAT_FACE_OFFSET_PIXELS)) {
             throw new IllegalStateException("The glow pass must stay on the outside of the six marked tip faces");
+        }
+
+        for (String boneName : tipBones) {
+            for (String faceName : sideFaces) {
+                if (!WormGeometry.shouldRenderTipSideFace(boneName, "tip", faceName, 1.0, false)
+                        || !WormGeometry.shouldRenderTipSideFace(boneName, "tip", faceName, 1.0, true)
+                        || WormGeometry.shouldRenderTipSideFace(boneName, "tip", faceName, -1.0, false)
+                        || WormGeometry.shouldRenderTipSideFace(boneName, "tip", faceName, -1.0, true)) {
+                    throw new IllegalStateException("Only the camera-facing side of a thin feeler tip may be drawn");
+                }
+            }
+        }
+        if (!WormGeometry.shouldRenderTipSideFace("head", "shell", "north", 1.0, false)
+                || WormGeometry.shouldRenderTipSideFace("head", "shell", "north", 1.0, true)) {
+            throw new IllegalStateException("The emissive pass must not add unmarked model surfaces");
         }
     }
 
@@ -606,6 +797,45 @@ public final class ModelValidationMain {
                     "Glow mask must contain only the four-pixel marks on each side of all three tips; found "
                             + imageLitPixels + " luminous pixels"
             );
+        }
+    }
+
+    private static void validateEmbeddedBaseTexture() throws IOException {
+        String modelPath = "/assets/womp_womp/models/entity/bobbit_worm.bbmodel";
+        String texturePath = "/assets/womp_womp/textures/entity/bobbit_worm.png";
+        String embeddedSource;
+        try (InputStream modelInput = ModelValidationMain.class.getResourceAsStream(modelPath)) {
+            if (modelInput == null) {
+                throw new IllegalStateException("Missing packaged Blockbench source: " + modelPath);
+            }
+            com.google.gson.JsonObject model = com.google.gson.JsonParser.parseReader(
+                    new java.io.InputStreamReader(
+                            modelInput,
+                            java.nio.charset.StandardCharsets.UTF_8
+                    )
+            ).getAsJsonObject();
+            com.google.gson.JsonArray textures = model.getAsJsonArray("textures");
+            if (textures == null || textures.isEmpty()) {
+                throw new IllegalStateException("Packaged Blockbench source has no texture data");
+            }
+            embeddedSource = textures.get(0).getAsJsonObject().get("source").getAsString();
+        }
+
+        String prefix = "data:image/png;base64,";
+        if (!embeddedSource.startsWith(prefix)) {
+            throw new IllegalStateException("Embedded Blockbench base texture is not a PNG data URI");
+        }
+        byte[] embeddedBytes = java.util.Base64.getDecoder().decode(embeddedSource.substring(prefix.length()));
+        try (InputStream textureInput = ModelValidationMain.class.getResourceAsStream(texturePath)) {
+            if (textureInput == null) {
+                throw new IllegalStateException("Missing runtime base texture: " + texturePath);
+            }
+            byte[] runtimeBytes = textureInput.readAllBytes();
+            if (!java.util.Arrays.equals(embeddedBytes, runtimeBytes)) {
+                throw new IllegalStateException(
+                        "Embedded Blockbench base texture and runtime PNG are not byte-identical"
+                );
+            }
         }
     }
 

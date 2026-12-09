@@ -15,6 +15,7 @@ import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -304,7 +305,20 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
             int packedLight,
             boolean emissive
     ) {
-        if (face == null || (emissive && !WormGeometry.isEmissiveFace(boneName, cubeName, faceName))) {
+        if (face == null) {
+            return;
+        }
+        double normalDotTowardCamera = 0.0;
+        if (WormGeometry.isEmissiveFace(boneName, cubeName, faceName)) {
+            normalDotTowardCamera = cameraFacingDot(poseStack, vertices, normal);
+        }
+        if (!WormGeometry.shouldRenderTipSideFace(
+                boneName,
+                cubeName,
+                faceName,
+                normalDotTowardCamera,
+                emissive
+        )) {
             return;
         }
         Vec3 edgeA = vertices[1].subtract(vertices[0]);
@@ -345,6 +359,32 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
                     )
                     .endVertex();
         }
+    }
+
+    private static double cameraFacingDot(
+            PoseStack poseStack,
+            Vec3[] faceVertices,
+            Vec3 localNormal
+    ) {
+        Vector3f cameraPosition = new Vector3f();
+        new Matrix4f(poseStack.last().pose())
+                .invert()
+                .transformPosition(cameraPosition);
+
+        Vec3 faceCenter = faceVertices[0]
+                .add(faceVertices[1])
+                .add(faceVertices[2])
+                .add(faceVertices[3])
+                .scale(0.25);
+        Vec3 towardCamera = new Vec3(
+                cameraPosition.x - faceCenter.x,
+                cameraPosition.y - faceCenter.y,
+                cameraPosition.z - faceCenter.z
+        );
+        if (towardCamera.lengthSqr() < 1.0E-10) {
+            return 0.0;
+        }
+        return localNormal.normalize().dot(towardCamera.normalize());
     }
 
     private static void translatePivot(PoseStack poseStack, Vec3 pivotPixels) {

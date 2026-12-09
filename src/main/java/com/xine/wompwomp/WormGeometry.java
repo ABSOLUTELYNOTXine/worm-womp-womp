@@ -25,7 +25,7 @@ public final class WormGeometry {
     }
 
     public static final double BASE_FLAT_FACE_OFFSET_PIXELS = 0.06;
-    public static final double EMISSIVE_FACE_OFFSET_PIXELS = 0.12;
+    public static final double EMISSIVE_FACE_OFFSET_PIXELS = 0.18;
 
     public static Model model() {
         return MODEL;
@@ -39,6 +39,20 @@ public final class WormGeometry {
         return "feel_1_tip".equals(boneName)
                 || "feel_2_tip".equals(boneName)
                 || "feel_3_tip".equals(boneName);
+    }
+
+    public static boolean shouldRenderTipSideFace(
+            String boneName,
+            String cubeName,
+            String faceName,
+            double normalDotTowardCamera,
+            boolean emissive
+    ) {
+        boolean glowTipSide = isEmissiveFace(boneName, cubeName, faceName);
+        if (emissive && !glowTipSide) {
+            return false;
+        }
+        return !glowTipSide || normalDotTowardCamera > 1.0E-4;
     }
 
     public static void validate() {

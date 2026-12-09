@@ -6,10 +6,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 public final class ChunkAwareCourse {
-    public static final double MIN_TURN_DEGREES = 18.0;
-    public static final double MAX_TURN_DEGREES = 25.0;
-    public static final double MIN_RADIUS = 44.0;
-    public static final double MAX_RADIUS = 52.0;
+    public static final double MIN_TURN_DEGREES = 36.0;
+    public static final double MAX_TURN_DEGREES = 52.0;
+    public static final double MIN_RADIUS = 18.0;
+    public static final double MAX_RADIUS = 26.0;
 
     private static final int CURVE_STEPS = 24;
 
@@ -42,12 +42,12 @@ public final class ChunkAwareCourse {
 
         double[] arcCandidates = {
                 primaryAngle,
-                Math.min(30.0, primaryAngle + 4.0
+                Math.min(58.0, primaryAngle + 4.0
                         + sample(regionalSeed, routeSequence, 0xA4093822299F31D0L) * 3.0),
-                Math.max(14.0, primaryAngle - 4.0
+                Math.max(28.0, primaryAngle - 8.0
                         - sample(regionalSeed, routeSequence, 0x082EFA98EC4E6C89L)),
                 primaryAngle,
-                27.0 + sample(regionalSeed, routeSequence, 0x452821E638D01377L) * 3.0
+                48.0 + sample(regionalSeed, routeSequence, 0x452821E638D01377L) * 7.0
         };
         int[] directions = {
                 direction,

@@ -50,6 +50,24 @@ public final class WormShellPhysics {
             long tick,
             double phaseOffset
     ) {
+        advance(entity, positions, previousPositions, head, heading, swimming, crawlBlend,
+                speed, tick, phaseOffset, 1.0, 1.0);
+    }
+
+    public static void advance(
+            BobbitWormEntity entity,
+            Vec3[] positions,
+            Vec3[] previousPositions,
+            Vec3 head,
+            Vec3 heading,
+            boolean swimming,
+            double crawlBlend,
+            double speed,
+            long tick,
+            double phaseOffset,
+            double gaitFrequencyScale,
+            double gaitAmplitudeScale
+    ) {
         if (positions == null || previousPositions == null
                 || positions.length != WormMotion.NODE_COUNT
                 || previousPositions.length != WormMotion.NODE_COUNT) {
@@ -65,8 +83,10 @@ public final class WormShellPhysics {
         double damping = lerp(swimming ? 0.91 : 0.82, 0.86, crawl);
         double swimmingWave = swimming ? 0.0045 + activity * 0.0065 : 0.00012;
         double crawlingWave = 0.018 + activity * 0.014;
-        double baseWave = lerp(swimmingWave, crawlingWave, crawl);
-        double frequency = lerp(0.105, 0.19, crawl);
+        double baseWave = lerp(swimmingWave, crawlingWave, crawl)
+                * clamp(gaitAmplitudeScale, 0.80, 1.20);
+        double frequency = lerp(0.105, 0.19, crawl)
+                * clamp(gaitFrequencyScale, 0.80, 1.20);
         double phaseSpacing = lerp(0.74, 1.06, crawl);
 
         for (int i = 1; i < positions.length; i++) {

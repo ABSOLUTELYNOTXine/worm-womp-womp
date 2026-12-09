@@ -55,20 +55,12 @@ public final class WormMotion {
         currentHeading = normalizeDirection(entity.getLookAngle());
         previousCrawlBlend = currentCrawlBlend;
         currentCrawlBlend = Math.max(0.0F, Math.min(1.0F, crawlBlend));
-        tickSpringJoints(entity, swimming, currentCrawlBlend);
-
-        double phase = (entity.getUUID().getLeastSignificantBits() & 0xFFFFL) * 0.00017;
+        WormIndividuality individuality = entity.individuality();
+        tickSpringJoints(entity, swimming, currentCrawlBlend, individuality);
         WormShellPhysics.advance(
-                entity,
-                positions,
-                previousPositions,
-                entity.position(),
-                currentHeading,
-                swimming,
-                currentCrawlBlend,
-                entity.getDeltaMovement().length(),
-                entity.tickCount,
-                phase
+                entity, positions, previousPositions, entity.position(), currentHeading,
+                swimming, currentCrawlBlend, entity.getDeltaMovement().length(), entity.tickCount,
+                individuality.gaitPhase(), individuality.gaitFrequencyScale(), individuality.gaitAmplitudeScale()
         );
     }
 
@@ -201,14 +193,18 @@ public final class WormMotion {
         return SPRING_JOINT_COUNT;
     }
 
-    private void tickSpringJoints(BobbitWormEntity entity, boolean swimming, float crawlBlend) {
+    private void tickSpringJoints(
+            BobbitWormEntity entity, boolean swimming, float crawlBlend, WormIndividuality individuality
+    ) {
         double speedActivity = Math.max(0.0, Math.min(1.0, entity.getDeltaMovement().length() / 0.19));
         double crawl = Math.max(0.0, Math.min(1.0, crawlBlend));
         double swimAmplitude = swimming ? 0.10 + speedActivity * 0.055 : 0.025;
         double crawlAmplitude = 0.075 + speedActivity * 0.035;
-        double amplitude = swimAmplitude + (crawlAmplitude - swimAmplitude) * crawl;
-        double frequency = 0.105 + (0.155 - 0.105) * crawl;
-        double phaseOffset = (entity.getUUID().getLeastSignificantBits() & 0xFFFFL) * 0.00013;
+        double amplitude = (swimAmplitude + (crawlAmplitude - swimAmplitude) * crawl)
+                * individuality.gaitAmplitudeScale();
+        double frequency = (0.105 + (0.155 - 0.105) * crawl)
+                * individuality.gaitFrequencyScale();
+        double phaseOffset = individuality.gaitPhase();
         for (int i = 0; i < SPRING_JOINT_COUNT; i++) {
             SpringJoint joint = springJoints[i];
             double phase = entity.tickCount * frequency + phaseOffset + (i / 2) * 2.094;

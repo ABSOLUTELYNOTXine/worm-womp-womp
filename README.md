@@ -4,7 +4,7 @@ A deep-ocean creature project for **Minecraft 1.20.1 Forge**.
 
 The creature is a large segmented marine ambush predator. The long-term design requires fully runtime-computed body movement, accurate articulated hitboxes, physical collision response, sensory feelers, burrowing and grabbing. Authored animation clips and keyframes are strictly prohibited.
 
-## Current prototype: 0.3.14 decisive swimming, seafloor crawling and feeler glow
+## Current prototype: 0.3.15 decisive swimming, seafloor crawling and feeler glow
 
 The first prototype establishes the creature in the world as a swimming entity.
 
@@ -12,9 +12,10 @@ The first prototype establishes the creature in the world as a swimming entity.
 - Registered Bobbit Worm entity and a creative-tab spawn egg
 - Natural spawning in deep-ocean biomes, below Y = -30
 - Exposed swimming follows long, gradual cubic courses that are free to cross chunk boundaries. Chunk coordinates are calculated from world coordinates, including negative positions, and influence deterministic course selection without defining a movement cage
-- Open-water routes use more decisive 36–52 degree course changes over 18–26 block radii, producing clear broad turns instead of repeated minor corrections
+- Open-water routes use individualized 29–59 degree course changes and radii up to 30 blocks, with stable per-worm turn and curvature bias layered over route-specific variation
 - Obstacle alternatives include gentler and wider arcs in either direction. If a curve is obstructed, direction-aware A* searches a bounded local window that can cross multiple chunks; water and head-clearance checks remain active throughout
 - Chunk boundaries are geometric coordinates, not loaded-chunk tests. The route planner does not pin the head to its current chunk or stop it from entering neighboring chunks
+- Every worm derives a stable movement profile from its UUID: individual swimming/crawling speed, turn response, look-ahead, course curvature/radius, gait phase/frequency/amplitude and initial start delay
 - A 2.9-block look-ahead follows the stronger curves responsively while forward thrust still scales continuously with head-to-course alignment
 - Course direction and route sequence are saved with the entity; old patrol-direction data remains readable for existing saves
 - Project-owned Blockbench renderer with runtime bone transforms using the Blockbench ZYX rotation order
@@ -85,3 +86,11 @@ Burrowing, wall hiding, terrain modification, the dedicated Abyss biome, marine 
 ## Project specification
 
 See [PROJECT_SPEC.md](PROJECT_SPEC.md) for the full creature concept, movement requirements, terrain rules, biome design and open implementation decisions.
+
+
+## 0.3.15: grounded crawling and individual movement
+
+- The head/root is actively held at the collision-shape floor anchor below it. Future route waypoint height controls neither lift nor buoyancy; routes steer horizontal movement only.
+- Upward and downward drift are corrected every server tick with a bounded vertical hold. During a temporary floor-search miss, vertical drift is cleared while the creature reacquires the floor; only a longer loss of support returns it to swimming.
+- Crawl navigation rejects large vertical gaps from the floor anchor.
+- Each entity receives stable UUID-derived movement traits: swim/crawl speed, turn response and acceleration, route curvature and radius, look-ahead, gait frequency/amplitude/phase, initial route sequence and start delay. Identical UUIDs reproduce identical traits; different worms do not share a single movement rhythm.

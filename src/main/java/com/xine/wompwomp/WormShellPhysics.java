@@ -20,10 +20,25 @@ public final class WormShellPhysics {
             long tick,
             double phaseOffset
     ) {
-        advance(positions, previousPositions, head, heading, swimming, false, speed, tick, phaseOffset);
+        advance(null, positions, previousPositions, head, heading, swimming, false, speed, tick, phaseOffset);
     }
 
     public static void advance(
+            Vec3[] positions,
+            Vec3[] previousPositions,
+            Vec3 head,
+            Vec3 heading,
+            boolean swimming,
+            boolean crawling,
+            double speed,
+            long tick,
+            double phaseOffset
+    ) {
+        advance(null, positions, previousPositions, head, heading, swimming, crawling, speed, tick, phaseOffset);
+    }
+
+    public static void advance(
+            BobbitWormEntity entity,
             Vec3[] positions,
             Vec3[] previousPositions,
             Vec3 head,

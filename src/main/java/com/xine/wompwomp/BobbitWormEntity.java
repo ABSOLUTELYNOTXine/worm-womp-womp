@@ -219,7 +219,7 @@ public final class BobbitWormEntity extends WaterAnimal {
 
     private void tickSeafloorBehavior() {
         WormSeafloorPathfinder.FloorSample floor =
-                WormSeafloorPathfinder.findFloorBelow(this, this.position(), 8.0);
+                WormSeafloorPathfinder.findFloorNearPosition(this, this.position(), 8.0);
         if (floor == null) {
             this.missingFloorTicks++;
             this.applyCrawlMovement(Vec3.ZERO, Double.NaN, 0.008);

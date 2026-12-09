@@ -123,7 +123,7 @@ public final class BobbitWormEntity extends WaterAnimal {
             return;
         }
 
-        SwimPathFollower.Sample pathSample = this.advanceSwimPath(3.8);
+        SwimPathFollower.Sample pathSample = this.advanceSwimPath(2.9);
         if (pathSample.complete()) {
             if (!this.startWaterRoute()) {
                 this.beginIdle();
@@ -250,7 +250,7 @@ public final class BobbitWormEntity extends WaterAnimal {
             }
         }
 
-        SwimPathFollower.Sample pathSample = this.advanceSwimPath(2.4);
+        SwimPathFollower.Sample pathSample = this.advanceSwimPath(1.9);
         if (pathSample.complete()) {
             if (!this.startSeafloorRoute()) {
                 this.swimPathFollower = null;
@@ -490,8 +490,8 @@ public final class BobbitWormEntity extends WaterAnimal {
         this.yawVelocity = WormMotion.smoothTurnVelocity(
                 this.yawVelocity,
                 yawError,
-                crawling ? 3.8F : 3.5F,
-                crawling ? 0.36F : 0.27F
+                crawling ? 4.4F : 4.1F,
+                crawling ? 0.42F : 0.34F
         );
         this.pitchVelocity = WormMotion.smoothTurnVelocity(
                 this.pitchVelocity,

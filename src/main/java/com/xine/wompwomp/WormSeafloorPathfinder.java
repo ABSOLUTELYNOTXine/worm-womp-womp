@@ -19,8 +19,8 @@ import java.util.Set;
 
 public final class WormSeafloorPathfinder {
     public static final double CRAWL_CLEARANCE_HEIGHT = 1.18;
-    private static final double BODY_HALF_WIDTH = 1.44;
-    private static final double BODY_HALF_HEIGHT = 1.12;
+    public static final double CRAWL_BODY_HALF_WIDTH = 1.44;
+    public static final double CRAWL_BODY_HALF_HEIGHT = 1.12;
     private static final double MAX_STEP_HEIGHT = 1.05;
     private static final double FLOOR_SEARCH_RANGE = 2.5;
     private static final int MAX_VISITED_STATES = 1500;
@@ -428,12 +428,12 @@ public final class WormSeafloorPathfinder {
             }
         }
         AABB clearance = new AABB(
-                anchor.x - BODY_HALF_WIDTH,
-                anchor.y - BODY_HALF_HEIGHT,
-                anchor.z - BODY_HALF_WIDTH,
-                anchor.x + BODY_HALF_WIDTH,
-                anchor.y + BODY_HALF_HEIGHT,
-                anchor.z + BODY_HALF_WIDTH
+                anchor.x - CRAWL_BODY_HALF_WIDTH,
+                anchor.y - CRAWL_BODY_HALF_HEIGHT,
+                anchor.z - CRAWL_BODY_HALF_WIDTH,
+                anchor.x + CRAWL_BODY_HALF_WIDTH,
+                anchor.y + CRAWL_BODY_HALF_HEIGHT,
+                anchor.z + CRAWL_BODY_HALF_WIDTH
         );
         return entity.level().noCollision(entity, clearance);
     }

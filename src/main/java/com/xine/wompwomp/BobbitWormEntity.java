@@ -149,7 +149,7 @@ public final class BobbitWormEntity extends WaterAnimal {
         this.swimPathIndex = 0;
         this.swimTarget = route.get(0);
         this.swimState = SwimState.SWIMMING;
-        this.stateTicks = Math.max(180, route.size() * 20);
+        this.stateTicks = Math.max(240, route.size() * 24);
         return true;
     }
 

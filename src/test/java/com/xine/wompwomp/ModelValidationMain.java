@@ -577,7 +577,10 @@ public final class ModelValidationMain {
             for (int tick = 0; tick < 160; tick++) {
                 double velocity = WormCrawlController.verticalHoldVelocity(y, anchorY);
                 maxStep = Math.max(maxStep, Math.abs(velocity));
-                if ((offset > 0.0 && velocity >= 0.0) || (offset < 0.0 && velocity <= 0.0)) {
+                double remainingError = anchorY - y;
+                if (Math.abs(remainingError) > 0.001
+                        && ((remainingError > 0.0 && velocity <= 0.0)
+                        || (remainingError < 0.0 && velocity >= 0.0))) {
                     throw new IllegalStateException("Floor hold must always correct toward the seafloor");
                 }
                 y += velocity;

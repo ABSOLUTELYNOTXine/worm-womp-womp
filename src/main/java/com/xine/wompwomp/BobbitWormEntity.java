@@ -194,7 +194,9 @@ public final class BobbitWormEntity extends WaterAnimal {
                 this.getDeltaMovement().z
         );
         this.setDeltaMovement(horizontalVelocity.scale(0.65));
-        this.startSeafloorRoute();
+        if (!this.startSeafloorRoute()) {
+            this.stateTicks = 10;
+        }
     }
 
     private void leaveSeafloor() {
@@ -227,9 +229,15 @@ public final class BobbitWormEntity extends WaterAnimal {
         }
         this.missingFloorTicks = 0;
 
-        if (this.swimPathFollower == null || this.stateTicks > 0) {
+        if (this.swimPathFollower == null) {
             if (this.stateTicks > 0) {
                 this.stateTicks--;
+                this.setDeltaMovement(WormMotion.approachVelocity(
+                        this.getDeltaMovement(),
+                        Vec3.ZERO,
+                        0.006
+                ));
+                return;
             }
             if (!this.startSeafloorRoute()) {
                 this.stateTicks = 12;
@@ -238,8 +246,6 @@ public final class BobbitWormEntity extends WaterAnimal {
                         Vec3.ZERO,
                         0.006
                 ));
-            }
-            if (this.swimPathFollower == null) {
                 return;
             }
         }
@@ -304,7 +310,9 @@ public final class BobbitWormEntity extends WaterAnimal {
                     0.008
             ));
             if (this.blockedTicks >= 12) {
-                this.startSeafloorRoute();
+                if (!this.startSeafloorRoute()) {
+                    this.stateTicks = 10;
+                }
                 this.blockedTicks = 0;
             }
             return;

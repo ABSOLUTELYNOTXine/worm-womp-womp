@@ -4,18 +4,18 @@ A deep-ocean creature project for **Minecraft 1.20.1 Forge**.
 
 The creature is a large segmented marine ambush predator. The long-term design requires fully runtime-computed body movement, accurate articulated hitboxes, physical collision response, sensory feelers, burrowing and grabbing. Authored animation clips and keyframes are strictly prohibited.
 
-## Current prototype: 0.3.10 balanced exploratory swimming
+## Current prototype: 0.3.11 chunk-local circular patrol
 
 The first prototype establishes the creature in the world as a swimming entity.
 
 - Forge 1.20.1 with no GeckoLib or other model-animation dependency
 - Registered Bobbit Worm entity and a creative-tab spawn egg
 - Natural spawning in deep-ocean biomes, below Y = -30
-- Exposed search movement is mostly steady, with small course corrections as the default, ordinary turns at intervals and rare sharper changes. Each decision is made relative to the worm's current heading, not pulled toward its original spawn direction
-- Every open-water route is built as a smooth cubic curve with its starting tangent aligned to the previous course and its ending tangent aligned to the new search course. The curve is checked for full-body clearance before use
-- If the preferred curve is obstructed, direction-aware A* builds a safe detour, charging for sharp turns and vertical movement. Vertical transitions are reserved for obstacles, are strongly penalized and remain bounded to four blocks
-- A look-ahead path follower aims five blocks along the curve, so the head starts turning progressively instead of changing direction at a waypoint. Forward thrust scales continuously with course alignment
-- Course choices are deterministic per entity and route sequence. Gentle corrections dominate, ordinary turns change the course by 7–17 degrees, and rare 24–42 degree turns have a 700-tick minimum cooldown. Route handoff preserves the final tangent. This is exposed search/relocation behavior, not the worm's permanent lifestyle
+- Exposed swimming now follows a repeating circular patrol loop inside the 16×16 XZ bounds of the chunk where the head began its patrol. Chunk bounds come directly from world coordinates, not from loaded/unloaded chunk status
+- The orbit is assembled from short cubic arc routes around the chunk center. Each route changes the course by roughly 48–72 degrees, producing frequent decisive turns instead of long straight swims. The head path stays at least 1.5 blocks inside the chunk border
+- If an arc is obstructed, alternate arc sizes and the opposite orbit direction are tried before a direction-aware A* detour. A* cells remain inside the same chunk, with a 1.5-block edge margin; vertical transitions are used only for obstacles
+- A short 2.2-block look-ahead follows each local arc closely, while forward thrust still scales continuously with head-to-course alignment
+- Patrol chunk, orbit direction and route sequence are saved with the entity. The head stays inside its patrol chunk; because the articulated creature is longer than 16 blocks, its trailing body can naturally extend into adjacent chunks
 - Project-owned Blockbench renderer with runtime bone transforms using the Blockbench ZYX rotation order
 - Six-node body follow simulation with per-link orientation, segment spacing, inertia and noise-driven secondary motion
 - One shared Kraken-style collision rig with seven body sections and 45 per-cube OBBs; every model cube participates in physical block and living-entity contacts
@@ -24,7 +24,7 @@ The first prototype establishes the creature in the world as a swimming entity.
 - Each sensory feeler is split into a fixed base and two spring-driven links. The joints receive their own low-amplitude procedural swim motion and retain spring response to contact, so they move while swimming instead of waiting for a collision to animate them
 - The orange tail tip has its own low-stiffness spring joint and yields to blocks and living entities without treating the whole tail as a rigid wall
 - The six-node shell uses a separate position-based solver: inertial movement and a progressive swimming wave are integrated first, then link lengths and a soft anti-fold bend limit are projected iteratively. The solver does not pull the body toward a straight heading line; shell contact, self-collision and look-ahead avoidance remain connected to the same nodes
-- The exposed search pattern uses current-heading-relative course decisions: small corrections are common, ordinary turns are less frequent, and sharp turns are uncommon events separated by a cooldown
+- Curves are checked against water, full-body block clearance and chunk bounds. Obstacle detours cannot silently extend the patrol into another chunk
 - Clear water routes use a cubic curve that preserves the incoming and outgoing course tangents. Curves are checked against full-body clearance; blocked curves fall back to direction-aware A* detours
 - Head steering follows a look-ahead point along the actual curve. Vertical changes are kept out of ordinary search movement and only occur when the obstacle planner needs them
 - The first head-shell link retains a separate 95-degree physical anti-fold safety guard; it does not decide the route or clamp the navigation target
@@ -75,9 +75,9 @@ gradle --no-daemon build
 
 The GitHub Actions workflow builds on `windows-2022` with Java 17 and uploads the resulting mod JAR as a workflow artifact.
 
-## Not in 0.3.10 yet
+## Not in 0.3.11 yet
 
-Seafloor crawling, burrowing, wall hiding, terrain modification, the dedicated Abyss biome, marine snow, detection, attacks, grabbing and passenger capture remain planned work. The current meandering route is only an interim exposed search/relocation pattern until seafloor crawling and burrow behavior are implemented. The current rig exposes exact OBB overlap and ray-segment queries from the same model geometry used by the renderer. Player and living-entity separation uses the immutable server snapshot. Block-contact correction uses segment-specific compliance and velocity response. Self-collision resolves non-adjacent OBB overlap, while flexible feelers and the tail tip receive spring impulses instead of pushing living entities away as rigid obstacles. Feelers expose a server-side recent-contact signal for future aggression logic, but the aggression/attack behavior is not connected yet. The revised motion still needs live-client tuning, especially shell contact at uneven terrain, path selection around complex underwater terrain, and feeler response at varied approach speeds. Vanilla crosshair selection and damage routing through individual OBBs are not yet connected. This still needs in-game and multiplayer testing and tuning.
+Seafloor crawling, burrowing, wall hiding, terrain modification, the dedicated Abyss biome, marine snow, detection, attacks, grabbing and passenger capture remain planned work. The current chunk-local circular patrol is only an interim exposed search behavior until seafloor crawling and burrow behavior are implemented. The current rig exposes exact OBB overlap and ray-segment queries from the same model geometry used by the renderer. Player and living-entity separation uses the immutable server snapshot. Block-contact correction uses segment-specific compliance and velocity response. Self-collision resolves non-adjacent OBB overlap, while flexible feelers and the tail tip receive spring impulses instead of pushing living entities away as rigid obstacles. Feelers expose a server-side recent-contact signal for future aggression logic, but the aggression/attack behavior is not connected yet. The revised motion still needs live-client tuning, especially shell contact at uneven terrain, path selection around complex underwater terrain, and feeler response at varied approach speeds. Vanilla crosshair selection and damage routing through individual OBBs are not yet connected. This still needs in-game and multiplayer testing and tuning.
 
 ## Project specification
 

@@ -62,7 +62,7 @@ public final class WormShellPhysics {
         double activity = clamp(speed / 0.105, 0.0, 1.0);
         double damping = crawling ? 0.86 : swimming ? 0.91 : 0.82;
         double baseWave = crawling
-                ? 0.010 + activity * 0.010
+                ? 0.018 + activity * 0.014
                 : swimming ? 0.0045 + activity * 0.0065 : 0.00012;
 
         for (int i = 1; i < positions.length; i++) {
@@ -88,7 +88,7 @@ public final class WormShellPhysics {
                     - i * (crawling ? 1.06 : 0.74) + phaseOffset;
             double lateralDrive = Math.sin(phase) * baseWave * envelope;
             double verticalDrive = crawling
-                    ? Math.max(0.0, Math.sin(phase * 0.78 + 1.15)) * baseWave * 0.12 * envelope
+                    ? Math.max(0.0, Math.sin(phase * 0.78 + 1.15)) * baseWave * 0.20 * envelope
                     : Math.sin(phase * 0.91 + 1.15) * baseWave * 0.18 * envelope;
             positions[i] = current
                     .add(velocity)
@@ -101,9 +101,9 @@ public final class WormShellPhysics {
             solveLinkDistances(positions, forward);
             solveHeadLinkLimit(positions, previousPositions, head, forward);
             solveBendLimits(positions, forward);
-            if (crawling) {
-                applySeafloorSupport(entity, positions, previousPositions);
-            }
+        }
+        if (crawling && entity != null) {
+            applySeafloorSupport(entity, positions, previousPositions);
         }
         positions[0] = head;
     }

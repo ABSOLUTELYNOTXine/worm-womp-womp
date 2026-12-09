@@ -25,6 +25,8 @@ public final class ModelValidationMain {
         validatePathFollowing();
         validateChunkAwareCourse();
         validateShellPhysics();
+        validateCrawlShellPhysics();
+        validateBellyUpOrientation();
         validateHeadTurnSafety();
         if (WormMotion.springJointCount() != 7) {
             throw new IllegalStateException("Expected six independently simulated feeler joints and a spring tail tip");
@@ -460,6 +462,102 @@ public final class ModelValidationMain {
         }
     }
 
+    private static void validateCrawlShellPhysics() {
+        Vec3[] positions = new Vec3[WormMotion.NODE_COUNT];
+        Vec3[] previousPositions = new Vec3[WormMotion.NODE_COUNT];
+        for (int i = 0; i < WormMotion.NODE_COUNT; i++) {
+            positions[i] = new Vec3(0.0, 0.0, WormMotion.REST_LENGTH * i);
+            previousPositions[i] = positions[i];
+        }
+
+        Vec3 head = Vec3.ZERO;
+        double maximumCrawlWave = 0.0;
+        double maximumFirstLinkStep = 0.0;
+        Vec3 previousFirst = positions[1];
+        for (int tick = 0; tick < 360; tick++) {
+            double turn = Math.toRadians(tick < 90 ? 0.0 : Math.min(105.0, (tick - 90) * 0.55));
+            Vec3 heading = new Vec3(Math.sin(turn), 0.0, -Math.cos(turn));
+            head = head.add(heading.scale(0.045));
+            WormShellPhysics.advance(
+                    positions,
+                    previousPositions,
+                    head,
+                    heading,
+                    false,
+                    true,
+                    0.064,
+                    tick,
+                    0.31
+            );
+
+            for (int i = 1; i < positions.length; i++) {
+                if (!Double.isFinite(positions[i].x)
+                        || !Double.isFinite(positions[i].y)
+                        || !Double.isFinite(positions[i].z)) {
+                    throw new IllegalStateException("Seafloor gait generated a non-finite body position");
+                }
+                double linkLength = positions[i].distanceTo(positions[i - 1]);
+                if (Math.abs(linkLength - WormMotion.REST_LENGTH) > 0.002) {
+                    throw new IllegalStateException("Crawl gait broke the articulated shell spacing: " + linkLength);
+                }
+            }
+
+            Vec3 idealTail = head.subtract(heading.scale(WormMotion.REST_LENGTH * (positions.length - 1)));
+            maximumCrawlWave = Math.max(
+                    maximumCrawlWave,
+                    positions[positions.length - 1].distanceTo(idealTail)
+            );
+            maximumFirstLinkStep = Math.max(maximumFirstLinkStep, positions[1].distanceTo(previousFirst));
+            previousFirst = positions[1];
+        }
+
+        if (maximumCrawlWave < 0.18 || maximumFirstLinkStep > 0.32) {
+            throw new IllegalStateException(
+                    "The crawl gait must produce visible articulated movement without snapping: "
+                            + maximumCrawlWave + "/" + maximumFirstLinkStep
+            );
+        }
+
+        Vec3 supported = WormShellPhysics.applyFloorSupport(
+                new Vec3(0.0, 4.0, 0.0),
+                2.0,
+                1.0
+        );
+        Vec3 blendedOut = WormShellPhysics.applyFloorSupport(
+                new Vec3(0.0, 4.0, 0.0),
+                2.0,
+                0.0
+        );
+        if (Math.abs(supported.y - 3.88) > 1.0E-8
+                || blendedOut.distanceTo(new Vec3(0.0, 4.0, 0.0)) > 1.0E-8) {
+            throw new IllegalStateException("Floor support must converge gradually and respect the crawl blend");
+        }
+    }
+
+    private static void validateBellyUpOrientation() {
+        Vec3 worldUp = new Vec3(0.0, 1.0, 0.0);
+        Vec3[] headings = {
+                new Vec3(0.0, 0.0, -1.0),
+                new Vec3(0.0, 0.0, 1.0),
+                new Vec3(1.0, 0.0, 0.0),
+                new Vec3(-1.0, 0.0, 0.0),
+                new Vec3(0.6, 0.0, -0.8)
+        };
+        for (Vec3 heading : headings) {
+            Vec3 neutral = WormMotion.dorsalDirection(heading, 0.0);
+            Vec3 halfRoll = WormMotion.dorsalDirection(heading, 0.5);
+            Vec3 bellyUp = WormMotion.dorsalDirection(heading, 1.0);
+            if (Math.abs(neutral.dot(worldUp)) > 0.015
+                    || halfRoll.dot(worldUp) < 0.60
+                    || halfRoll.dot(worldUp) > 0.82
+                    || bellyUp.dot(worldUp) < 0.999) {
+                throw new IllegalStateException(
+                        "Crawl orientation must progressively roll the three-feeler dorsal side onto the creature's upper side"
+                );
+            }
+        }
+    }
+
     private static void validateCollisionSnapshot() {
         List<WormHitboxRig.WorldHitbox> backing = new ArrayList<>();
         WormHitboxRig.CollisionSnapshot snapshot = new WormHitboxRig.CollisionSnapshot(
@@ -503,6 +601,21 @@ public final class ModelValidationMain {
                 || !(WormGeometry.EMISSIVE_FACE_OFFSET_PIXELS
                         > WormGeometry.BASE_FLAT_FACE_OFFSET_PIXELS)) {
             throw new IllegalStateException("The glow pass must stay on the outside of the six marked tip faces");
+        }
+
+        for (String boneName : tipBones) {
+            for (String faceName : sideFaces) {
+                if (!WormGeometry.shouldRenderTipSideFace(boneName, "tip", faceName, -1.0, false)
+                        || !WormGeometry.shouldRenderTipSideFace(boneName, "tip", faceName, -1.0, true)
+                        || WormGeometry.shouldRenderTipSideFace(boneName, "tip", faceName, 1.0, false)
+                        || WormGeometry.shouldRenderTipSideFace(boneName, "tip", faceName, 1.0, true)) {
+                    throw new IllegalStateException("Only the camera-facing side of a thin feeler tip may be drawn");
+                }
+            }
+        }
+        if (!WormGeometry.shouldRenderTipSideFace("head", "shell", "north", 1.0, false)
+                || WormGeometry.shouldRenderTipSideFace("head", "shell", "north", 1.0, true)) {
+            throw new IllegalStateException("The emissive pass must not add unmarked model surfaces");
         }
     }
 

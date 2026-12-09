@@ -480,7 +480,7 @@ Swimming is a relatively uncommon state. The creature is primarily a burrowing a
 - The bobbit worm is primarily a sedentary ambush predator in a burrow. Exposed travel is a relocation/search state, not a permanent patrol routine.
 - Until seafloor crawling and burrowing exist, exposed movement uses a chunk-local patrol loop rather than long-distance straight travel.
 - Derive the current chunk from the head's world X/Z coordinates, including for negative coordinates. Do not use whether the chunk is currently loaded as a substitute for its geometric boundaries.
-- Keep the head's route inside the 16×16 XZ area of its patrol chunk, with a 1.5-block safety margin for its local movement volume. A loop around the chunk center uses a radius of roughly 4.8–5.15 blocks.
+- Keep the head's route inside the 16×16 XZ area of its patrol chunk, with a 1.5-block safety margin for its local movement volume after an initial inward transition when spawning near an edge. A loop around the chunk center uses a radius of roughly 4.8–5.15 blocks.
 - Build the loop from successive curved arcs. Each route normally turns about 48–72 degrees; tighter turns, a large reverse turn and a change of orbit direction are valid adaptive responses to obstacles, not rare cooldown-gated events.
 - Keep all A* fallback cells inside the same patrol chunk. Vertical movement remains available only when a local obstacle requires it.
 - The articulated body is longer than one chunk, so the head route is chunk-bounded but trailing body sections may extend across adjacent chunk borders. Do not shorten or clip the model to fake whole-body containment.
@@ -692,7 +692,7 @@ The rig exposes OBB intersection and ray-segment query helpers. Vanilla crosshai
 - Replace destination-heading wander with a persistent local patrol region derived from the head's current chunk coordinates, using floor-based coordinate conversion that also handles negative world positions.
 - Construct a loop around the 16×16 chunk center using a 4.8–5.15 block orbit radius and short cubic arcs.
 - Make frequent 48–72 degree course changes normal. Do not gate decisive turns behind a rarity timer; use sharper alternative arcs and orbit reversal when obstacles require adaptation.
-- Validate every curve against chunk bounds, water and movement clearance. Constrain A* fallback cells and smoothed corridors to the same chunk.
+- Validate every curve against chunk bounds, water and the head's movement-clearance volume. Constrain A* fallback cells and smoothed corridors to the same chunk.
 - Use a 2.2-block look-ahead for the short patrol arcs. Preserve head-led steering, continuous thrust and inertial body follow.
 - Persist patrol chunk coordinates, orbit direction and route sequence. Keep the long articulated body intact even though its tail can extend into adjacent chunks.
 - Add deterministic checks for negative-coordinate chunk math, orbit radius, repeated turning, curve tangents, chunk containment and reverse-orbit behavior.

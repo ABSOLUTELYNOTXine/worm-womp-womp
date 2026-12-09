@@ -21,11 +21,19 @@ public final class ChunkAwareCourse {
     }
 
     public static List<Plan> createPlans(
+            Vec3 position, Vec3 currentHeading, int preferredDirection, long entitySeed, int routeSequence
+    ) {
+        return createPlans(position, currentHeading, preferredDirection, entitySeed, routeSequence, 0.0, 1.0);
+    }
+
+    public static List<Plan> createPlans(
             Vec3 position,
             Vec3 currentHeading,
             int preferredDirection,
             long entitySeed,
-            int routeSequence
+            int routeSequence,
+            double turnBiasDegrees,
+            double radiusScale
     ) {
         Vec3 forward = horizontal(currentHeading);
         int direction = preferredDirection < 0 ? -1 : 1;
@@ -33,21 +41,30 @@ public final class ChunkAwareCourse {
                 ^ (chunkCoordinate(position.z) & 0xFFFFFFFFL);
         long regionalSeed = entitySeed ^ chunkSalt;
 
-        double primaryAngle = MIN_TURN_DEGREES
-                + sample(regionalSeed, routeSequence, 0x243F6A8885A308D3L)
-                * (MAX_TURN_DEGREES - MIN_TURN_DEGREES);
-        double baseRadius = MIN_RADIUS
-                + sample(regionalSeed, routeSequence, 0x13198A2E03707344L)
-                * (MAX_RADIUS - MIN_RADIUS);
+        double boundedTurnBias = Math.max(-7.0, Math.min(7.0, turnBiasDegrees));
+        double primaryAngle = Math.max(29.0, Math.min(59.0,
+                MIN_TURN_DEGREES
+                        + sample(regionalSeed, routeSequence, 0x243F6A8885A308D3L)
+                        * (MAX_TURN_DEGREES - MIN_TURN_DEGREES)
+                        + boundedTurnBias
+        ));
+        double boundedRadiusScale = Math.max(0.88, Math.min(1.14, radiusScale));
+        double baseRadius = Math.max(15.5, Math.min(30.0,
+                (MIN_RADIUS
+                        + sample(regionalSeed, routeSequence, 0x13198A2E03707344L)
+                        * (MAX_RADIUS - MIN_RADIUS)) * boundedRadiusScale
+        ));
 
         double[] arcCandidates = {
                 primaryAngle,
-                Math.min(58.0, primaryAngle + 4.0
+                Math.min(63.0, primaryAngle + 4.0
                         + sample(regionalSeed, routeSequence, 0xA4093822299F31D0L) * 3.0),
-                Math.max(28.0, primaryAngle - 8.0
+                Math.max(26.0, primaryAngle - 8.0
                         - sample(regionalSeed, routeSequence, 0x082EFA98EC4E6C89L)),
                 primaryAngle,
-                48.0 + sample(regionalSeed, routeSequence, 0x452821E638D01377L) * 7.0
+                Math.max(40.0, Math.min(63.0,
+                        48.0 + sample(regionalSeed, routeSequence, 0x452821E638D01377L) * 7.0
+                                + boundedTurnBias * 0.45))
         };
         int[] directions = {
                 direction,

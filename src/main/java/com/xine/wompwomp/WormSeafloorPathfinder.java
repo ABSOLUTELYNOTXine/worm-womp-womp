@@ -69,7 +69,7 @@ public final class WormSeafloorPathfinder {
         if (floor == null) {
             return false;
         }
-        return Math.abs(position.y - floor.anchor().y) <= 2.25
+        return Math.abs(position.y - floor.anchor().y) <= 1.25
                 && isCrawlClear(entity, new Vec3(position.x, floor.anchor().y, position.z));
     }
 

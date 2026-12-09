@@ -27,6 +27,8 @@ public final class ModelValidationMain {
         validateChunkAwareCourse();
         validateShellPhysics();
         validateCrawlShellPhysics();
+        validateCrawlVerticalHold();
+        validateIndividualMovementProfiles();
         validateBellyUpOrientation();
         validateSeafloorPlanningMath();
         validateHeadTurnSafety();
@@ -564,6 +566,84 @@ public final class ModelValidationMain {
         if (supportedNodes[supportedNodes.length - 1].y
                 >= 2.0 - 0.05) {
             throw new IllegalStateException("Seafloor support failed to lower the articulated shell");
+        }
+    }
+
+    private static void validateCrawlVerticalHold() {
+        double anchorY = 64.0;
+        for (double offset : new double[]{-1.5, -0.75, 0.75, 1.5}) {
+            double y = anchorY + offset;
+            double maxStep = 0.0;
+            for (int tick = 0; tick < 160; tick++) {
+                double velocity = WormCrawlController.verticalHoldVelocity(y, anchorY);
+                maxStep = Math.max(maxStep, Math.abs(velocity));
+                if ((offset > 0.0 && velocity >= 0.0) || (offset < 0.0 && velocity <= 0.0)) {
+                    throw new IllegalStateException("Floor hold must always correct toward the seafloor");
+                }
+                y += velocity;
+            }
+            if (Math.abs(y - anchorY) > 0.002
+                    || maxStep > WormCrawlController.maximumVerticalSpeed() + 1.0E-9) {
+                throw new IllegalStateException("Crawl root did not settle at the floor anchor: " + y);
+            }
+        }
+        if (WormCrawlController.verticalHoldVelocity(65.0, 64.0) >= 0.0
+                || WormCrawlController.verticalHoldVelocity(63.0, 64.0) <= 0.0
+                || WormCrawlController.verticalHoldVelocity(64.0, 64.0) != 0.0) {
+            throw new IllegalStateException("Floor hold failed to cancel upward drift or preserve anchor contact");
+        }
+    }
+
+    private static void validateIndividualMovementProfiles() {
+        java.util.UUID firstId = java.util.UUID.fromString("00000000-0000-0000-0000-000000000001");
+        java.util.UUID secondId = java.util.UUID.fromString("00000000-0000-0000-0000-000000000002");
+        WormIndividuality first = WormIndividuality.from(firstId);
+        WormIndividuality second = WormIndividuality.from(secondId);
+        if (!first.equals(WormIndividuality.from(firstId)) || first.equals(second)) {
+            throw new IllegalStateException("Movement traits must be deterministic per UUID and distinct between worms");
+        }
+        WormIndividuality[] profiles = new WormIndividuality[32];
+        for (int i = 0; i < profiles.length; i++) {
+            profiles[i] = WormIndividuality.from(new java.util.UUID(
+                    0x123456789ABCDEFL + i * 7919L,
+                    0xFEDCBA9876543210L - i * 104729L
+            ));
+            WormIndividuality p = profiles[i];
+            if (p.swimSpeedScale() < 0.88 || p.swimSpeedScale() > 1.12
+                    || p.crawlSpeedScale() < 0.88 || p.crawlSpeedScale() > 1.12
+                    || p.swimTurnRateScale() < 0.78 || p.swimTurnRateScale() > 1.22
+                    || p.crawlTurnRateScale() < 0.80 || p.crawlTurnRateScale() > 1.20
+                    || p.turnAccelerationScale() < 0.82 || p.turnAccelerationScale() > 1.20
+                    || p.swimLookAhead() < 2.45 || p.swimLookAhead() > 3.35
+                    || p.crawlLookAhead() < 1.55 || p.crawlLookAhead() > 2.20
+                    || p.gaitFrequencyScale() < 0.86 || p.gaitFrequencyScale() > 1.16
+                    || p.gaitAmplitudeScale() < 0.88 || p.gaitAmplitudeScale() > 1.12
+                    || p.initialDelayTicks() < 0 || p.initialDelayTicks() > 36
+                    || p.initialRouteSequence() < 0 || p.initialRouteSequence() > 6
+                    || Math.abs(p.turnBiasDegrees()) > 7.0
+                    || p.radiusScale() < 0.88 || p.radiusScale() > 1.14
+                    || p.gaitPhase() < 0.0 || p.gaitPhase() >= Math.PI * 2.0) {
+                throw new IllegalStateException("Individual movement trait outside allowed range");
+            }
+        }
+        if (profiles[0].gaitPhase() == profiles[1].gaitPhase()
+                || profiles[0].swimSpeedScale() == profiles[1].swimSpeedScale()
+                || profiles[0].crawlSpeedScale() == profiles[1].crawlSpeedScale()) {
+            throw new IllegalStateException("Separate worms unexpectedly share synchronized movement traits");
+        }
+        List<ChunkAwareCourse.Plan> p1 = ChunkAwareCourse.createPlans(
+                Vec3.ZERO, new Vec3(0.0, 0.0, 1.0), first.preferredCourseDirection(),
+                firstId.getLeastSignificantBits(), first.initialRouteSequence(),
+                first.turnBiasDegrees(), first.radiusScale()
+        );
+        List<ChunkAwareCourse.Plan> p2 = ChunkAwareCourse.createPlans(
+                Vec3.ZERO, new Vec3(0.0, 0.0, 1.0), second.preferredCourseDirection(),
+                secondId.getLeastSignificantBits(), second.initialRouteSequence(),
+                second.turnBiasDegrees(), second.radiusScale()
+        );
+        if (Math.abs(p1.get(0).arcDegrees() - p2.get(0).arcDegrees()) < 0.05
+                && Math.abs(p1.get(0).radius() - p2.get(0).radius()) < 0.05) {
+            throw new IllegalStateException("Separate worms received identical course geometry");
         }
     }
 

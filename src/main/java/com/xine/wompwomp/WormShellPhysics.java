@@ -99,10 +99,28 @@ public final class WormShellPhysics {
         double[] floorTargets = crawling && entity != null
                 ? sampleSeafloorSupport(entity, positions)
                 : null;
+        solveShellConstraints(
+                positions,
+                previousPositions,
+                head,
+                forward,
+                floorTargets,
+                crawling ? 1.0 : 0.0
+        );
+    }
+
+    static void solveShellConstraints(
+            Vec3[] positions,
+            Vec3[] previousPositions,
+            Vec3 head,
+            Vec3 forward,
+            double[] floorTargets,
+            double crawlBlend
+    ) {
         for (int pass = 0; pass < CONSTRAINT_PASSES; pass++) {
             positions[0] = head;
             if (floorTargets != null) {
-                applySeafloorSupport(positions, previousPositions, floorTargets);
+                applySeafloorSupport(positions, previousPositions, floorTargets, crawlBlend);
             }
             solveLinkDistances(positions, forward);
             solveHeadLinkLimit(positions, previousPositions, head, forward);
@@ -133,11 +151,12 @@ public final class WormShellPhysics {
     private static void applySeafloorSupport(
             Vec3[] positions,
             Vec3[] previousPositions,
-            double[] targetY
+            double[] targetY,
+            double crawlBlend
     ) {
         for (int i = 1; i < positions.length; i++) {
             Vec3 current = positions[i];
-            Vec3 supported = applyFloorSupport(current, targetY[i], 1.0);
+            Vec3 supported = applyFloorSupport(current, targetY[i], crawlBlend);
             Vec3 correction = supported.subtract(current);
             positions[i] = supported;
             previousPositions[i] = previousPositions[i].add(correction.scale(0.88));

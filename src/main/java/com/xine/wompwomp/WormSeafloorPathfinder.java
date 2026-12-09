@@ -45,6 +45,23 @@ public final class WormSeafloorPathfinder {
         return null;
     }
 
+    public static double findSupportAnchorY(
+            BobbitWormEntity entity,
+            double x,
+            double z,
+            double referenceY,
+            double verticalRange
+    ) {
+        FloorSample floor = findFloorNear(
+                entity,
+                (int) Math.floor(x),
+                (int) Math.floor(z),
+                referenceY - CRAWL_CLEARANCE_HEIGHT,
+                verticalRange
+        );
+        return floor == null ? Double.NaN : floor.anchor().y;
+    }
+
     public static boolean isCrawlNavigable(BobbitWormEntity entity, Vec3 position) {
         FloorSample floor = findFloorBelow(entity, position, 4.0);
         if (floor == null) {

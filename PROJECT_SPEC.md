@@ -556,7 +556,8 @@ These are genuine unresolved implementation details. They should remain open unt
 10. The exact selection and navigation method used while searching for a valid burrow.
 11. Multiplayer validation of the current SynchedEntityData node synchronization, OBB interpolation and collision consistency across chunk unload / reload.
 12. Persistence and cleanup behavior when a chunk unloads while the creature is buried or relocating.
-13. Final biome name, vertical range and controlled Voronoi region-generation parameters.\n14. Final identities, textures and roles of the two custom deep-ocean terrain blocks.\n15. Marine-snow particle appearance, spawn density and movement tuning.\n16. Whether a dedicated Bloom pass is feasible and worth maintaining for the feelers; emissive-only rendering remains the baseline.
+13. Final biome name, vertical range and controlled Voronoi region-generation parameters.
+14. Final identities, textures and roles of the two custom deep-ocean terrain blocks.\n15. Marine-snow particle appearance, spawn density and movement tuning.\n16. Whether a dedicated Bloom pass is feasible and worth maintaining for the feelers; emissive-only rendering remains the baseline.
 17. Final confirmation of the damage-zone mapping, especially which front shell hitboxes are vulnerable versus protected.
 18. Final tuning of health, feeler/detail damage, shell damage, bite damage and post-capture damage after live combat tests.
 19. Exact vanilla impact sound for jaw hits.

@@ -187,10 +187,25 @@ public final class ModelValidationMain {
         Vec3 sideways = new Vec3(1.0, 0.0, 0.0);
         Vec3 backwards = new Vec3(0.0, 0.0, 1.0);
 
+        double insideAngle = Math.toRadians(34.0);
+        double outsideAngle = Math.toRadians(36.0);
+        Vec3 insideHeading = new Vec3(Math.sin(insideAngle), 0.0, -Math.cos(insideAngle));
+        Vec3 outsideHeading = new Vec3(Math.sin(outsideAngle), 0.0, -Math.cos(outsideAngle));
+        Vec3 boundedReverse = WormShellPhysics.constrainDirectionToCone(
+                facing,
+                backwards,
+                WormShellPhysics.MAX_HEAD_SHELL_BEND_ANGLE
+        );
+        double minimumHeadDot = Math.cos(WormShellPhysics.MAX_HEAD_SHELL_BEND_ANGLE);
+
         if (!SwimSteering.canThrustToward(facing, facing)
+                || !SwimSteering.canThrustToward(facing, insideHeading)
+                || SwimSteering.canThrustToward(facing, outsideHeading)
                 || SwimSteering.canThrustToward(facing, sideways)
-                || SwimSteering.canThrustToward(facing, backwards)) {
-            throw new IllegalStateException("The worm must not propel while its head is turned 90 or 180 degrees away from its route");
+                || SwimSteering.canThrustToward(facing, backwards)
+                || Math.abs(boundedReverse.dot(facing) - minimumHeadDot) > 1.0E-6
+                || Math.abs(boundedReverse.length() - 1.0) > 1.0E-6) {
+            throw new IllegalStateException("The head-shell cone or 35-degree propulsion interlock is invalid");
         }
 
         Vec3 reversedVelocity = SwimSteering.constrainVelocityToForward(
@@ -224,8 +239,16 @@ public final class ModelValidationMain {
 
         Vec3 head = Vec3.ZERO;
         Vec3 heading = new Vec3(0.0, 0.0, -1.0);
+        Vec3 previousFirstNode = positions[1];
         double maximumTailWave = 0.0;
+        double maximumFirstNodeStep = 0.0;
+        double minimumHeadAlignment = 1.0;
         for (int tick = 0; tick < 500; tick++) {
+            double turnDegrees = tick < 100
+                    ? 0.0
+                    : tick < 280 ? (tick - 100) * 0.75 : 135.0;
+            double turnRadians = Math.toRadians(turnDegrees);
+            heading = new Vec3(Math.sin(turnRadians), 0.0, -Math.cos(turnRadians));
             head = head.add(heading.scale(0.05));
             WormShellPhysics.advance(
                     positions,
@@ -249,8 +272,20 @@ public final class ModelValidationMain {
                 }
             }
 
+            Vec3 shellForward = head.subtract(positions[1]).normalize();
+            minimumHeadAlignment = Math.min(minimumHeadAlignment, shellForward.dot(heading));
+            maximumFirstNodeStep = Math.max(maximumFirstNodeStep, positions[1].distanceTo(previousFirstNode));
+            previousFirstNode = positions[1];
+
             Vec3 expectedTail = head.subtract(heading.scale(WormMotion.REST_LENGTH * (positions.length - 1)));
             maximumTailWave = Math.max(maximumTailWave, positions[positions.length - 1].distanceTo(expectedTail));
+        }
+
+        if (minimumHeadAlignment < Math.cos(WormShellPhysics.MAX_HEAD_SHELL_BEND_ANGLE) - 1.0E-5) {
+            throw new IllegalStateException("The first shell link allowed the head to fold inside the body");
+        }
+        if (maximumFirstNodeStep > 0.35) {
+            throw new IllegalStateException("The first shell link snapped during a gradual turn: " + maximumFirstNodeStep);
         }
 
         if (maximumTailWave < 0.12) {

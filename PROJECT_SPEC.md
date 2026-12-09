@@ -690,15 +690,15 @@ The rig exposes OBB intersection and ray-segment query helpers. Vanilla crosshai
 
 ### 0.3.14: decisive swimming, seafloor crawling and exterior feeler glow
 
-- Increase ordinary open-water course changes to 36–52 degrees over 18–26 block radii. Keep the curve follower, cross-chunk planning and obstacle-clearance checks; make the course changes more decisive.
+- Increase ordinary open-water course changes to 36–52 degrees over 18–26 block radii, raise yaw response and shorten the swim look-ahead to 2.9 blocks. Keep the curve follower, cross-chunk planning and obstacle-clearance checks; make the course changes more decisive.
 - Add a dedicated seafloor route planner that samples actual block collision-shape top surfaces, requires water and body clearance above the floor, and uses slope-aware eight-direction A* when a natural floor-following curve cannot be used.
 - Introduce a separate low-speed crawling state. It steers horizontally along the floor route while adjusting vertical position toward the sampled floor anchor, and returns to swimming when the seafloor is lost.
-- Extend the articulated shell solver with a separate traveling crawl wave and gradual per-node seafloor support correction. Terrain is sampled once per body node per tick, outside the shell's iterative constraint loop.
-- Synchronize a crawl blend between server and client. The head, each shell segment and their shared hitbox poses progressively roll the dorsal side toward world-up. The three sensory feelers therefore face upward in the finished belly-up crawl posture. The six feeler joints also receive a distinct procedural crawling wave.
+- Extend the articulated shell solver with a separate traveling crawl wave and gradual per-node seafloor support correction. Terrain is sampled once per body node per tick, outside the shell's iterative constraint loop; link lengths and bend limits are re-applied after terrain support so the collision rig does not stretch across uneven ground.
+- Synchronize a crawl blend between server and client. The head, each shell segment and their shared hitbox poses progressively roll the dorsal side toward world-up over about 15 ticks. The three sensory feelers therefore face upward in the finished belly-up crawl posture. Shell-wave and six feeler-joint gait amplitude, frequency and damping are blended continuously with the same factor, including when leaving the seabed. First client sync initializes interpolation from the authoritative pose to avoid a false upright-to-belly-up snap. The crawling state and blend survive world saves.
 - Fix the feeler-tip texture sandwich at its source: the renderer selects the camera-facing side of each thin tip plane in both the base and emissive passes. The far-side base surface and far-side glow are not drawn through the near-side surface. Keep the glow-mask pixels unchanged and place emission outside the selected base face.
 - Add deterministic checks for decisive courses, gradual dorsal roll, crawling shell dynamics, floor-support smoothing, camera-side selection and unchanged glow-mask pixels.
 
-Automated validation covers geometry selection, turn math, orientation math, shell gait stability and texture resources. Ground navigation and visual rendering still require a live Minecraft client for final confirmation.
+Automated validation covers geometry selection, turn math, orientation math, shell gait stability, floor-support blending, first-sync-safe pose interpolation and byte-for-byte agreement between the runtime base PNG and the embedded Blockbench texture. Ground navigation and visual rendering still require a live Minecraft client for final confirmation.
 
 ### 0.3.13: exterior feeler glow and slightly longer courses
 

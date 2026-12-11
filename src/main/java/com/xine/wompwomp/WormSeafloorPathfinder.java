@@ -21,11 +21,12 @@ public final class WormSeafloorPathfinder {
     public static final double CRAWL_CLEARANCE_HEIGHT = 1.18;
     public static final double CRAWL_BODY_HALF_WIDTH = 1.44;
     public static final double CRAWL_BODY_HALF_HEIGHT = 1.12;
+    public static final double CRAWL_OBSTACLE_LOOKAHEAD = 15.0;
     private static final double MAX_STEP_HEIGHT = 1.05;
     private static final double FLOOR_SEARCH_RANGE = 2.5;
-    private static final int MAX_VISITED_STATES = 1500;
-    private static final int MAX_HORIZONTAL_RANGE = 24;
-    private static final double TURN_COST = 2.8;
+    private static final int MAX_VISITED_STATES = 2200;
+    private static final int MAX_HORIZONTAL_RANGE = 30;
+    private static final double TURN_COST = 4.4;
     private static final int[][] NEIGHBORS = createNeighbors();
 
     private WormSeafloorPathfinder() {
@@ -85,6 +86,71 @@ public final class WormSeafloorPathfinder {
         }
         return Math.abs(position.y - floor.anchor().y) <= 1.25
                 && isCrawlClear(entity, new Vec3(position.x, floor.anchor().y, position.z));
+    }
+
+    public static boolean isRouteClearAhead(
+            BobbitWormEntity entity,
+            List<Vec3> route,
+            double currentProgress
+    ) {
+        if (route == null || route.size() < 2) {
+            return false;
+        }
+        double[] cumulative = new double[route.size()];
+        for (int i = 1; i < route.size(); i++) {
+            cumulative[i] = cumulative[i - 1] + route.get(i - 1).distanceTo(route.get(i));
+        }
+        double routeLength = cumulative[cumulative.length - 1];
+        double startDistance = Math.max(0.0, Math.min(routeLength, currentProgress));
+        double endDistance = Math.min(routeLength, startDistance + CRAWL_OBSTACLE_LOOKAHEAD);
+        Vec3 start = pointAtDistance(route, cumulative, startDistance);
+        FloorSample startFloor = findFloorNear(
+                entity,
+                (int) Math.floor(start.x),
+                (int) Math.floor(start.z),
+                start.y - CRAWL_CLEARANCE_HEIGHT,
+                FLOOR_SEARCH_RANGE
+        );
+        if (startFloor == null) {
+            return false;
+        }
+
+        double previousSurface = startFloor.surfaceY();
+        for (double distance = Math.min(endDistance, startDistance + 0.75);
+             distance <= endDistance + 1.0E-8;
+             distance += 0.75) {
+            Vec3 point = pointAtDistance(route, cumulative, distance);
+            FloorSample floor = findFloorNear(
+                    entity,
+                    (int) Math.floor(point.x),
+                    (int) Math.floor(point.z),
+                    previousSurface,
+                    FLOOR_SEARCH_RANGE
+            );
+            if (floor == null
+                    || !canTraverseSurfaceChange(previousSurface, floor.surfaceY())
+                    || !isCrawlClear(entity, new Vec3(point.x, floor.anchor().y, point.z))) {
+                return false;
+            }
+            previousSurface = floor.surfaceY();
+        }
+        return true;
+    }
+
+    private static Vec3 pointAtDistance(List<Vec3> path, double[] cumulative, double distance) {
+        for (int i = 0; i < path.size() - 1; i++) {
+            double segmentEnd = cumulative[i + 1];
+            if (distance <= segmentEnd || i == path.size() - 2) {
+                double segmentLength = segmentEnd - cumulative[i];
+                if (segmentLength < 1.0E-8) {
+                    return path.get(i + 1);
+                }
+                double amount = Math.max(0.0, Math.min(1.0,
+                        (distance - cumulative[i]) / segmentLength));
+                return path.get(i).lerp(path.get(i + 1), amount);
+            }
+        }
+        return path.get(path.size() - 1);
     }
 
     public static ChunkAwareCourse.Route findCoursePath(

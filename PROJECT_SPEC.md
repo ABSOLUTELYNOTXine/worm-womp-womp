@@ -216,7 +216,7 @@ The exposed seafloor crawler uses the movement and route behavior restored from 
 
 During crawling, model OBB block-contact solving remains disabled, matching 0.4.8. Floor following is handled by the original crawl controller and articulated shell support solver. Swimming retains model-derived block contacts, and living-entity collision handling continues to use the model-derived physical collision snapshot.
 
-The creature retains 80 HP. Every model cube has an explicit damage class stored on its OBB. The player's crosshair uses the union of the model OBBs as a broad-phase envelope; the server then ray-tests the attack against the exact OBBs and routes 3.0 damage to non-tail shell sections, 1.0 to vulnerable details/feelers/tail, while jaw/maxilla groups remain protected.
+The creature retains 80 HP. Every model cube has an explicit damage class stored on its OBB. The parent entity keeps its compact 0.01×0.01 tracking anchor. The model's 45 individual interaction OBBs and physical OBBs remain separate; they are not merged into one model-sized AABB.
 
 Custom server simulation now exits when the entity is no longer alive, and failed open-water route searches advance their deterministic candidate sequence and preferred direction. Living-entity collision processing first checks each worm's immutable union hitbox bounds as a broadphase only. Actual overlap and repulsion vectors are calculated from OBB-versus-entity-hitbox SAT contacts. A bounded outward velocity impulse accompanies a block-safe positional correction. The crawler also derives segment yaw from local path tangents, banks into turns by up to 42 degrees and can pitch along terrain up to 45 degrees while keeping its feeler-bearing dorsal side toward the upper side of the terrain frame. Open-water swimming keeps the long body axis horizontal, handles waypoint-height differences through a separate vertical velocity controller, and keeps the dorsal side upright instead of pitching the whole body toward every vertical waypoint.
 
@@ -314,7 +314,7 @@ The exact handling of mob capture is not yet specified to the same level as play
 
 ### Body-part damage profile
 
-0.5.3 assigns an explicit damage class to every model-derived OBB. Vanilla entity selection uses the envelope of all 45 model OBBs only as a broad-phase target. The server attack handler clips against the exact oriented boxes, rejects hits hidden behind blocks or outside entity reach, and then applies the class belonging to the nearest hit part.
+0.5.3 assigns an explicit damage class to every model-derived OBB. The parent entity retains its compact tracking anchor rather than an oversized merged target box. Per-cube OBB definitions remain separate model-space interaction and physical volumes.
 
 - Maximum health is 80 health points (40 hearts).
 - Jaw and maxilla parts `jaw_l`, `jaw_r`, `max_l` and `max_r` are protected from ordinary impacts and play a distinct impact sound.
@@ -856,12 +856,12 @@ Living-entity collision processing rejects worm snapshots whose union bounds do 
 
 ## 0.5.3 implementation record: terrain, banking, external repulsion and part damage
 
-The crawl path smoother now samples support floors across the same 2.5-block search range used by the route planner and validates adjacent surfaces with the shared 1.05-block transition threshold. This closes the previous mismatch where A* and natural-route checks allowed a one-block rise but the final corridor simplifier rejected changes above 0.85 blocks. Two-block ledges remain non-traversable and therefore use an alternate route.
+The crawl planner now tests a straight 28-block horizontal course first and only considers turning alternatives when the direct floor path is obstructed. The crawl path smoother samples support floors across the same 2.5-block search range used by the route planner and validates adjacent surfaces with the shared 1.05-block transition threshold. This closes the previous mismatch where A* and natural-route checks allowed a one-block rise but the final corridor simplifier rejected changes above 0.85 blocks. Two-block ledges remain non-traversable and therefore use an alternate route.
 
 The crawl pitch limit is raised to 45 degrees. Head and body segment rotations are computed from the articulated path, and each local turn contributes a bounded banking angle of up to 42 degrees. The dorsal frame is checked on horizontal and 45-degree sloped headings so the three feelers stay oriented toward the upper side while the belly faces the ground.
 
 External living-entity collision aggregates per-cube OBB-versus-entity-hitbox SAT contacts into a weighted outward vector. The union model bounds are used only to skip distant pairs. Each response has a bounded position correction checked against world collision and a single bounded outward velocity impulse per target tick.
 
-The server-side player attack handler obtains the nearest exact model OBB from the attack ray, then routes that hit through the OBB's explicit damage class. The 80 HP entity uses 3.0 damage for non-tail shell cubes, 1.0 for vulnerable details/appendages/tail, and immunity for jaw/maxilla groups. The model validation pass visits all cubes and fails if a damage class is missing.
+The 80 HP entity retains explicit per-cube damage classifications: 3.0 for non-tail shell cubes, 1.0 for vulnerable details/appendages/tail, and immunity for jaw/maxilla groups. The model validation pass visits all cubes and fails if a damage class is missing. These classifications remain separate from the entity's compact tracking bounds.
 
 CI validates one-block acceptance and two-block rejection, the 45-degree pitch cap, belly-down alignment on slopes, bounded turn banking, exact OBB repulsion math and complete damage classification. This does not replace live Minecraft checks for climbing real block shapes, player crosshair selection, multiplayer combat or the feel of body banking.

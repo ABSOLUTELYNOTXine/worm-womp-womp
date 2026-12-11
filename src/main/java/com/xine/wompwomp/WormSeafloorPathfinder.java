@@ -115,36 +115,38 @@ public final class WormSeafloorPathfinder {
             }
         }
 
-        ChunkAwareCourse.Plan fallbackPlan = plans.get(0);
-        int goalX = (int) Math.floor(fallbackPlan.targetPosition().x);
-        int goalZ = (int) Math.floor(fallbackPlan.targetPosition().z);
-        FloorSample goalFloor = findFloorNear(
-                entity,
-                goalX,
-                goalZ,
-                startFloor.surfaceY(),
-                FLOOR_SEARCH_RANGE
-        );
-        if (goalFloor == null
-                || Math.max(Math.abs(goalX - startFloor.x()), Math.abs(goalZ - startFloor.z()))
-                > MAX_HORIZONTAL_RANGE) {
-            return null;
-        }
+        for (ChunkAwareCourse.Plan fallbackPlan : plans) {
+            int goalX = (int) Math.floor(fallbackPlan.targetPosition().x);
+            int goalZ = (int) Math.floor(fallbackPlan.targetPosition().z);
+            FloorSample goalFloor = findFloorNear(
+                    entity,
+                    goalX,
+                    goalZ,
+                    startFloor.surfaceY(),
+                    FLOOR_SEARCH_RANGE
+            );
+            if (goalFloor == null
+                    || Math.max(Math.abs(goalX - startFloor.x()), Math.abs(goalZ - startFloor.z()))
+                    > MAX_HORIZONTAL_RANGE) {
+                continue;
+            }
 
-        List<FloorSample> cells = search(entity, startFloor, goalFloor);
-        if (cells.size() <= 1) {
-            return null;
+            List<FloorSample> cells = search(entity, startFloor, goalFloor);
+            if (cells.size() <= 1) {
+                continue;
+            }
+            List<Vec3> smoothed = smoothFloorRoute(entity, startPosition, cells);
+            if (smoothed.size() <= 2) {
+                continue;
+            }
+            return new ChunkAwareCourse.Route(
+                    smoothed,
+                    fallbackPlan.direction(),
+                    fallbackPlan.arcDegrees(),
+                    fallbackPlan.radius()
+            );
         }
-        List<Vec3> smoothed = smoothFloorRoute(entity, startPosition, cells);
-        if (smoothed.size() <= 2) {
-            return null;
-        }
-        return new ChunkAwareCourse.Route(
-                smoothed,
-                fallbackPlan.direction(),
-                fallbackPlan.arcDegrees(),
-                fallbackPlan.radius()
-        );
+        return null;
     }
 
     private static List<Vec3> followNaturalCurve(

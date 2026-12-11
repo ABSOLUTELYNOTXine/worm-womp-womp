@@ -806,3 +806,14 @@ The manual block-contact resolver is skipped completely while the entity is in t
 To keep the creature from descending through the floor while block contacts are bypassed, root vertical crawl velocity is clamped to zero or positive values only. It can rise toward a higher traversable floor sample but cannot swim downward while crawling. The head samples terrain at multiple points ahead along its current heading and starts rising toward an upcoming higher surface before entering that column. Each shell node uses one-sided support projection: it can be pushed upward when below terrain, but cannot be pulled downward toward a lower floor.
 
 Regression validation asserts that block contacts are fully bypassed only while crawling, that the root never receives negative vertical crawl velocity, and that shell support never pulls a node downward.
+
+
+## 0.3.18: terrain-aware route selection and obstacle recovery
+
+The crawler follows floor anchors in both directions. The root rises toward higher support and settles downward more slowly toward a lower support sample. If support is unavailable, the vertical controller does not invent a downward target. Head pitch is derived from the route's local surface slope, limited to 26 degrees, and height anticipation is constrained by the distance to the upcoming surface. This avoids snapping the root to the highest nearby column and reduces unnatural head articulation at one-block steps.
+
+The seafloor planner tries each candidate course with its direction-aware A* fallback rather than giving up after a single obstructed destination. The existing 1.05-block surface transition limit remains: a two-block ledge is not considered climbable and should be bypassed. When no surface route is available, a dedicated water escape search tries collision-clear positions above and ahead of the worm. Its first upward step uses a smaller clearance volume to let the floor-supported head lift clear of the seabed.
+
+The final fallback is a deliberate three-impact head strike. The creature pulls back, lunges forward, and repeats. Eligible natural terrain in the head's forward strike volume receives two progressive block-crack stages, then is destroyed on the third impact. The action respects the mobGriefing gamerule, excludes block entities and unbreakable blocks, and is only entered after both floor navigation and upward water escape fail. If there is no eligible obstacle, the worm remains still rather than pushing indefinitely.
+
+Automated validation covers symmetric root floor-following, slower downward settling, bounded terrain pitch and anticipation, bilateral segment support, rejection of two-block crawl steps, and the staged impact sequence. Natural route selection, actual obstacle traversal, the visual strike motion, and multiplayer block-break feedback still require live Minecraft testing.

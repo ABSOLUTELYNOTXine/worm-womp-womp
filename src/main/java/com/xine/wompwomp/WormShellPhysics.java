@@ -265,7 +265,7 @@ public final class WormShellPhysics {
             return position;
         }
         double error = targetY - position.y;
-        double correction = clamp(error, 0.0, 0.30) * blend;
+        double correction = clamp(error, -0.16, 0.30) * blend;
         return position.add(0.0, correction, 0.0);
     }
 

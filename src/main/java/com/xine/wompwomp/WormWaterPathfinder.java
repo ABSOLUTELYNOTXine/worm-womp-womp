@@ -55,7 +55,7 @@ public final class WormWaterPathfinder {
                 );
             }
 
-            List<BlockPos> route = search(entity, start, goal);
+            List<BlockPos> route = search(entity, start, goal, false, MAX_VISITED_STATES);
             if (route.size() > 1) {
                 List<Vec3> smoothed = smoothRoute(entity, route);
                 if (smoothed.size() > 1) {
@@ -66,6 +66,49 @@ public final class WormWaterPathfinder {
                             plan.radius()
                     );
                 }
+            }
+        }
+        return null;
+    }
+
+    public static ChunkAwareCourse.Route findEscapeRoute(
+            BobbitWormEntity entity,
+            Vec3 preferredCourse
+    ) {
+        BlockPos start = BlockPos.containing(entity.position()).immutable();
+        Vec3 forward = horizontalDirection(preferredCourse, entity);
+        Vec3 side = new Vec3(-forward.z, 0.0, forward.x);
+        int[][] candidates = {
+                {3, 8, 0},
+                {4, 8, 0},
+                {2, 8, 0},
+                {3, 8, 4},
+                {3, 8, -4},
+                {4, 10, 4},
+                {4, 10, -4},
+                {2, 10, 0},
+                {3, 6, 5}
+        };
+
+        for (int[] candidate : candidates) {
+            Vec3 target = entity.position()
+                    .add(forward.scale(candidate[1]))
+                    .add(side.scale(candidate[2]))
+                    .add(0.0, candidate[0], 0.0);
+            BlockPos goal = BlockPos.containing(target).immutable();
+            if (goal.equals(start)
+                    || !withinSearchRange(start, goal)
+                    || !isNavigable(entity, goal)) {
+                continue;
+            }
+
+            List<BlockPos> route = search(entity, start, goal, true, 1200);
+            if (route.size() <= 1) {
+                continue;
+            }
+            List<Vec3> smoothed = smoothRoute(entity, route);
+            if (smoothed.size() > 1) {
+                return new ChunkAwareCourse.Route(smoothed, 1, 0.0, 0.0);
             }
         }
         return null;
@@ -154,7 +197,9 @@ public final class WormWaterPathfinder {
     private static List<BlockPos> search(
             BobbitWormEntity entity,
             BlockPos start,
-            BlockPos goal
+            BlockPos goal,
+            boolean allowInitialLift,
+            int visitLimit
     ) {
         PriorityQueue<SearchNode> open = new PriorityQueue<>(
                 Comparator.comparingDouble(SearchNode::priority)
@@ -169,7 +214,7 @@ public final class WormWaterPathfinder {
         open.add(new SearchNode(startState, 0.0, heuristic(start, goal)));
         int visited = 0;
 
-        while (!open.isEmpty() && visited < MAX_VISITED_STATES) {
+        while (!open.isEmpty() && visited < visitLimit) {
             SearchNode current = open.poll();
             SearchState currentState = current.state();
             double bestKnown = costs.getOrDefault(currentState, Double.POSITIVE_INFINITY);
@@ -193,7 +238,14 @@ public final class WormWaterPathfinder {
                         || dy > MAX_VERTICAL_RANGE
                         || closed.contains(new SearchState(next, directionIndex))
                         || !isNavigableCached(entity, next, navigabilityCache)
-                        || !clearStep(entity, currentState.position(), next)) {
+                        || !clearStep(
+                                entity,
+                                currentState.position(),
+                                next,
+                                allowInitialLift
+                                        && currentState.position().equals(start)
+                                        && next.getY() > start.getY()
+                        )) {
                     continue;
                 }
 
@@ -244,17 +296,33 @@ public final class WormWaterPathfinder {
     private static boolean clearStep(
             BobbitWormEntity entity,
             BlockPos from,
-            BlockPos to
+            BlockPos to,
+            boolean initialLift
     ) {
         Vec3 start = center(from);
         Vec3 end = center(to);
         for (int sample = 1; sample < 3; sample++) {
             Vec3 point = start.lerp(end, sample / 3.0);
-            if (!isNavigable(entity, point)) {
+            if (initialLift ? !isLiftNavigable(entity, point) : !isNavigable(entity, point)) {
                 return false;
             }
         }
         return true;
+    }
+
+    private static boolean isLiftNavigable(BobbitWormEntity entity, Vec3 center) {
+        if (!isWater(entity, BlockPos.containing(center))) {
+            return false;
+        }
+        AABB bounds = new AABB(
+                center.x - CLEARANCE_HALF_WIDTH,
+                center.y - 0.88,
+                center.z - CLEARANCE_HALF_WIDTH,
+                center.x + CLEARANCE_HALF_WIDTH,
+                center.y + 0.88,
+                center.z + CLEARANCE_HALF_WIDTH
+        );
+        return entity.level().noCollision(entity, bounds);
     }
 
     private static List<BlockPos> reconstruct(

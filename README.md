@@ -4,7 +4,7 @@ A deep-ocean creature project for **Minecraft 1.20.1 Forge**.
 
 The creature is a large segmented marine ambush predator. The long-term design requires fully runtime-computed body movement, accurate articulated hitboxes, physical collision response, sensory feelers, burrowing and grabbing. Authored animation clips and keyframes are strictly prohibited.
 
-## Current prototype: 0.3.17 decisive swimming, seafloor crawling and feeler glow
+## Current prototype: 0.3.18 terrain-aware crawling and obstacle recovery
 
 The first prototype establishes the creature in the world as a swimming entity.
 
@@ -41,6 +41,8 @@ The first prototype establishes the creature in the world as a swimming entity.
 - The three paper-thin feeler tips render only the side facing the camera in both the base and emissive passes; the opposite side is not submitted through the near-side texture
 - The six selected tip faces receive full-bright emission with a wider exterior offset than the base surface, avoiding a second visible layer between the two sides
 - Seafloor locomotion uses a separate terrain-aware route planner and a slower crawling gait. The head follows sampled collision-shape surfaces, and each articulated body node progressively settles to the local seafloor height with link constraints re-applied after support correction
+- Crawling evaluates multiple natural and A* destination courses instead of relying on a single fallback endpoint. Two-block ledges exceed the crawl step limit and are routed around rather than treated as climbable terrain
+- When a floor route is exhausted, the worm searches for a collision-clear upward water escape route before using its last-resort head strike. The escape lift uses a reduced initial clearance volume so the creature can leave its floor-supported posture without immediately colliding with the seabed
 - The creature gradually rolls its dorsal side, including all three feeler groups, upward as it transitions from swimming to crawling. The roll completes in about 20 ticks and is synchronized with continuously blended shell and feeler gait waves
 - Verified rail pivots and feeler-tip pivot continuity at startup
 - No authored animation clips, keyframes or canned movement sequences
@@ -79,9 +81,9 @@ gradle --no-daemon build
 
 The GitHub Actions workflow builds on `windows-2022` with Java 17 and uploads the resulting mod JAR as a workflow artifact.
 
-## Not in 0.3.14 yet
+## Not in 0.3.18 yet
 
-Burrowing, wall hiding, terrain modification, the dedicated Abyss biome, marine snow, detection, attacks, grabbing and passenger capture remain planned work. Seafloor crawling is now implemented as a separate exposed-terrain locomotion mode; it does not yet dig into blocks or hide beneath the seabed. The current rig exposes exact OBB overlap and ray-segment queries from the same model geometry used by the renderer. Player and living-entity separation uses the immutable server snapshot. Block-contact correction uses segment-specific compliance and velocity response. Self-collision resolves non-adjacent OBB overlap, while flexible feelers and the tail tip receive spring impulses instead of pushing living entities away as rigid obstacles. Feelers expose a server-side recent-contact signal for future aggression logic, but the aggression/attack behavior is not connected yet. The revised motion still needs live-client tuning, especially shell contact at uneven terrain, path selection around complex underwater terrain, and feeler response at varied approach speeds. Vanilla crosshair selection and damage routing through individual OBBs are not yet connected. This still needs in-game and multiplayer testing and tuning.
+Burrowing, wall hiding, terrain modification, the dedicated Abyss biome, marine snow, detection, attacks, grabbing and passenger capture remain planned work. Seafloor crawling is now implemented as a separate exposed-terrain locomotion mode; it does not yet dig into blocks or hide beneath the seabed. The current rig exposes exact OBB overlap and ray-segment queries from the same model geometry used by the renderer. Player and living-entity separation uses the immutable server snapshot. Block-contact correction uses segment-specific compliance and velocity response. Self-collision resolves non-adjacent OBB overlap, while flexible feelers and the tail tip receive spring impulses instead of pushing living entities away as rigid obstacles. Feelers expose a server-side recent-contact signal for future aggression logic, but the aggression/attack behavior is not connected yet. The terrain planner, bilateral floor settling and staged obstacle response still need live-client tuning on stepped, sloped and enclosed underwater terrain. Vanilla crosshair selection and damage routing through individual OBBs are not yet connected. This still needs in-game and multiplayer testing and tuning.
 
 ## Project specification
 
@@ -107,6 +109,17 @@ See [PROJECT_SPEC.md](PROJECT_SPEC.md) for the full creature concept, movement r
 ## 0.3.17: crawl-only block collision bypass
 
 - While the worm is crawling, its model hitboxes no longer run block-contact separation at all. This removes repeated SAT impulses and segment snapping against the seabed. Block collision is restored automatically in swimming mode.
-- The crawl root's vertical control is one-way: it can rise toward the current or upcoming floor but never receives a downward swimming velocity while crawling.
-- The head samples several floor points ahead and begins rising before reaching a higher traversable surface. Articulated segments then follow the raised terrain profile.
-- Shell terrain support is also one-way: nodes below the sampled floor are pushed upward, while nodes above a lower floor are never pulled downward through the terrain.
+- The crawl root follows real floor anchors in both directions with bounded upward and slower downward settling. Missing floor samples never produce a downward target.
+- Head pitch is derived from the route's local surface slope and clamped to a smooth 26-degree range. Floor anticipation is slope-limited rather than snapping to the highest sample ahead.
+- Shell terrain support projects nodes upward out of the floor and allows controlled settling toward lower sampled surfaces; link distances and bend limits remain active.
+- If all crawl routes fail, the water pathfinder searches for a clear upward escape route. Only when that also fails does the worm perform three procedural recoil-and-lunge strikes. Suitable natural blocks show two progressive crack stages and are destroyed on the third impact; block entities, unbreakable blocks and blocks disallowed by mobGriefing are excluded.
+
+
+## 0.3.18: terrain-aware route selection and obstacle recovery
+
+- Crawl root support follows sampled floor anchors in both directions. Upward correction is faster; downward settling is slower and only targets a real sampled surface.
+- Head pitch follows the local floor slope with a bounded angle. Height anticipation is capped by look-ahead distance instead of snapping toward the highest point in front.
+- The seafloor pathfinder tries each planned destination during its A* fallback, allowing it to choose a viable route around a blocked preferred endpoint. Two-block surface changes remain outside the crawl step limit.
+- If no floor route remains, the water pathfinder searches upward and forward for a collision-clear escape route. The first lift step uses head-height clearance so the creature can leave its floor-supported posture.
+- If neither navigation mode finds a route, the worm remains still unless breakable natural terrain is directly in its head strike area. It then performs three procedural recoil-and-lunge impacts, advancing block crack stages before destroying eligible blocks on impact three. The mechanic respects mobGriefing and never targets block entities or unbreakable blocks.
+- Automated checks cover bidirectional root settling, bounded slope anticipation and pitch, two-block step rejection, bilateral segment support, and the three-hit crack progression.

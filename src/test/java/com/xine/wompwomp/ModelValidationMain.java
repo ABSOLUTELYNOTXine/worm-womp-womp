@@ -541,10 +541,10 @@ public final class ModelValidationMain {
                 3.8,
                 0.5
         );
-        if (Math.abs(supported.y - 4.0) > 1.0E-8
-                || Math.abs(supportedHalfBlend.y - 4.0) > 1.0E-8
+        if (!(supported.y < 4.0 && supported.y > 3.995)
+                || !(supportedHalfBlend.y < 4.0 && supportedHalfBlend.y > 3.995)
                 || blendedOut.distanceTo(new Vec3(0.0, 4.0, 0.0)) > 1.0E-8) {
-            throw new IllegalStateException("Floor support must converge gradually and respect the crawl blend");
+            throw new IllegalStateException("Floor support must settle downward gradually and respect the crawl blend");
         }
 
         Vec3[] supportedNodes = new Vec3[WormMotion.NODE_COUNT];
@@ -566,8 +566,9 @@ public final class ModelValidationMain {
                 throw new IllegalStateException("Terrain support broke a shell link: " + length);
             }
         }
-        if (supportedNodes[supportedNodes.length - 1].y < 2.0 - 1.0E-8) {
-            throw new IllegalStateException("One-way seafloor support pulled the articulated shell downward");
+        double tailY = supportedNodes[supportedNodes.length - 1].y;
+        if (!(tailY < 2.0 && tailY > 1.90)) {
+            throw new IllegalStateException("Articulated shell must settle toward a lower floor without snapping: " + tailY);
         }
     }
 

@@ -78,74 +78,7 @@ public final class WormHitboxRig {
                     || (!group.name().equals("head") && WormMotion.linkIndexForBone(group.name()) < 0)) {
                 throw new IllegalStateException("Missing shared SegmentPose mapping for " + group.name());
             }
-            validateDamageRouting(group, group.bone());
         }
-    }
-
-    private static void validateDamageRouting(SegmentHitboxGroup group, WormGeometry.Bone bone) {
-        for (WormGeometry.Cube cube : bone.cubes()) {
-            damageForPart(group.name(), cube.name(), bone.name());
-        }
-        for (WormGeometry.Bone child : bone.children()) {
-            validateDamageRouting(group, child);
-        }
-    }
-
-    public static double damageForPart(String segment, String part, String attachment) {
-        if ("jaw_l".equals(attachment)
-                || "jaw_r".equals(attachment)
-                || "max_l".equals(attachment)
-                || "max_r".equals(attachment)) {
-            return 0.0;
-        }
-        if ("shell".equals(part) && !"tail".equals(segment) && BODY_SECTIONS.contains(segment)) {
-            return 3.0;
-        }
-        return switch (attachment) {
-            case "head" -> switch (part) {
-                case "collar", "rail_l", "rail_r" -> 1.0;
-                default -> throw new IllegalArgumentException("Unclassified head hitbox: " + part);
-            };
-            case "seg_02", "seg_03", "seg_4", "seg_05", "seg_06" -> switch (part) {
-                case "rail_l", "rail_r" -> 1.0;
-                default -> throw new IllegalArgumentException(
-                        "Unclassified body detail hitbox: " + segment + "/" + part
-                );
-            };
-            case "feel_1", "feel_2", "feel_3" -> {
-                if (!"base".equals(part)) {
-                    throw new IllegalArgumentException("Unclassified feeler base hitbox: " + attachment + "/" + part);
-                }
-                yield 1.0;
-            }
-            case "feel_1_mid", "feel_2_mid", "feel_3_mid" -> {
-                if (!"mid".equals(part)) {
-                    throw new IllegalArgumentException("Unclassified feeler mid hitbox: " + attachment + "/" + part);
-                }
-                yield 1.0;
-            }
-            case "feel_1_tip", "feel_2_tip", "feel_3_tip" -> {
-                if (!"tip".equals(part)) {
-                    throw new IllegalArgumentException("Unclassified feeler tip hitbox: " + attachment + "/" + part);
-                }
-                yield 1.0;
-            }
-            case "tail" -> {
-                if (!"neck".equals(part) && !"base".equals(part)) {
-                    throw new IllegalArgumentException("Unclassified tail hitbox: " + part);
-                }
-                yield 1.0;
-            }
-            case "tail_tip" -> {
-                if (!"tip".equals(part)) {
-                    throw new IllegalArgumentException("Unclassified tail tip hitbox: " + part);
-                }
-                yield 1.0;
-            }
-            default -> throw new IllegalArgumentException(
-                    "Unclassified model hitbox: " + segment + "/" + attachment + "/" + part
-            );
-        };
     }
 
     public static void validateSelfCollisionMath() {
@@ -283,7 +216,6 @@ public final class WormHitboxRig {
                 closest = new RayHit(
                         hitbox.segment(),
                         hitbox.part(),
-                        hitbox.attachment(),
                         value,
                         origin.add(rayDirection.scale(value))
                 );
@@ -640,7 +572,6 @@ public final class WormHitboxRig {
 
         Map<Integer, Vec3> correctionsByNode = new HashMap<>();
         Map<Integer, Double> complianceByNode = new HashMap<>();
-        Map<Integer, Integer> contactCountsByNode = new HashMap<>();
         for (BlockContact blockContact : deepestByPart.values()) {
             WorldHitbox hitbox = blockContact.hitbox();
             Penetration contact = blockContact.penetration();
@@ -657,9 +588,8 @@ public final class WormHitboxRig {
             complianceByNode.merge(
                     hitbox.contactNode(),
                     hitbox.directionalCompliance(correctionDirection),
-                    Double::sum
+                    Math::min
             );
-            contactCountsByNode.merge(hitbox.contactNode(), 1, Integer::sum);
         }
 
         for (Map.Entry<Integer, Vec3> entry : correctionsByNode.entrySet()) {
@@ -667,8 +597,7 @@ public final class WormHitboxRig {
             if (correction.length() > MAX_BLOCK_CORRECTION) {
                 correction = correction.normalize().scale(MAX_BLOCK_CORRECTION);
             }
-            int count = contactCountsByNode.getOrDefault(entry.getKey(), 1);
-            double compliance = complianceByNode.getOrDefault(entry.getKey(), 0.0) / count;
+            double compliance = complianceByNode.getOrDefault(entry.getKey(), 0.0);
             motion.applyContact(entity, entry.getKey(), correction, compliance);
         }
 
@@ -754,7 +683,7 @@ public final class WormHitboxRig {
     private record BoneTransform(Vec3 position, Quaternionf rotation) {
     }
 
-    public record RayHit(String segment, String part, String attachment, double distance, Vec3 position) {
+    public record RayHit(String segment, String part, double distance, Vec3 position) {
     }
 
     public enum VolumeType {

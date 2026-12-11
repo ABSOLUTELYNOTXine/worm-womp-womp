@@ -4,7 +4,7 @@ A deep-ocean creature project for **Minecraft 1.20.1 Forge**.
 
 The creature is a large segmented marine ambush predator. The long-term design requires fully runtime-computed body movement, accurate articulated hitboxes, physical collision response, sensory feelers, burrowing and grabbing. Authored animation clips and keyframes are strictly prohibited.
 
-## Current prototype: 0.4.9 terrain return, complete OBB contacts and part damage
+## Current prototype: 0.4.9 terrain return and complete OBB contacts
 
 The first prototype establishes the creature in the world as a swimming entity.
 
@@ -61,7 +61,7 @@ All creature movement must be calculated live at runtime. No authored animation 
 
 The finished creature must have accurate per-part interaction hitboxes **and** separate physical collision volumes that follow the procedural body. One large entity AABB is not sufficient.
 
-The model loader, renderer, procedural transform system and collision rig are project-owned. No external model-animation or rendering library is used. The entity's root AABB is only a tiny server/client tracking anchor. All 45 Blockbench cubes have individual oriented collision volumes, grouped by their owning articulated section. F3+B shows the exact model-derived OBBs. Client targeting and server-side hit validation raycast the actual OBBs, so the tiny anchor is never used as the damage surface.
+The model loader, renderer, procedural transform system and collision rig are project-owned. No external model-animation or rendering library is used. The entity's root AABB is only a tiny server/client tracking anchor. All 45 Blockbench cubes have individual oriented collision volumes, grouped by their owning articulated section. F3+B shows the exact model-derived OBBs. Player attack targeting and per-part damage routing through those OBBs remain separate gameplay work.
 
 ## Model and textures
 
@@ -85,7 +85,7 @@ The GitHub Actions workflow builds on `windows-2022` with Java 17 and uploads th
 
 ## Still planned after 0.4.9
 
-Burrowing, wall hiding, terrain modification, the dedicated Abyss biome, marine snow, detection, attacks, grabbing and passenger capture remain planned work. Seafloor crawling is now implemented as a separate exposed-terrain locomotion mode; it does not yet dig into blocks or hide beneath the seabed. The current rig exposes exact OBB overlap and ray-segment queries from the same model geometry used by the renderer. Player and living-entity separation uses the immutable server snapshot. Block-contact correction uses segment-specific compliance and velocity response. Self-collision resolves non-adjacent OBB overlap, while flexible feelers and the tail tip receive spring impulses instead of pushing living entities away as rigid obstacles. Feelers expose a server-side recent-contact signal for future aggression logic, but the aggression/attack behavior is not connected yet. The terrain planner, bilateral floor settling and staged obstacle response still need live-client tuning on stepped, sloped and enclosed underwater terrain. Model-part targeting and fixed per-part damage are now connected: jaw assemblies are immune, shell hitboxes take 3 damage and other classified details take 1 damage. Predatory detection, active attacks, grabbing and passenger capture remain future work. This still needs in-game and multiplayer testing and tuning.
+Burrowing, wall hiding, terrain modification, the dedicated Abyss biome, marine snow, detection, attacks, grabbing and passenger capture remain planned work. Seafloor crawling is now implemented as a separate exposed-terrain locomotion mode; it does not yet dig into blocks or hide beneath the seabed. The current rig exposes exact OBB overlap and ray-segment queries from the same model geometry used by the renderer. Player and living-entity separation uses the immutable server snapshot. Block-contact correction uses segment-specific compliance and velocity response. Self-collision resolves non-adjacent OBB overlap, while flexible feelers and the tail tip receive spring impulses instead of pushing living entities away as rigid obstacles. Feelers expose a server-side recent-contact signal for future aggression logic, but the aggression/attack behavior is not connected yet. The terrain planner, bilateral floor settling and staged obstacle response still need live-client tuning on stepped, sloped and enclosed underwater terrain. Player attack targeting and per-part damage routing through individual OBBs remain future work. The creature's maximum-health attribute is now set to 80 HP. Predatory detection, active attacks, grabbing and passenger capture also remain future work. This still needs in-game testing and tuning.
 
 ## Project specification
 
@@ -135,12 +135,11 @@ See [PROJECT_SPEC.md](PROJECT_SPEC.md) for the full creature concept, movement r
 - Add deterministic checks for 15-block route coverage, minimum detour length, gentle arc limits, preserved curve tangents, and individualized longer crawl look-ahead.
 
 
-## 0.4.9: one-block terrain return, complete OBB contacts and part damage
+## 0.4.9: one-block terrain return and complete OBB contacts
 
 - Keep a persistent reference surface for the complete crawling session, including route replans and save/reload. A one-block rise is traversable, but it does not become a new baseline: the worm follows it and then settles back to the same surface level. A two-block or larger offset is rejected by natural-curve following, route scanning and A* and must be detoured around.
 - Restore physical block-contact resolution while crawling for all 45 model-derived OBBs. Every non-flexible cube keeps its own deepest contact before corrections are accumulated by articulated node; total node correction remains bounded. The crawl support solver owns upward rigid underside support, while side walls, ceilings and flexible feeler/tail contacts continue through OBB collision.
-- Add actual model-surface melee targeting. Client ray selection checks the 45 OBBs, and the server repeats the raycast and block-occlusion checks before applying one accepted hit to the nearest part. The root's tiny tracking AABB is not used as the damage surface.
-- Set maximum health to 80. Jaw and maxilla hitboxes take no ordinary damage and play a distinct impact sound; main shell hitboxes take fixed 3.0 damage; classified non-shell details, feelers and tail parts take fixed 1.0 damage. Unknown model parts fail validation rather than inheriting a damage value. One entity-level hit cooldown prevents overlapping OBBs or repeated click events from multiplying a single strike.
-- Add deterministic checks for one-block rise-and-return eligibility, rejection of a two-block height offset, crawl OBB contact routing, every model cube's explicit damage classification, jaw immunity and fixed damage classes.
+- Set the maximum-health attribute to 80 HP. Per-part player attack damage remains future gameplay work.
+- Add deterministic checks for one-block rise-and-return eligibility, rejection of a two-block height offset, and crawl OBB contact routing.
 
-Live Minecraft testing is still required to confirm the feel of the terrain return, crosshair alignment on all articulated sections, and contact stability in real underwater terrain.
+Live Minecraft testing is still required to confirm the feel of the terrain return, OBB contact alignment across all articulated sections, and contact stability in real underwater terrain.

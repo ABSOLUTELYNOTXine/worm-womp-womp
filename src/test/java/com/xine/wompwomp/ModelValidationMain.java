@@ -19,7 +19,6 @@ public final class ModelValidationMain {
         validateGlowFaceRouting();
         WormHitboxRig.validate();
         WormHitboxRig.validateSelfCollisionMath();
-        validatePartDamageRouting();
         validateContactResponse();
         validateSpringResponse();
         validateFlexibleContactTorque();
@@ -90,34 +89,6 @@ public final class ModelValidationMain {
                 "Worm Womp Womp model validation passed: 23 bones, 45 cubes, seven shared segment-pose groups, 45 oriented hitboxes, stable contact response, independent shell physics, articulated spring joints, OBB self-collision and immutable snapshots, "
                         + segments.length + " articulated sections, and two readable 512x512 PNG textures."
         );
-    }
-
-    private static void validatePartDamageRouting() {
-        if (WormHitboxRig.damageForPart("head", "shell", "head") != 3.0
-                || WormHitboxRig.damageForPart("seg_02", "shell", "seg_02") != 3.0
-                || WormHitboxRig.damageForPart("seg_06", "shell", "seg_06") != 3.0
-                || WormHitboxRig.damageForPart("head", "collar", "head") != 1.0
-                || WormHitboxRig.damageForPart("seg_4", "rail_l", "seg_4") != 1.0
-                || WormHitboxRig.damageForPart("head", "base", "feel_1") != 1.0
-                || WormHitboxRig.damageForPart("head", "tip", "feel_3_tip") != 1.0
-                || WormHitboxRig.damageForPart("tail", "base", "tail") != 1.0
-                || WormHitboxRig.damageForPart("tail", "tip", "tail_tip") != 1.0) {
-            throw new IllegalStateException("Shell and detail hitboxes must use their specified fixed damage values");
-        }
-        for (String jaw : new String[]{"jaw_l", "jaw_r", "max_l", "max_r"}) {
-            if (WormHitboxRig.damageForPart("head", "tip", jaw) != 0.0) {
-                throw new IllegalStateException("The complete jaw apparatus must be immune to ordinary damage");
-            }
-        }
-        boolean rejected = false;
-        try {
-            WormHitboxRig.damageForPart("head", "unlisted", "head");
-        } catch (IllegalArgumentException expected) {
-            rejected = true;
-        }
-        if (!rejected) {
-            throw new IllegalStateException("Unknown model hitboxes must not inherit a damage fallback");
-        }
     }
 
     private static void validateContactResponse() {

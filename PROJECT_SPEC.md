@@ -1,6 +1,6 @@
 # WORM WOMP WOMP — Project Concept and Technical Specification
 
-> This document records the current project concept and intended behavior. It does not claim that any of these systems have been implemented.
+> This document records the project concept, intended behavior and implementation status. Current-status sections and versioned implementation records distinguish implemented systems from planned behavior.
 
 ## 1. Project Overview
 
@@ -214,7 +214,7 @@ The exposed seafloor crawler now keeps a persistent reference to the surface whe
 
 All 45 model cubes have separate world-space OBBs for physical block contact. During crawling, the one-sided terrain-support solver handles rigid underside support rather than allowing repeated upward SAT impulses; per-part side-wall and ceiling contacts remain active, as do flexible feeler and tail contacts. Block contacts are resolved per model cube and then combined into bounded corrections for the articulated node.
 
-Player left-click targeting now uses a client-side ray against the model OBBs and sends the selected worm to the server. The server independently validates the view ray, block obstruction, exact nearest OBB and hit cooldown before applying the part's fixed damage classification. The 0.01-by-0.01 root AABB remains only a tracking anchor.
+The creature's maximum-health attribute is now set to 80 HP. Player attack targeting and per-part damage routing remain separate future gameplay work.
 
 ## 8. Leaving an Unusable Burrow and Searching Again
 
@@ -308,21 +308,17 @@ The intended result is similar in principle to the passenger handling used by Cr
 The exact handling of mob capture is not yet specified to the same level as player capture.
 
 
-### Body-part damage and initial health balance
+### Body-part damage proposal
 
-Damage is routed through the model-derived per-part hitboxes. A hit resolves to the nearest intended part and causes only one damage event; overlapping OBBs from neighbouring parts do not multiply damage from a single attack.
+The intended future damage model is recorded here for later gameplay work. Damage should be routed through model-derived per-part hitboxes, with one confirmed hit resolving to one part rather than multiplying damage across neighbouring OBBs.
 
-The implemented starting balance is:
-
-- Start the creature at **80 health points (40 hearts)**. It should be durable and dangerous, but it is not intended to be a raid boss.
-- Set the creature's maximum health to **80 health points (40 hearts)**.
-- The complete jaw apparatus is immune to ordinary damage: `jaw_l`, `jaw_r`, `max_l` and `max_r`. Hitting these parts deals zero damage and plays a distinct standard Minecraft impact sound.
-- Main `shell` hitboxes on the head and six articulated shell sections (`seg_02`, `seg_03`, `seg_4`, `seg_05`, `seg_06`) take a **fixed 3.0 damage points per accepted hit**, independent of the held item's damage value.
-- Every classified non-shell detail is explicitly vulnerable for **1.0 damage point**: head collar and side rails, segment side rails, all feeler bases/mid-links/tips, tail neck/base and tail tip. These are weaker than the main shell. Jaw and maxilla geometry is excluded from this class.
-- Every model cube must be classified explicitly. An unknown cube fails rig validation instead of silently inheriting ordinary entity damage.
-- Player left-click targeting raycasts the 45 exact model OBBs. The client selects the nearest visible OBB; the server recomputes the ray, checks block occlusion and range, then applies damage to only that selected part. A 10-tick entity-level cooldown prevents one strike from damaging overlapping neighbouring hitboxes or repeated click events.
-
-These values are the implemented starting balance and remain subject to live Minecraft combat testing.
+The initial proposal remains:
+- 80 health points (40 hearts) as the creature's maximum health. This health value is already implemented.
+- Jaw and maxilla parts `jaw_l`, `jaw_r`, `max_l` and `max_r` are intended to be immune to ordinary damage and play a distinct impact sound.
+- Main `shell` hitboxes on the head and articulated body sections are intended to take fixed 3.0 damage points per accepted hit.
+- Vulnerable non-shell details, sensory feelers and tail parts are intended to take fixed 1.0 damage point.
+- Every model cube should eventually receive an explicit damage classification, with no implicit damage fallback.
+- Player attack targeting and damage routing through exact OBBs remain unimplemented gameplay work.
 
 ### Breaking free by stunning the creature
 
@@ -847,8 +843,4 @@ The crawler stores the floor surface sampled when it enters the crawling state. 
 
 Block contacts are gathered per model cube rather than retaining only one deepest contact per articulated node. The deepest contact for each individual OBB is preserved, then the per-part corrections are accumulated and capped before being applied to the shared articulated node. Crawling no longer disables block collision. The one-sided floor-support system owns upward rigid underside support to avoid pushing the whole segment away from the floor; lateral and ceiling contacts for non-flexible model hitboxes remain active, and feeler/tail contacts retain their flexible spring response.
 
-### Model-part damage
-
-The root entity remains a tiny tracking anchor. Client-side left-click selection casts through the 45 oriented model hitboxes and selects the nearest visible part within normal attack reach. A server packet carries only the worm entity ID; the server recomputes the current player ray against that worm, checks intervening blocks and the allowed reach, then uses an explicit part classification. Shell pieces take 3.0 damage, other classified details take 1.0, and jaw/maxilla pieces take 0.0 with a standard anvil impact sound. Maximum health is 80. Every cube is checked during rig validation so unclassified parts cannot inherit a default damage amount. A 10-tick entity cooldown ensures one accepted hit per short attack window.
-
-The automated validation covers deterministic classification and height-band math. Actual terrain adaptation, crosshair precision and multiplayer hit feedback still require live-client verification.
+The automated validation covers height-band math and OBB contact policy. Actual terrain adaptation and physical-contact stability still require live-client verification.

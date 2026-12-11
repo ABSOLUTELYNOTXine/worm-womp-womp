@@ -50,7 +50,6 @@ public final class BobbitWormEntity extends WaterAnimal {
     private int obstacleBashHits;
     private List<BlockPos> obstacleBashTargets = List.of();
     private double crawlReferenceSurfaceY = Double.NaN;
-    private int lastModelHitTick = Integer.MIN_VALUE;
     private BashPhase obstacleBashPhase = BashPhase.NONE;
     private float crawlBlend;
     private float yawVelocity;
@@ -875,15 +874,6 @@ public final class BobbitWormEntity extends WaterAnimal {
             this.crawlReferenceSurfaceY = fallback;
         }
         return this.crawlReferenceSurfaceY;
-    }
-
-    public boolean tryAcceptModelHit() {
-        if (this.lastModelHitTick != Integer.MIN_VALUE
-                && this.tickCount - this.lastModelHitTick < 10) {
-            return false;
-        }
-        this.lastModelHitTick = this.tickCount;
-        return true;
     }
 
     public WormIndividuality individuality() {

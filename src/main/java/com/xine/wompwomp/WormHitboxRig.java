@@ -324,12 +324,21 @@ public final class WormHitboxRig {
             double maxDistance,
             float partialTick
     ) {
+        return raycastHitboxes(transform(entity, partialTick), origin, direction, maxDistance);
+    }
+
+    private static Optional<RayHit> raycastHitboxes(
+            List<WorldHitbox> hitboxes,
+            Vec3 origin,
+            Vec3 direction,
+            double maxDistance
+    ) {
         if (direction.lengthSqr() < 1.0E-10 || maxDistance <= 0.0) {
             return Optional.empty();
         }
         Vec3 rayDirection = direction.normalize();
         RayHit closest = null;
-        for (WorldHitbox hitbox : transform(entity, partialTick)) {
+        for (WorldHitbox hitbox : hitboxes) {
             OptionalDouble distance = hitbox.rayDistance(origin, rayDirection, maxDistance);
             if (distance.isEmpty()) {
                 continue;
@@ -347,6 +356,55 @@ public final class WormHitboxRig {
             }
         }
         return Optional.ofNullable(closest);
+    }
+
+    public static void validateInteractionRayMath() {
+        WorldHitbox farther = new WorldHitbox(
+                "seg_02", 1, 0, 1, "shell", "seg_02",
+                PartKind.BODY, Vec3.ZERO, VolumeType.INTERACTION,
+                new Vec3(0.0, 0.0, -4.0), new Vec3(0.5, 0.5, 0.5), new Quaternionf()
+        );
+        WorldHitbox nearer = new WorldHitbox(
+                "head", 0, 0, 0, "shell", "head",
+                PartKind.BODY, Vec3.ZERO, VolumeType.INTERACTION,
+                new Vec3(0.0, 0.0, -2.0), new Vec3(0.5, 0.5, 0.5), new Quaternionf()
+        );
+        WorldHitbox rotated = new WorldHitbox(
+                "seg_03", 2, 1, 2, "shell", "seg_03",
+                PartKind.BODY, Vec3.ZERO, VolumeType.INTERACTION,
+                new Vec3(0.0, 0.0, -6.0), new Vec3(0.5, 0.5, 0.5),
+                new Quaternionf().rotationY((float) Math.toRadians(35.0))
+        );
+
+        Optional<RayHit> nearest = raycastHitboxes(
+                List.of(farther, nearer, rotated),
+                Vec3.ZERO,
+                new Vec3(0.0, 0.0, -1.0),
+                8.0
+        );
+        Optional<RayHit> emptySpace = raycastHitboxes(
+                List.of(farther, nearer, rotated),
+                new Vec3(0.8, 0.0, 0.0),
+                new Vec3(0.0, 0.0, -1.0),
+                8.0
+        );
+        Optional<RayHit> tooFar = raycastHitboxes(
+                List.of(nearer),
+                Vec3.ZERO,
+                new Vec3(0.0, 0.0, -1.0),
+                1.0
+        );
+
+        if (nearest.isEmpty()
+                || !"head".equals(nearest.get().segment())
+                || nearest.get().damageClass() != DamageClass.SHELL
+                || Math.abs(nearest.get().distance() - 1.5) > 1.0E-6
+                || emptySpace.isPresent()
+                || tooFar.isPresent()) {
+            throw new IllegalStateException(
+                    "Interaction ray must select the nearest exact OBB, ignore empty space and obey its range limit"
+            );
+        }
     }
 
     private static void appendGroupVolumes(

@@ -364,13 +364,17 @@ public final class WormMotion {
         }
 
         boolean initialSync = lastClientTag == null;
+        float synchronizedBlend = Math.max(0.0F, Math.min(1.0F, tag.getFloat("cb")));
+        boolean synchronizedCrawling = synchronizedBlend > 1.0E-6F;
         for (int i = 1; i < NODE_COUNT; i++) {
             Vec3 synchronizedOffset = new Vec3(
                     tag.getDouble("x" + i),
                     tag.getDouble("y" + i),
                     tag.getDouble("z" + i)
             );
-            previousOffsets[i] = initialSync ? synchronizedOffset : currentOffsets[i];
+            previousOffsets[i] = initialSync || !synchronizedCrawling
+                    ? synchronizedOffset
+                    : currentOffsets[i];
             currentOffsets[i] = synchronizedOffset;
         }
         previousOffsets[0] = Vec3.ZERO;
@@ -384,8 +388,6 @@ public final class WormMotion {
             previousSpringAngles[i] = initialSync ? synchronizedAngle : currentSpringAngles[i];
             currentSpringAngles[i] = synchronizedAngle;
         }
-        float synchronizedBlend = Math.max(0.0F, Math.min(1.0F, tag.getFloat("cb")));
-        boolean synchronizedCrawling = synchronizedBlend > 1.0E-6F;
         Vec3 synchronizedHeading = directionForMode(new Vec3(
                 tag.getDouble("hx"),
                 tag.getDouble("hy"),
@@ -515,7 +517,7 @@ public final class WormMotion {
         if (headingInitialized) {
             return;
         }
-        Vec3 direction = normalizeDirection(entity.getLookAngle());
+        Vec3 direction = directionForMode(entity.getLookAngle(), entity.isCrawling());
         previousHeading = direction;
         currentHeading = direction;
         headingInitialized = true;

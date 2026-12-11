@@ -317,7 +317,7 @@ The exact handling of mob capture is not yet specified to the same level as play
 Implemented in 0.5.3 using model-derived per-cube hitboxes. One accepted melee input resolves against the nearest intersected OBB only; neighbouring hitboxes do not multiply the same hit.
 
 - Maximum health is 80 health points (40 hearts).
-- Jaw and maxilla parts `jaw_l`, `jaw_r`, `max_l` and `max_r` are immune to ordinary melee damage and play a distinct impact sound.
+- Jaw and maxilla parts `jaw_l`, `jaw_r`, `max_l` and `max_r` are immune to ordinary impacts and play a distinct impact sound.
 - Main `shell` hitboxes on the head and articulated body sections take fixed 3.0 damage points per accepted hit.
 - Vulnerable non-shell details, sensory feelers and tail parts take fixed 1.0 damage point.
 - Every model cube has an explicit damage classification. Missing classifications fail model validation.
@@ -864,6 +864,6 @@ The crawl pitch limit is raised to 45 degrees. Head and body segment rotations a
 
 External living-entity collision aggregates per-cube OBB-versus-entity-hitbox SAT contacts into a weighted outward vector. The union model bounds are used only to skip distant pairs. Each response has a bounded position correction checked against world collision and a single bounded outward velocity impulse per target tick.
 
-Player melee targeting uses the enlarged pick radius only to select the parent worm. A client interaction packet sends the parent entity ID, then the server independently checks player reach, intervening block collision and the nearest exact model OBB. The 80 HP entity uses explicit per-cube damage classes: 3.0 damage for non-tail shell cubes, 1.0 for vulnerable details/appendages/tail, and immunity for jaw/maxilla groups. A validation pass visits all model cubes and fails if a damage class is missing.
+The generic per-part damage method accepts a DamageSource and a model-derived RayHit. It applies the damage class assigned to the single selected OBB, independently of any player-side input implementation. The 80 HP entity uses explicit per-cube damage classes: 3.0 damage for non-tail shell cubes, 1.0 for vulnerable details/appendages/tail, and immunity for jaw/maxilla groups. A validation pass visits all model cubes and fails if a damage class is missing.
 
 CI validates one-block acceptance and two-block rejection, the 45-degree pitch cap, belly-down alignment on slopes, bounded turn banking, exact OBB repulsion math and complete damage classification. This does not replace live Minecraft checks for climbing real block shapes, player crosshair selection, multiplayer combat or the feel of body banking.

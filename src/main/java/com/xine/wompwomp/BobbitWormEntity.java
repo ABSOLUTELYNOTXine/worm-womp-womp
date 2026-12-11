@@ -3,6 +3,7 @@ package com.xine.wompwomp;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
@@ -778,16 +779,11 @@ public final class BobbitWormEntity extends WaterAnimal {
 
     @Override
     public boolean isPickable() {
-        return true;
+        return false;
     }
 
-    @Override
-    public float getPickRadius() {
-        return 22.0F;
-    }
-
-    public void receivePartHit(Player attacker, WormHitboxRig.RayHit hit) {
-        if (this.level().isClientSide || attacker == null || hit == null) {
+    public void receivePartDamage(DamageSource source, WormHitboxRig.RayHit hit) {
+        if (this.level().isClientSide || source == null || hit == null) {
             return;
         }
         if (hit.damageClass() == WormHitboxRig.DamageClass.IMMUNE) {
@@ -803,10 +799,7 @@ public final class BobbitWormEntity extends WaterAnimal {
             );
             return;
         }
-        this.hurt(
-                this.damageSources().playerAttack(attacker),
-                hit.damageClass().damage()
-        );
+        this.hurt(source, hit.damageClass().damage());
     }
 
     @Override

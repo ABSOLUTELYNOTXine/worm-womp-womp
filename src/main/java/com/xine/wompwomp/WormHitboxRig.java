@@ -511,10 +511,7 @@ public final class WormHitboxRig {
     }
 
     public static void resolveBlockContacts(BobbitWormEntity entity, WormMotion motion) {
-        if (!shouldResolveBlockContacts(entity.isCrawling())) {
-            return;
-        }
-        Map<Integer, BlockContact> deepestByNode = new HashMap<>();
+        Map<Integer, BlockContact> deepestByPart = new HashMap<>();
         Map<String, BlockContact> flexibleContacts = new HashMap<>();
         for (WorldHitbox hitbox : transformPhysical(entity, 1.0F)) {
             AABB bounds = hitbox.bounds();
@@ -561,10 +558,10 @@ public final class WormHitboxRig {
                             );
                         }
                     } else {
-                        BlockContact current = deepestByNode.get(hitbox.contactNode());
+                        BlockContact current = deepestByPart.get(hitbox.partIndex());
                         if (current == null || penetration.get().depth() > current.penetration().depth()) {
-                            deepestByNode.put(
-                                    hitbox.contactNode(),
+                            deepestByPart.put(
+                                    hitbox.partIndex(),
                                     new BlockContact(hitbox, penetration.get())
                             );
                         }
@@ -573,17 +570,35 @@ public final class WormHitboxRig {
             }
         }
 
-        for (Map.Entry<Integer, BlockContact> entry : deepestByNode.entrySet()) {
-            BlockContact blockContact = entry.getValue();
+        Map<Integer, Vec3> correctionsByNode = new HashMap<>();
+        Map<Integer, Double> complianceByNode = new HashMap<>();
+        for (BlockContact blockContact : deepestByPart.values()) {
+            WorldHitbox hitbox = blockContact.hitbox();
             Penetration contact = blockContact.penetration();
             Vec3 correctionDirection = contact.normal().scale(-1.0);
+            if (shouldIgnoreCrawlFloorContact(entity.isCrawling(), hitbox.kind(), correctionDirection)) {
+                continue;
+            }
             double correction = Math.min(MAX_BLOCK_CORRECTION, contact.depth() + CONTACT_EPSILON);
-            motion.applyContact(
-                    entity,
-                    entry.getKey(),
+            correctionsByNode.merge(
+                    hitbox.contactNode(),
                     correctionDirection.scale(correction),
-                    blockContact.hitbox().directionalCompliance(correctionDirection)
+                    Vec3::add
             );
+            complianceByNode.merge(
+                    hitbox.contactNode(),
+                    hitbox.directionalCompliance(correctionDirection),
+                    Math::min
+            );
+        }
+
+        for (Map.Entry<Integer, Vec3> entry : correctionsByNode.entrySet()) {
+            Vec3 correction = entry.getValue();
+            if (correction.length() > MAX_BLOCK_CORRECTION) {
+                correction = correction.normalize().scale(MAX_BLOCK_CORRECTION);
+            }
+            double compliance = complianceByNode.getOrDefault(entry.getKey(), 0.0);
+            motion.applyContact(entity, entry.getKey(), correction, compliance);
         }
 
         for (BlockContact contact : flexibleContacts.values()) {
@@ -601,7 +616,17 @@ public final class WormHitboxRig {
     }
 
     static boolean shouldResolveBlockContacts(boolean crawling) {
-        return !crawling;
+        return true;
+    }
+
+    static boolean shouldIgnoreCrawlFloorContact(
+            boolean crawling,
+            PartKind kind,
+            Vec3 correctionDirection
+    ) {
+        return crawling
+                && kind != PartKind.FLEXIBLE
+                && correctionDirection.y > 0.55;
     }
 
     private record BlockContact(WorldHitbox hitbox, Penetration penetration) {

@@ -1,6 +1,6 @@
 # WORM WOMP WOMP — Project Concept and Technical Specification
 
-> This document records the current project concept and intended behavior. It does not claim that any of these systems have been implemented.
+> This document records the project concept, intended behavior and implementation status. Current-status sections and versioned implementation records distinguish implemented systems from planned behavior.
 
 ## 1. Project Overview
 
@@ -208,6 +208,14 @@ The contact system should therefore use a lower repulsion response for the appro
 
 The exact resistance values and the final list of materials that use the reduced response will be tuned during implementation.
 
+### Current implemented status through 0.4.9
+
+The exposed seafloor crawler now keeps a persistent reference to the surface where its crawl session began. One-block terrain rises are followed without changing that reference, and the worm is expected to settle back to it after the rise. A two-block-or-higher offset is outside the allowed crawl band and must be routed around. The rule is applied consistently to the natural curve, route scan, corridor smoothing and A* search.
+
+All 45 model cubes have separate world-space OBBs for physical block contact. During crawling, the one-sided terrain-support solver handles rigid underside support rather than allowing repeated upward SAT impulses; per-part side-wall and ceiling contacts remain active, as do flexible feeler and tail contacts. Block contacts are resolved per model cube and then combined into bounded corrections for the articulated node.
+
+The creature's maximum-health attribute is now set to 80 HP. Player attack targeting and per-part damage routing remain separate future gameplay work.
+
 ## 8. Leaving an Unusable Burrow and Searching Again
 
 If the current hiding place becomes unsuitable, the creature emerges and searches for another valid one.
@@ -300,20 +308,17 @@ The intended result is similar in principle to the passenger handling used by Cr
 The exact handling of mob capture is not yet specified to the same level as player capture.
 
 
-### Body-part damage and proposed initial health balance
+### Body-part damage proposal
 
-Damage must be routed through the model-derived per-part hitboxes. A hit must resolve to one intended part and cause only one damage event; overlapping OBBs from neighbouring parts must not multiply damage from a single attack.
+The intended future damage model is recorded here for later gameplay work. Damage should be routed through model-derived per-part hitboxes, with one confirmed hit resolving to one part rather than multiplying damage across neighbouring OBBs.
 
-The following is the first gameplay-balance proposal, not a final tested balance:
-
-- Start the creature at **80 health points (40 hearts)**. It should be durable and dangerous, but it is not intended to be a raid boss.
-- The complete jaw apparatus is immune to ordinary damage: `jaw_l`, `jaw_r`, `max_l` and `max_r`. Hitting these parts deals zero damage and plays a distinct standard Minecraft impact sound. The exact sound is still to be selected.
-- Sensory feelers and small non-shell detail parts attached to `head`, `seg_02`, `seg_03` and `seg_04` are vulnerable, but deal only **1.0 damage point per confirmed hit** to the creature. Hitting a feeler must not deal the same damage as striking the main body shell.
-- Vulnerable main `shell` hitboxes use a **fixed 3.0 damage points per accepted hit**, independent of the weapon's normal damage value. This is intentionally more than the delicate feeler/detail damage. The exact section-to-hitbox mapping, including any protected shell pieces around the head and front segments, must be checked against the committed model and rig before implementation.
-- Other non-shell geometry must be explicitly classified by part. It must not silently inherit full entity damage as a fallback.
-- Apply one hit per player attack, with a short entity-level hurt cooldown or equivalent deduplication. A single swing must never damage several adjacent hitboxes at once.
-
-These values are initial tuning values for in-game testing. They should be adjusted after testing weapon tiers, multiplayer combat and how easy it is to identify the vulnerable surfaces.
+The initial proposal remains:
+- 80 health points (40 hearts) as the creature's maximum health. This health value is already implemented.
+- Jaw and maxilla parts `jaw_l`, `jaw_r`, `max_l` and `max_r` are intended to be immune to ordinary damage and play a distinct impact sound.
+- Main `shell` hitboxes on the head and articulated body sections are intended to take fixed 3.0 damage points per accepted hit.
+- Vulnerable non-shell details, sensory feelers and tail parts are intended to take fixed 1.0 damage point.
+- Every model cube should eventually receive an explicit damage classification, with no implicit damage fallback.
+- Player attack targeting and damage routing through exact OBBs remain unimplemented gameplay work.
 
 ### Breaking free by stunning the creature
 
@@ -826,3 +831,16 @@ Seafloor crawling uses a dedicated route family rather than reusing the sharper 
 The active route corridor is checked up to 15 blocks ahead every eight server ticks. The scan samples actual collision-shape support, allowed surface transitions and the full crawl clearance envelope along the path. If a block or terrain change makes the planned corridor invalid, the creature selects a new route using its current heading before reaching the obstruction. The route follower uses a longer per-individual preview distance of 5.0–6.8 blocks, with lower crawl yaw and pitch response to produce gradual head turns and let the articulated body follow the detour.
 
 The seafloor A* search window is expanded for the longer endpoints and its turn cost is increased to prefer fewer direction changes. Automated checks validate plan lengths and radii, the 15-block look-ahead contract, curve tangent continuity and individualized follower preview distance. The scan's performance with multiple live entities, obstacle avoidance on irregular terrain, and actual in-game turn quality still require client testing.
+
+
+## 0.4.9 implementation record
+
+### One-block terrain rise and return
+
+The crawler stores the floor surface sampled when it enters the crawling state. This reference survives route replanning and world save/reload. One-block rises remain legal relative to the reference and to the preceding sample, so the head and articulated shell can adapt to a normal ledge. The crawler does not promote the raised surface to a new baseline. It continues its route and the vertical floor controller follows the lower support again after passing the raised section. Any floor sample two blocks or more above or below the stored reference is outside the crawl band and causes that route candidate to be rejected. The same rule is used by natural curves, the 15-block route scan, smoothed A* corridors and A* neighbor expansion.
+
+### Physical contact for all model hitboxes
+
+Block contacts are gathered per model cube rather than retaining only one deepest contact per articulated node. The deepest contact for each individual OBB is preserved, then the per-part corrections are accumulated and capped before being applied to the shared articulated node. Crawling no longer disables block collision. The one-sided floor-support system owns upward rigid underside support to avoid pushing the whole segment away from the floor; lateral and ceiling contacts for non-flexible model hitboxes remain active, and feeler/tail contacts retain their flexible spring response.
+
+The automated validation covers height-band math and OBB contact policy. Actual terrain adaptation and physical-contact stability still require live-client verification.

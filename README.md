@@ -4,7 +4,7 @@ A deep-ocean creature project for **Minecraft 1.20.1 Forge**.
 
 The creature is a large segmented marine ambush predator. The long-term design requires fully runtime-computed body movement, accurate articulated hitboxes, physical collision response, sensory feelers, burrowing and grabbing. Authored animation clips and keyframes are strictly prohibited.
 
-## Current prototype: 0.4.8 long-range terrain navigation and gradual detours
+## Current prototype: 0.4.9 terrain return and complete OBB contacts
 
 The first prototype establishes the creature in the world as a swimming entity.
 
@@ -31,7 +31,7 @@ The first prototype establishes the creature in the world as a swimming entity.
 - Head steering follows a look-ahead point along the actual curve. Vertical changes are kept out of ordinary search movement and only occur when the obstacle planner needs them
 - The first head-shell link retains a separate 95-degree physical anti-fold safety guard; it does not decide the route or clamp the navigation target
 - The head orientation and spring angles are interpolated from server motion snapshots on clients
-- One immutable model-derived server collision snapshot per tick is reused for living-entity contacts; block and self-contact use the same OBB/SAT transforms
+- One immutable model-derived server collision snapshot per tick is reused for living-entity contacts; every one of the 45 model OBBs also resolves block contact independently before bounded per-node correction is accumulated. Crawling suppresses only upward rigid underside impulses already handled by one-sided terrain support; side walls, ceilings and flexible appendages stay physically active
 - F3+B draws exact oriented model-part hitboxes: green for main body, amber for details and orange for flexible appendages
 - The supplied base texture replaces the previous entity texture. The supplied `bobbit_worm_glow.png` is generated from the exact 24 visible pixel coordinates and colors in `src/main/glow/bobbit_worm_glowmask.pixels`. Its full-bright pass is restricted to the six marked north/south faces on the three feeler tips and places the glow outside each matching base face
 - No child PartEntity objects or per-part entity IDs
@@ -43,7 +43,7 @@ The first prototype establishes the creature in the world as a swimming entity.
 - Seafloor locomotion uses a separate terrain-aware route planner and a slower crawling gait. The head follows sampled collision-shape surfaces, and each articulated body node progressively settles to the local seafloor height with link constraints re-applied after support correction
 - Crawling evaluates six long, gentle course alternatives in either direction. Detour curves span at least 15 blocks and preserve their incoming and outgoing tangents
 - The active crawl route is re-checked every eight ticks through a 15-block look-ahead corridor. If newly obstructed, a new route is planned from the current heading before the head reaches the obstacle
-- Crawling uses a 5.0–6.8 block individual path-following look-ahead and reduced yaw/pitch acceleration to avoid late, abrupt turns. Two-block ledges exceed the crawl step limit and are routed around rather than treated as climbable terrain
+- Crawling uses a 5.0–6.8 block individual path-following look-ahead and reduced yaw/pitch acceleration to avoid late, abrupt turns. One-block rises are followed as terrain and the crawler returns to its stored starting surface height after the bump; changes of two blocks or more are routed around
 - When a floor route is exhausted, the worm searches for a collision-clear upward water escape route before using its last-resort head strike. The escape lift uses a reduced initial clearance volume so the creature can leave its floor-supported posture without immediately colliding with the seabed
 - The creature gradually rolls its dorsal side, including all three feeler groups, upward as it transitions from swimming to crawling. The roll completes in about 20 ticks and is synchronized with continuously blended shell and feeler gait waves
 - Verified rail pivots and feeler-tip pivot continuity at startup
@@ -61,7 +61,7 @@ All creature movement must be calculated live at runtime. No authored animation 
 
 The finished creature must have accurate per-part interaction hitboxes **and** separate physical collision volumes that follow the procedural body. One large entity AABB is not sufficient.
 
-The model loader, renderer, procedural transform system and collision rig are project-owned. No external model-animation or rendering library is used. The entity's root AABB is only a tiny server/client tracking anchor. All 45 Blockbench cubes have individual oriented collision volumes, grouped by their owning articulated section. F3+B shows the exact model-derived OBBs. Vanilla crosshair targeting and damage routing through those OBBs remain separate work.
+The model loader, renderer, procedural transform system and collision rig are project-owned. No external model-animation or rendering library is used. The entity's root AABB is only a tiny server/client tracking anchor. All 45 Blockbench cubes have individual oriented collision volumes, grouped by their owning articulated section. F3+B shows the exact model-derived OBBs. Player attack targeting and per-part damage routing through those OBBs remain separate gameplay work.
 
 ## Model and textures
 
@@ -83,9 +83,9 @@ gradle --no-daemon build
 
 The GitHub Actions workflow builds on `windows-2022` with Java 17 and uploads the resulting mod JAR as a workflow artifact.
 
-## Not in 0.3.18 yet
+## Still planned after 0.4.9
 
-Burrowing, wall hiding, terrain modification, the dedicated Abyss biome, marine snow, detection, attacks, grabbing and passenger capture remain planned work. Seafloor crawling is now implemented as a separate exposed-terrain locomotion mode; it does not yet dig into blocks or hide beneath the seabed. The current rig exposes exact OBB overlap and ray-segment queries from the same model geometry used by the renderer. Player and living-entity separation uses the immutable server snapshot. Block-contact correction uses segment-specific compliance and velocity response. Self-collision resolves non-adjacent OBB overlap, while flexible feelers and the tail tip receive spring impulses instead of pushing living entities away as rigid obstacles. Feelers expose a server-side recent-contact signal for future aggression logic, but the aggression/attack behavior is not connected yet. The terrain planner, bilateral floor settling and staged obstacle response still need live-client tuning on stepped, sloped and enclosed underwater terrain. Vanilla crosshair selection and damage routing through individual OBBs are not yet connected. This still needs in-game and multiplayer testing and tuning.
+Burrowing, wall hiding, terrain modification, the dedicated Abyss biome, marine snow, detection, attacks, grabbing and passenger capture remain planned work. Seafloor crawling is now implemented as a separate exposed-terrain locomotion mode; it does not yet dig into blocks or hide beneath the seabed. The current rig exposes exact OBB overlap and ray-segment queries from the same model geometry used by the renderer. Player and living-entity separation uses the immutable server snapshot. Block-contact correction uses segment-specific compliance and velocity response. Self-collision resolves non-adjacent OBB overlap, while flexible feelers and the tail tip receive spring impulses instead of pushing living entities away as rigid obstacles. Feelers expose a server-side recent-contact signal for future aggression logic, but the aggression/attack behavior is not connected yet. The terrain planner, bilateral floor settling and staged obstacle response still need live-client tuning on stepped, sloped and enclosed underwater terrain. Player attack targeting and per-part damage routing through individual OBBs remain future work. The creature's maximum-health attribute is now set to 80 HP. Predatory detection, active attacks, grabbing and passenger capture also remain future work. This still needs in-game testing and tuning.
 
 ## Project specification
 
@@ -133,3 +133,13 @@ See [PROJECT_SPEC.md](PROJECT_SPEC.md) for the full creature concept, movement r
 - Increase each worm's crawl path-following look-ahead from 1.55–2.20 to 5.0–6.8 blocks. Reduce crawl yaw and pitch rates and accelerations so the head and following body begin the detour gradually.
 - Expand the local seafloor A* bounds for the longer detour endpoints and increase its turn cost to favor smoother routes.
 - Add deterministic checks for 15-block route coverage, minimum detour length, gentle arc limits, preserved curve tangents, and individualized longer crawl look-ahead.
+
+
+## 0.4.9: one-block terrain return and complete OBB contacts
+
+- Keep a persistent reference surface for the complete crawling session, including route replans and save/reload. A one-block rise is traversable, but it does not become a new baseline: the worm follows it and then settles back to the same surface level. A two-block or larger offset is rejected by natural-curve following, route scanning and A* and must be detoured around.
+- Restore physical block-contact resolution while crawling for all 45 model-derived OBBs. Every non-flexible cube keeps its own deepest contact before corrections are accumulated by articulated node; total node correction remains bounded. The crawl support solver owns upward rigid underside support, while side walls, ceilings and flexible feeler/tail contacts continue through OBB collision.
+- Set the maximum-health attribute to 80 HP. Per-part player attack damage remains future gameplay work.
+- Add deterministic checks for one-block rise-and-return eligibility, rejection of a two-block height offset, and crawl OBB contact routing.
+
+Live Minecraft testing is still required to confirm the feel of the terrain return, OBB contact alignment across all articulated sections, and contact stability in real underwater terrain.

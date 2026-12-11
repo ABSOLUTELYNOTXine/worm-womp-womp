@@ -656,11 +656,23 @@ public final class ModelValidationMain {
     }
 
     private static void validateCrawlingBlockContactRouting() {
-        if (WormHitboxRig.shouldResolveBlockContacts(true)
+        if (!WormHitboxRig.shouldResolveBlockContacts(true)
                 || !WormHitboxRig.shouldResolveBlockContacts(false)) {
-            throw new IllegalStateException(
-                    "Block collision must be fully disabled while crawling and restored while swimming"
-            );
+            throw new IllegalStateException("Every model OBB must retain physical block contacts while crawling and swimming");
+        }
+        if (!WormHitboxRig.shouldIgnoreCrawlFloorContact(
+                        true, WormHitboxRig.PartKind.BODY, new Vec3(0.0, 1.0, 0.0))
+                || !WormHitboxRig.shouldIgnoreCrawlFloorContact(
+                        true, WormHitboxRig.PartKind.DETAIL, new Vec3(0.0, 1.0, 0.0))
+                || WormHitboxRig.shouldIgnoreCrawlFloorContact(
+                        true, WormHitboxRig.PartKind.BODY, new Vec3(1.0, 0.0, 0.0))
+                || WormHitboxRig.shouldIgnoreCrawlFloorContact(
+                        true, WormHitboxRig.PartKind.BODY, new Vec3(0.0, -1.0, 0.0))
+                || WormHitboxRig.shouldIgnoreCrawlFloorContact(
+                        true, WormHitboxRig.PartKind.FLEXIBLE, new Vec3(0.0, 1.0, 0.0))
+                || WormHitboxRig.shouldIgnoreCrawlFloorContact(
+                        false, WormHitboxRig.PartKind.BODY, new Vec3(0.0, 1.0, 0.0))) {
+            throw new IllegalStateException("Crawl may bypass only rigid underside support impulses handled by terrain support");
         }
     }
 
@@ -813,6 +825,13 @@ public final class ModelValidationMain {
                 || WormSeafloorPathfinder.canTraverseSurfaceChange(62.0, 64.0)
                 || WormSeafloorPathfinder.canTraverseSurfaceChange(62.0, Double.NaN)) {
             throw new IllegalStateException("Seafloor routing must allow gradual slopes and reject abrupt ledges");
+        }
+        if (!WormSeafloorPathfinder.canTraverseSurfaceChangeFromBaseline(62.0, 62.0, 63.0)
+                || !WormSeafloorPathfinder.canTraverseSurfaceChangeFromBaseline(62.0, 63.0, 62.0)
+                || WormSeafloorPathfinder.canTraverseSurfaceChangeFromBaseline(62.0, 63.0, 64.0)
+                || WormSeafloorPathfinder.canTraverseSurfaceChangeFromBaseline(62.0, 62.0, 64.0)
+                || WormSeafloorPathfinder.isWithinCrawlHeightBand(62.0, 64.0)) {
+            throw new IllegalStateException("A one-block rise must lead back to the original crawl level; two-block offsets must be routed around");
         }
     }
 

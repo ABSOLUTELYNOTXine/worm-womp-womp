@@ -29,6 +29,7 @@ public final class ModelValidationMain {
         validateCrawlCoursePlanning();
         validateShellPhysics();
         validateCrawlShellPhysics();
+        validateSwimmingLevelProjection();
         validateCrawlVerticalHold();
         validateCrawlingBlockContactRouting();
         validateCrawlTerrainFollowing();
@@ -616,6 +617,46 @@ public final class ModelValidationMain {
         double tailY = supportedNodes[supportedNodes.length - 1].y;
         if (!(tailY < 2.0 && tailY > 1.90)) {
             throw new IllegalStateException("Articulated shell must settle toward a lower floor without snapping: " + tailY);
+        }
+    }
+
+    private static void validateSwimmingLevelProjection() {
+        Vec3[] positions = new Vec3[WormMotion.NODE_COUNT];
+        Vec3[] previousPositions = new Vec3[WormMotion.NODE_COUNT];
+        for (int i = 0; i < WormMotion.NODE_COUNT; i++) {
+            positions[i] = new Vec3(0.0, 4.0 + i * 0.18, i * WormMotion.REST_LENGTH);
+            previousPositions[i] = positions[i];
+        }
+
+        Vec3 head = positions[0];
+        Vec3 forward = new Vec3(0.0, 0.0, -1.0);
+        WormShellPhysics.applySwimmingLevel(positions, previousPositions, head, forward, 1.0);
+        for (int i = 1; i < positions.length; i++) {
+            if (Math.abs(positions[i].y - head.y) > 1.0E-8
+                    || Math.abs(positions[i].distanceTo(positions[i - 1]) - WormMotion.REST_LENGTH) > 1.0E-6
+                    || !Double.isFinite(previousPositions[i].y)) {
+                throw new IllegalStateException(
+                        "Open-water shell nodes must share one Y level while retaining exact articulated link lengths"
+                );
+            }
+        }
+
+        Vec3[] partialPositions = new Vec3[WormMotion.NODE_COUNT];
+        Vec3[] partialPrevious = new Vec3[WormMotion.NODE_COUNT];
+        for (int i = 0; i < WormMotion.NODE_COUNT; i++) {
+            partialPositions[i] = new Vec3(0.0, 4.0 + i * 0.18, i * WormMotion.REST_LENGTH);
+            partialPrevious[i] = partialPositions[i];
+        }
+        double initialTailOffset = Math.abs(partialPositions[partialPositions.length - 1].y - head.y);
+        WormShellPhysics.applySwimmingLevel(partialPositions, partialPrevious, head, forward, 0.5);
+        double blendedTailOffset = Math.abs(partialPositions[partialPositions.length - 1].y - head.y);
+        if (blendedTailOffset >= initialTailOffset) {
+            throw new IllegalStateException("Swimming level correction must blend smoothly as crawl mode engages");
+        }
+        for (int i = 1; i < partialPositions.length; i++) {
+            if (Math.abs(partialPositions[i].distanceTo(partialPositions[i - 1]) - WormMotion.REST_LENGTH) > 1.0E-6) {
+                throw new IllegalStateException("Blended swimming level correction changed an articulated link length");
+            }
         }
     }
 

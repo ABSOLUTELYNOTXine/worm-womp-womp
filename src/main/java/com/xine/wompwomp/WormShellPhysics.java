@@ -151,8 +151,73 @@ public final class WormShellPhysics {
             if (floorTargets != null) {
                 applySeafloorSupport(positions, previousPositions, floorTargets, crawlBlend);
             }
+            double swimmingLevel = 1.0 - clamp(crawlBlend, 0.0, 1.0);
+            if (swimmingLevel > 1.0E-6) {
+                applySwimmingLevel(positions, previousPositions, head, forward, swimmingLevel);
+            }
         }
         positions[0] = head;
+    }
+
+    static void applySwimmingLevel(
+            Vec3[] positions,
+            Vec3[] previousPositions,
+            Vec3 head,
+            Vec3 forward,
+            double amount
+    ) {
+        if (positions == null || previousPositions == null
+                || positions.length != WormMotion.NODE_COUNT
+                || previousPositions.length != WormMotion.NODE_COUNT) {
+            throw new IllegalArgumentException("Swimming level correction requires exactly six current and previous nodes");
+        }
+
+        double blend = clamp(amount, 0.0, 1.0);
+        if (blend <= 1.0E-6) {
+            return;
+        }
+
+        positions[0] = head;
+        previousPositions[0] = head;
+        Vec3 backward = new Vec3(-forward.x, 0.0, -forward.z);
+        if (backward.lengthSqr() < 1.0E-8) {
+            backward = new Vec3(0.0, 0.0, 1.0);
+        } else {
+            backward = backward.normalize();
+        }
+
+        for (int i = 1; i < positions.length; i++) {
+            Vec3 original = positions[i];
+            Vec3 anchor = positions[i - 1];
+            double targetY = original.y + (head.y - original.y) * blend;
+            double verticalStep = clamp(
+                    targetY - anchor.y,
+                    -WormMotion.REST_LENGTH * 0.98,
+                    WormMotion.REST_LENGTH * 0.98
+            );
+            double horizontalLength = Math.sqrt(
+                    Math.max(0.0, WormMotion.REST_LENGTH * WormMotion.REST_LENGTH
+                            - verticalStep * verticalStep)
+            );
+
+            Vec3 horizontal = new Vec3(
+                    original.x - anchor.x,
+                    0.0,
+                    original.z - anchor.z
+            );
+            if (horizontal.lengthSqr() < 1.0E-8) {
+                horizontal = backward;
+            } else {
+                horizontal = horizontal.normalize();
+            }
+
+            Vec3 corrected = anchor
+                    .add(horizontal.scale(horizontalLength))
+                    .add(0.0, verticalStep, 0.0);
+            Vec3 correction = corrected.subtract(original);
+            positions[i] = corrected;
+            previousPositions[i] = previousPositions[i].add(correction);
+        }
     }
 
     private static double[] sampleSeafloorSupport(

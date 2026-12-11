@@ -213,6 +213,23 @@ public final class WormHitboxRig {
         return transform(entity, partialTick, VolumeType.INTERACTION);
     }
 
+    public static AABB interactionBounds(BobbitWormEntity entity, float partialTick) {
+        List<WorldHitbox> hitboxes = transform(entity, partialTick, VolumeType.INTERACTION);
+        if (hitboxes.isEmpty()) {
+            Vec3 position = entity.position();
+            return new AABB(
+                    position.x - 0.005, position.y - 0.005, position.z - 0.005,
+                    position.x + 0.005, position.y + 0.005, position.z + 0.005
+            );
+        }
+
+        AABB bounds = hitboxes.get(0).bounds();
+        for (int i = 1; i < hitboxes.size(); i++) {
+            bounds = bounds.minmax(hitboxes.get(i).bounds());
+        }
+        return bounds.inflate(0.02);
+    }
+
     public static List<WorldHitbox> transformPhysical(BobbitWormEntity entity, float partialTick) {
         return transform(entity, partialTick, VolumeType.PHYSICAL);
     }
@@ -311,12 +328,21 @@ public final class WormHitboxRig {
             double maxDistance,
             float partialTick
     ) {
+        return raycastHitboxes(transform(entity, partialTick), origin, direction, maxDistance);
+    }
+
+    private static Optional<RayHit> raycastHitboxes(
+            List<WorldHitbox> hitboxes,
+            Vec3 origin,
+            Vec3 direction,
+            double maxDistance
+    ) {
         if (direction.lengthSqr() < 1.0E-10 || maxDistance <= 0.0) {
             return Optional.empty();
         }
         Vec3 rayDirection = direction.normalize();
         RayHit closest = null;
-        for (WorldHitbox hitbox : transform(entity, partialTick)) {
+        for (WorldHitbox hitbox : hitboxes) {
             OptionalDouble distance = hitbox.rayDistance(origin, rayDirection, maxDistance);
             if (distance.isEmpty()) {
                 continue;
@@ -334,6 +360,42 @@ public final class WormHitboxRig {
             }
         }
         return Optional.ofNullable(closest);
+    }
+
+    public static void validateInteractionRayMath() {
+        WorldHitbox farther = new WorldHitbox(
+                "head", 0, 0, 1, "shell", "head",
+                PartKind.BODY, Vec3.ZERO, VolumeType.INTERACTION,
+                new Vec3(0.0, 0.0, -4.0), new Vec3(0.5, 0.5, 0.5), new Quaternionf()
+        );
+        WorldHitbox nearer = new WorldHitbox(
+                "head", 0, 0, 0, "shell", "head",
+                PartKind.BODY, Vec3.ZERO, VolumeType.INTERACTION,
+                new Vec3(0.0, 0.0, -2.0), new Vec3(0.5, 0.5, 0.5), new Quaternionf()
+        );
+        Optional<RayHit> nearest = raycastHitboxes(
+                List.of(farther, nearer),
+                Vec3.ZERO,
+                new Vec3(0.0, 0.0, -1.0),
+                8.0
+        );
+        Optional<RayHit> gap = raycastHitboxes(
+                List.of(farther, nearer),
+                new Vec3(0.8, 0.0, 0.0),
+                new Vec3(0.0, 0.0, -1.0),
+                8.0
+        );
+
+        if (nearest.isEmpty()
+                || !"head".equals(nearest.get().segment())
+                || !"shell".equals(nearest.get().part())
+                || nearest.get().damageClass() != DamageClass.SHELL
+                || Math.abs(nearest.get().distance() - 1.5) > 1.0E-6
+                || gap.isPresent()) {
+            throw new IllegalStateException(
+                    "Player interaction must select the nearest exact OBB and ignore empty space between model parts"
+            );
+        }
     }
 
     private static void appendGroupVolumes(

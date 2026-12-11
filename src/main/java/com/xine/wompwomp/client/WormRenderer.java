@@ -241,7 +241,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
         }, new Vec3(1.0, 0.0, 0.0),
                 emissive ? WormGeometry.EMISSIVE_FACE_OFFSET_PIXELS
                         : flatX ? WormGeometry.BASE_FLAT_FACE_OFFSET_PIXELS : 0.0,
-                poseStack, consumer, packedLight, emissive);
+                poseStack, consumer, packedLight, packedOverlay, emissive);
 
         renderFace(boneName, cube.name(), "south", cube.faces().get("south"), new Vec3[]{
                 new Vec3(from.x, to.y, to.z),
@@ -251,7 +251,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
         }, new Vec3(0.0, 0.0, 1.0),
                 emissive ? WormGeometry.EMISSIVE_FACE_OFFSET_PIXELS
                         : flatZ ? WormGeometry.BASE_FLAT_FACE_OFFSET_PIXELS : 0.0,
-                poseStack, consumer, packedLight, emissive);
+                poseStack, consumer, packedLight, packedOverlay, emissive);
 
         renderFace(boneName, cube.name(), "west", cube.faces().get("west"), new Vec3[]{
                 new Vec3(from.x, to.y, to.z),
@@ -261,7 +261,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
         }, new Vec3(-1.0, 0.0, 0.0),
                 emissive ? WormGeometry.EMISSIVE_FACE_OFFSET_PIXELS
                         : flatX ? WormGeometry.BASE_FLAT_FACE_OFFSET_PIXELS : 0.0,
-                poseStack, consumer, packedLight, emissive);
+                poseStack, consumer, packedLight, packedOverlay, emissive);
 
         renderFace(boneName, cube.name(), "up", cube.faces().get("up"), new Vec3[]{
                 new Vec3(from.x, to.y, from.z),
@@ -271,7 +271,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
         }, new Vec3(0.0, 1.0, 0.0),
                 emissive ? WormGeometry.EMISSIVE_FACE_OFFSET_PIXELS
                         : flatY ? WormGeometry.BASE_FLAT_FACE_OFFSET_PIXELS : 0.0,
-                poseStack, consumer, packedLight, emissive);
+                poseStack, consumer, packedLight, packedOverlay, emissive);
 
         renderFace(boneName, cube.name(), "down", cube.faces().get("down"), new Vec3[]{
                 new Vec3(from.x, from.y, to.z),
@@ -281,7 +281,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
         }, new Vec3(0.0, -1.0, 0.0),
                 emissive ? WormGeometry.EMISSIVE_FACE_OFFSET_PIXELS
                         : flatY ? WormGeometry.BASE_FLAT_FACE_OFFSET_PIXELS : 0.0,
-                poseStack, consumer, packedLight, emissive);
+                poseStack, consumer, packedLight, packedOverlay, emissive);
     }
 
     private void renderFace(

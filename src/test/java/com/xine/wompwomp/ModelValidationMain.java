@@ -20,6 +20,7 @@ public final class ModelValidationMain {
         WormHitboxRig.validate();
         WormHitboxRig.validateSelfCollisionMath();
         WormHitboxRig.validateExternalRepulsionMath();
+        WormHitboxRig.validateInteractionRayMath();
         validateContactResponse();
         validateSpringResponse();
         validateFlexibleContactTorque();

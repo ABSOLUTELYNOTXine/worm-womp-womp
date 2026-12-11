@@ -25,8 +25,12 @@ public final class WormCrawlController {
         if (!Double.isFinite(currentAnchorY) || !Double.isFinite(aheadAnchorY)) {
             return currentAnchorY;
         }
+        double riseAhead = aheadAnchorY - currentAnchorY;
+        if (riseAhead <= 0.0) {
+            return currentAnchorY;
+        }
         double maximumLead = Math.tan(MAX_TERRAIN_PITCH) * Math.max(0.0, lookAhead);
-        return currentAnchorY + clamp(aheadAnchorY - currentAnchorY, -maximumLead, maximumLead);
+        return currentAnchorY + Math.min(riseAhead, maximumLead);
     }
 
     public static double terrainPitchRadians(

@@ -208,11 +208,11 @@ The contact system should therefore use a lower repulsion response for the appro
 
 The exact resistance values and the final list of materials that use the reduced response will be tuned during implementation.
 
-### Current implemented status through 0.4.9
+### Current implemented status through 0.4.10
 
 The exposed seafloor crawler now keeps a persistent reference to the surface where its crawl session began. One-block terrain rises are followed without changing that reference, and the worm is expected to settle back to it after the rise. A two-block-or-higher offset is outside the allowed crawl band and must be routed around. The rule is applied consistently to the natural curve, route scan, corridor smoothing and A* search.
 
-All 45 model cubes have separate world-space OBBs for physical block contact. During crawling, the one-sided terrain-support solver handles rigid underside support rather than allowing repeated upward SAT impulses; per-part side-wall and ceiling contacts remain active, as do flexible feeler and tail contacts. Block contacts are resolved per model cube and then combined into bounded corrections for the articulated node.
+All 45 model cubes have separate world-space OBBs for physical block contact. During crawling and swimming, rigid contacts resolve independently per model cube and are accumulated into bounded articulated-node corrections; flexible feeler and tail contacts retain their spring response. After self and block contacts, a final floor-support pass checks the head/root and each body node against the nearest valid water-covered floor. A node displaced below its support is raised by at most 0.35 blocks per tick, with downward velocity removed. Upward-facing floor OBB contacts are not discarded.
 
 The creature's maximum-health attribute is now set to 80 HP. Player attack targeting and per-part damage routing remain separate future gameplay work.
 
@@ -844,3 +844,18 @@ The crawler stores the floor surface sampled when it enters the crawling state. 
 Block contacts are gathered per model cube rather than retaining only one deepest contact per articulated node. The deepest contact for each individual OBB is preserved, then the per-part corrections are accumulated and capped before being applied to the shared articulated node. Crawling no longer disables block collision. The one-sided floor-support system owns upward rigid underside support to avoid pushing the whole segment away from the floor; lateral and ceiling contacts for non-flexible model hitboxes remain active, and feeler/tail contacts retain their flexible spring response.
 
 The automated validation covers height-band math and OBB contact policy. Actual terrain adaptation and physical-contact stability still require live-client verification.
+
+
+## 0.4.10 implementation record: crawl floor-support recovery
+
+### Contact ordering
+
+The 0.4.9 crawl filter discarded every upward-facing rigid OBB correction. That removed the exact block-contact response needed when the head or shell intersected the seafloor. At the same time, a downward correction from a ceiling contact could still be applied. The result was an asymmetric contact system: a ceiling could push a node downward while a floor OBB could not push it back upward.
+
+The filter has been removed. All 45 rigid model OBBs now apply their SAT contact corrections during crawling and swimming. Flexible feelers and the tail tip continue to transfer contact through their spring joints.
+
+### Final support projection
+
+After procedural motion, self-contact and block-contact resolution, the server runs one final support pass while crawling. It checks the head/root and all five articulated shell nodes against a nearby water-covered terrain support anchor. If a node is below that anchor, it is recovered upward by no more than 0.35 blocks in one tick. Horizontal coordinates are unchanged, downward vertical velocity is cleared, and nodes that are already supported or have no valid floor sample are left alone.
+
+This last projection prevents a side or ceiling correction from leaving the body below the seafloor while preserving gradual recovery rather than teleporting the model. Automated checks cover bounded correction, no horizontal displacement, stable above-floor positions and missing support samples. Live testing remains necessary for irregular seabeds, tight overhead clearance and visual settling.

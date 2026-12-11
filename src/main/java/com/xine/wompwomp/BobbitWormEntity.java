@@ -102,6 +102,7 @@ public final class BobbitWormEntity extends WaterAnimal {
         );
         WormHitboxRig.resolveSelfContacts(this, this.motion);
         WormHitboxRig.resolveBlockContacts(this, this.motion);
+        this.motion.enforceCrawlFloorSupport(this);
         this.collisionSnapshot = WormHitboxRig.scan(this);
         this.entityData.set(MOTION_SYNC, this.motion.writeSyncData(this));
     }

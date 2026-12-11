@@ -1,5 +1,7 @@
 package com.xine.wompwomp;
 
+import net.minecraft.world.phys.Vec3;
+
 public final class WormCrawlController {
     private static final double VERTICAL_GAIN = 0.22;
     private static final double MAX_UPWARD_SPEED = 0.055;
@@ -19,6 +21,17 @@ public final class WormCrawlController {
             return 0.0;
         }
         return clamp(error * VERTICAL_GAIN, -MAX_DOWNWARD_SPEED, MAX_UPWARD_SPEED);
+    }
+
+    public static Vec3 recoverAboveFloorSupport(Vec3 position, double supportAnchorY) {
+        if (!Double.isFinite(supportAnchorY)) {
+            return position;
+        }
+        double requiredRise = supportAnchorY - position.y;
+        if (requiredRise <= 1.0E-8) {
+            return position;
+        }
+        return position.add(0.0, Math.min(requiredRise, 0.35), 0.0);
     }
 
     public static double leadFloorAnchorY(double currentAnchorY, double aheadAnchorY, double lookAhead) {

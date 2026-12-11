@@ -213,6 +213,19 @@ public final class WormHitboxRig {
         return transform(entity, partialTick, VolumeType.INTERACTION);
     }
 
+    public static AABB interactionBounds(BobbitWormEntity entity, float partialTick) {
+        List<WorldHitbox> hitboxes = transform(entity, partialTick, VolumeType.INTERACTION);
+        if (hitboxes.isEmpty()) {
+            return entity.getBoundingBox().inflate(0.005);
+        }
+
+        AABB bounds = hitboxes.get(0).bounds();
+        for (int i = 1; i < hitboxes.size(); i++) {
+            bounds = bounds.minmax(hitboxes.get(i).bounds());
+        }
+        return bounds.inflate(0.025);
+    }
+
     public static List<WorldHitbox> transformPhysical(BobbitWormEntity entity, float partialTick) {
         return transform(entity, partialTick, VolumeType.PHYSICAL);
     }

@@ -4,6 +4,7 @@ import net.minecraft.world.phys.Vec3;
 
 public final class WormShellPhysics {
     private static final int CONSTRAINT_PASSES = 12;
+    private static final int CRAWL_CONSTRAINT_PASSES = 24;
     private static final double MAX_BEND_ANGLE = Math.toRadians(105.0);
     static final double MAX_HEAD_SHELL_BEND_ANGLE = Math.toRadians(95.0);
 
@@ -141,14 +142,15 @@ public final class WormShellPhysics {
             double[] floorTargets,
             double crawlBlend
     ) {
-        for (int pass = 0; pass < CONSTRAINT_PASSES; pass++) {
+        int passes = floorTargets == null ? CONSTRAINT_PASSES : CRAWL_CONSTRAINT_PASSES;
+        for (int pass = 0; pass < passes; pass++) {
             positions[0] = head;
-            if (floorTargets != null) {
-                applySeafloorSupport(positions, previousPositions, floorTargets, crawlBlend);
-            }
             solveLinkDistances(positions, forward);
             solveHeadLinkLimit(positions, previousPositions, head, forward);
             solveBendLimits(positions, forward);
+            if (floorTargets != null) {
+                applySeafloorSupport(positions, previousPositions, floorTargets, crawlBlend);
+            }
         }
         positions[0] = head;
     }
@@ -159,15 +161,43 @@ public final class WormShellPhysics {
     ) {
         double[] targets = new double[positions.length];
         java.util.Arrays.fill(targets, Double.NaN);
+        java.util.Map<Long, Double> sampledColumns = new java.util.HashMap<>();
         for (int i = 1; i < positions.length; i++) {
             Vec3 current = positions[i];
-            targets[i] = WormSeafloorPathfinder.findSupportAnchorY(
-                    entity,
-                    current.x,
-                    current.z,
-                    current.y,
-                    2.6
-            );
+            Vec3 tangent = positions[i - 1].subtract(current);
+            Vec3 horizontalTangent = new Vec3(tangent.x, 0.0, tangent.z);
+            if (horizontalTangent.lengthSqr() < 1.0E-8) {
+                horizontalTangent = new Vec3(0.0, 0.0, -1.0);
+            } else {
+                horizontalTangent = horizontalTangent.normalize();
+            }
+            Vec3 side = new Vec3(-horizontalTangent.z, 0.0, horizontalTangent.x);
+            Vec3[] probes = {
+                    current,
+                    current.add(side.scale(1.05)),
+                    current.subtract(side.scale(1.05)),
+                    current.add(horizontalTangent.scale(0.78)),
+                    current.subtract(horizontalTangent.scale(0.78))
+            };
+
+            double highestSupport = Double.NaN;
+            for (Vec3 probe : probes) {
+                int blockX = (int) Math.floor(probe.x);
+                int blockZ = (int) Math.floor(probe.z);
+                long key = ((long) blockX << 32) ^ (blockZ & 0xFFFFFFFFL);
+                Double sampled = sampledColumns.get(key);
+                if (sampled == null) {
+                    sampled = WormSeafloorPathfinder.findSupportAnchorY(
+                            entity, probe.x, probe.z, current.y, 3.0
+                    );
+                    sampledColumns.put(key, sampled);
+                }
+                if (Double.isFinite(sampled)
+                        && (!Double.isFinite(highestSupport) || sampled > highestSupport)) {
+                    highestSupport = sampled;
+                }
+            }
+            targets[i] = highestSupport;
         }
         return targets;
     }
@@ -199,7 +229,11 @@ public final class WormShellPhysics {
             Vec3 supported = applyFloorSupport(current, floorTargets[i], crawlBlend);
             Vec3 correction = supported.subtract(current);
             positions[i] = supported;
-            previousPositions[i] = previousPositions[i].add(correction.scale(0.88));
+            Vec3 previous = previousPositions[i].add(correction);
+            if (correction.y > 0.0) {
+                previous = new Vec3(previous.x, Math.min(previous.y, supported.y), previous.z);
+            }
+            previousPositions[i] = previous;
         }
     }
 
@@ -230,7 +264,8 @@ public final class WormShellPhysics {
         if (!Double.isFinite(targetY) || blend <= 1.0E-6) {
             return position;
         }
-        double correction = clamp((targetY - position.y) * 0.08 * blend, -0.012, 0.012);
+        double error = targetY - position.y;
+        double correction = clamp(error, -0.012, 0.30) * blend;
         return position.add(0.0, correction, 0.0);
     }
 

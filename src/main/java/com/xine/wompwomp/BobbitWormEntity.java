@@ -623,6 +623,10 @@ public final class BobbitWormEntity extends WaterAnimal {
         this.crawlBlend = Math.max(0.0F, Math.min(1.0F, tag.getFloat("CrawlBlend")));
     }
 
+    public boolean isCrawling() {
+        return this.swimState == SwimState.CRAWLING;
+    }
+
     public WormIndividuality individuality() {
         java.util.UUID currentUuid = this.getUUID();
         if (this.individuality == null || !currentUuid.equals(this.individualityUuid)) {

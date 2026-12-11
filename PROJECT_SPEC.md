@@ -788,3 +788,12 @@ CI validates compilation, the Blockbench rig and deterministic math checks. Live
 The crawl controller no longer steers the entity root toward the Y coordinate of a future route sample. It reads the current collision-shape floor anchor beneath the head and independently computes horizontal travel and bounded vertical correction. The vertical dead zone is narrow enough to keep the head settled at the floor anchor. The floor-loss grace period allows recovery from brief sampling gaps without turning a momentary miss into a switch back to swimming.
 
 Each worm has a UUID-derived, repeatable movement profile. It varies swim and crawl speed, turning response and acceleration, look-ahead distance, course curvature/radius, shell-wave frequency/amplitude, feeler phase and initial start delay. These values persist implicitly through the entity UUID, so reloading a world does not reroll an individual's movement style.
+
+
+## 0.3.16 terrain-following collision update
+
+During crawling, upward block-separation impulses are ignored only for rigid body segments behind the head. The head still collides with blocks, and segment side-wall and ceiling contacts remain active. This removes repeated vertical jolts from the seabed without disabling general block collision.
+
+The shell solver replaces soft centre-point floor attraction with a one-sided terrain constraint. It projects nodes upward when they would pass below the support surface and damps downward settling when the ground falls away. Each node samples several points under its footprint, including lateral edges and the front/rear portions of the segment. These samples allow a segment to climb onto an uneven floor without treating every ground contact as a hard obstacle impulse.
+
+Terrain support is iterated together with articulated link distances and bend limits. Regression checks cover floor-vs-wall-vs-ceiling contact routing, non-penetration along a stepped height profile, and preservation of body link lengths over a gradual ramp.

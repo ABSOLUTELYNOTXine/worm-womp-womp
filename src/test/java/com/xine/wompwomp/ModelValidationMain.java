@@ -30,6 +30,7 @@ public final class ModelValidationMain {
         validateCrawlVerticalHold();
         validateCrawlingBlockContactRouting();
         validateCrawlTerrainFollowing();
+        validateObstacleBashStages();
         validateIndividualMovementProfiles();
         validateBellyUpOrientation();
         validateSeafloorPlanningMath();
@@ -540,10 +541,10 @@ public final class ModelValidationMain {
                 3.8,
                 0.5
         );
-        if (Math.abs(supported.y - 4.0) > 1.0E-8
-                || Math.abs(supportedHalfBlend.y - 4.0) > 1.0E-8
+        if (!(supported.y < 4.0 && supported.y > 3.995)
+                || !(supportedHalfBlend.y < 4.0 && supportedHalfBlend.y > 3.995)
                 || blendedOut.distanceTo(new Vec3(0.0, 4.0, 0.0)) > 1.0E-8) {
-            throw new IllegalStateException("Floor support must converge gradually and respect the crawl blend");
+            throw new IllegalStateException("Floor support must settle downward gradually and respect the crawl blend");
         }
 
         Vec3[] supportedNodes = new Vec3[WormMotion.NODE_COUNT];
@@ -565,8 +566,9 @@ public final class ModelValidationMain {
                 throw new IllegalStateException("Terrain support broke a shell link: " + length);
             }
         }
-        if (supportedNodes[supportedNodes.length - 1].y < 2.0 - 1.0E-8) {
-            throw new IllegalStateException("One-way seafloor support pulled the articulated shell downward");
+        double tailY = supportedNodes[supportedNodes.length - 1].y;
+        if (!(tailY < 2.0 && tailY > 1.90)) {
+            throw new IllegalStateException("Articulated shell must settle toward a lower floor without snapping: " + tailY);
         }
     }
 
@@ -577,7 +579,7 @@ public final class ModelValidationMain {
         for (int tick = 0; tick < 160; tick++) {
             double velocity = WormCrawlController.verticalHoldVelocity(y, anchorY);
             if (velocity < 0.0 || velocity > WormCrawlController.maximumVerticalSpeed() + 1.0E-9) {
-                throw new IllegalStateException("Crawling root must never receive a downward velocity");
+                throw new IllegalStateException("Crawl root upward correction exceeded its safe range");
             }
             maximumUpwardStep = Math.max(maximumUpwardStep, velocity);
             y += velocity;
@@ -587,16 +589,38 @@ public final class ModelValidationMain {
             throw new IllegalStateException("Crawl root did not rise to its floor anchor: " + y);
         }
 
-        for (double aboveOffset : new double[]{0.05, 0.55, 1.5, 3.0}) {
-            double currentY = anchorY + aboveOffset;
-            if (WormCrawlController.verticalHoldVelocity(currentY, anchorY) != 0.0) {
-                throw new IllegalStateException("Crawl root must not swim downward toward a lower floor point");
+        double lowerAnchor = 63.0;
+        double downwardY = 64.0;
+        double maximumDownwardStep = 0.0;
+        for (int tick = 0; tick < 160; tick++) {
+            double velocity = WormCrawlController.verticalHoldVelocity(downwardY, lowerAnchor);
+            if (velocity > 0.0 || velocity < -WormCrawlController.maximumDownwardSpeed() - 1.0E-9) {
+                throw new IllegalStateException("Crawl root downward correction exceeded its safe range");
             }
+            maximumDownwardStep = Math.max(maximumDownwardStep, -velocity);
+            downwardY += velocity;
         }
-        if (WormCrawlController.verticalHoldVelocity(63.0, 64.0) <= 0.0
-                || WormCrawlController.verticalHoldVelocity(64.0, 64.0) != 0.0
-                || WormCrawlController.verticalHoldVelocity(64.2, Double.NaN) != 0.0) {
-            throw new IllegalStateException("Floor hold failed to rise, hold, or handle a missing floor");
+        if (Math.abs(downwardY - lowerAnchor) > 0.002
+                || maximumDownwardStep > WormCrawlController.maximumDownwardSpeed() + 1.0E-9) {
+            throw new IllegalStateException("Crawl root did not settle onto a lower floor anchor: " + downwardY);
+        }
+        if (WormCrawlController.verticalHoldVelocity(64.0, Double.NaN) != 0.0
+                || WormCrawlController.verticalHoldVelocity(64.0, 64.0) != 0.0) {
+            throw new IllegalStateException("Floor hold failed to remain stable without a floor target");
+        }
+
+        double lead = WormCrawlController.leadFloorAnchorY(64.0, 65.0, 1.65);
+        double downwardLead = WormCrawlController.leadFloorAnchorY(64.0, 63.0, 1.65);
+        double pitch = WormCrawlController.terrainPitchRadians(64.0, 65.0, 1.65);
+        if (!(lead > 64.0 && lead < 65.0)
+                || downwardLead != 64.0
+                || Math.abs(pitch) > WormCrawlController.maximumTerrainPitchRadians() + 1.0E-9) {
+            throw new IllegalStateException("Terrain anticipation or head pitch exceeded its smooth limit");
+        }
+        double descentPitch = WormCrawlController.terrainPitchRadians(65.0, 64.0, 1.65);
+        if (descentPitch >= 0.0
+                || Math.abs(descentPitch) > WormCrawlController.maximumTerrainPitchRadians()) {
+            throw new IllegalStateException("Head pitch must follow downward terrain as well as upward terrain");
         }
     }
 
@@ -651,8 +675,18 @@ public final class ModelValidationMain {
         Vec3 aboveLowerFloor = WormShellPhysics.applyFloorSupport(new Vec3(0.0, 4.0, 0.0), 3.8, 1.0);
         if (projected.y < 3.8 - 1.0E-8
                 || blendedProjection.y <= belowFloor.y
-                || aboveLowerFloor.y != 4.0) {
-            throw new IllegalStateException("Terrain support must push upward out of the ground and never pull downward");
+                || aboveLowerFloor.y >= 4.0
+                || aboveLowerFloor.y < 3.995) {
+            throw new IllegalStateException("Terrain support must gently push up or settle down onto real floor samples");
+        }
+    }
+
+    private static void validateObstacleBashStages() {
+        if (WormObstacleBreaker.crackStageForImpact(1) != 2
+                || WormObstacleBreaker.crackStageForImpact(2) != 5
+                || WormObstacleBreaker.crackStageForImpact(3) != -1
+                || WormObstacleBreaker.crackStageForImpact(0) != -1) {
+            throw new IllegalStateException("Obstacle strikes must progress through two crack stages and break on the third impact");
         }
     }
 
@@ -745,6 +779,7 @@ public final class ModelValidationMain {
         if (!WormSeafloorPathfinder.canTraverseSurfaceChange(62.0, 62.95)
                 || !WormSeafloorPathfinder.canTraverseSurfaceChange(62.0, 60.95)
                 || WormSeafloorPathfinder.canTraverseSurfaceChange(62.0, 63.06)
+                || WormSeafloorPathfinder.canTraverseSurfaceChange(62.0, 64.0)
                 || WormSeafloorPathfinder.canTraverseSurfaceChange(62.0, Double.NaN)) {
             throw new IllegalStateException("Seafloor routing must allow gradual slopes and reject abrupt ledges");
         }

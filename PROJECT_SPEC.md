@@ -216,7 +216,7 @@ The exposed seafloor crawler uses the movement and route behavior restored from 
 
 During crawling, model OBB block-contact solving remains disabled, matching 0.4.8. Floor following is handled by the original crawl controller and articulated shell support solver. Swimming retains model-derived block contacts, and living-entity collision handling continues to use the model-derived physical collision snapshot.
 
-The creature retains 80 HP. Player melee selection uses an expanded parent pick radius only as a selection aid; the server rechecks eye-ray reach, intervening block collision and the nearest per-cube OBB. Main shell cubes deal 3.0 damage per accepted hit, vulnerable details/feelers/tail deal 1.0, and jaw/maxilla groups are immune to ordinary melee hits. Every model cube has an explicit damage classification.
+The creature retains 80 HP. Every model cube has an explicit damage class stored on its OBB. The generic part-damage API accepts a DamageSource and a model-derived RayHit, applies 3.0 to non-tail shell sections, 1.0 to vulnerable details/feelers/tail, and protects jaw/maxilla groups. Player-side input and target selection remain separate.
 
 Custom server simulation now exits when the entity is no longer alive, and failed open-water route searches advance their deterministic candidate sequence and preferred direction. Living-entity collision processing first checks each worm's immutable union hitbox bounds as a broadphase only. Actual overlap and repulsion vectors are calculated from OBB-versus-entity-hitbox SAT contacts. A bounded outward velocity impulse accompanies a block-safe positional correction. The crawler also derives segment yaw from local path tangents, banks into turns by up to 42 degrees and can pitch along terrain up to 45 degrees while keeping its feeler-bearing dorsal side toward the upper side of the terrain frame.
 
@@ -312,19 +312,17 @@ The intended result is similar in principle to the passenger handling used by Cr
 The exact handling of mob capture is not yet specified to the same level as player capture.
 
 
-### Body-part damage routing
+### Body-part damage profile
 
-Implemented in 0.5.3 using model-derived per-cube hitboxes. One accepted melee input resolves against the nearest intersected OBB only; neighbouring hitboxes do not multiply the same hit.
+0.5.3 assigns an explicit damage class to every model-derived OBB. The generic damage hook accepts a DamageSource and the exact RayHit, then applies only the class belonging to that OBB. Player-side input and target selection remain separate.
 
 - Maximum health is 80 health points (40 hearts).
-- Jaw and maxilla parts `jaw_l`, `jaw_r`, `max_l` and `max_r` are immune to ordinary impacts and play a distinct impact sound.
-- Main `shell` hitboxes on the head and articulated body sections take fixed 3.0 damage points per accepted hit.
-- Vulnerable non-shell details, sensory feelers and tail parts take fixed 1.0 damage point.
-- Every model cube has an explicit damage classification. Missing classifications fail model validation.
-- Client-side selection is only a broadphase. The server independently validates reach, block occlusion and the exact nearest OBB before applying damage.
+- Jaw and maxilla parts `jaw_l`, `jaw_r`, `max_l` and `max_r` are protected from ordinary impacts and play a distinct impact sound.
+- Main `shell` hitboxes on the head and articulated body sections have a fixed 3.0 damage value.
+- Vulnerable non-shell details, sensory feelers and tail parts have a fixed 1.0 damage value.
+- Missing damage classifications fail model validation, so new model cubes cannot silently inherit a default value.
 
-The precise vanilla impact sound for jaw/maxilla hits and the final damage tuning remain subject to live gameplay review.
-
+The precise vanilla impact sound for jaw/maxilla hits and final damage tuning remain subject to live gameplay review.
 ### Breaking free by stunning the creature
 
 A successful grab must be interruptible. The player cannot dismount by pressing Shift, but the creature can be forced to release its captive when it receives enough qualifying damage during the grab / hauling state.

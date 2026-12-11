@@ -173,6 +173,6 @@ The 0.4.8 seafloor movement, floor-support math, crawl controller and crawl-time
 - Crawl head pitch can reach 45 degrees. The articulated segments orient from their own path tangents and bank into turns with a bounded 42-degree roll.
 - The crawl frame aligns the model's feeler-bearing dorsal side toward the upper side of the terrain frame, keeping the belly directed toward the seafloor.
 - Living-entity separation uses the union bounds only as a broadphase. The actual repulsion direction and strength are computed from per-cube OBB-versus-entity-hitbox SAT contacts, with a bounded outward velocity impulse and block-safe position correction.
-- Player melee targeting uses the large model pick radius only to select the parent entity. The client sends an attack request and the server validates reach, block occlusion and the exact nearest model OBB before applying damage.
+- The generic part-damage API accepts a DamageSource and the nearest model RayHit, then applies the damage class assigned to that exact OBB. Player-side hit selection and input are kept separate from this release.
 - The existing 80 HP health pool is retained. Main shell cubes deal 3.0 damage per accepted hit; vulnerable details, feelers and tail parts deal 1.0; jaw and maxilla parts are immune to ordinary impacts and play a distinct impact sound.
 - CI model validation checks the complete 45-cube damage classification, terrain step thresholds, sloped belly-down orientation, turn banking and exact OBB repulsion math.

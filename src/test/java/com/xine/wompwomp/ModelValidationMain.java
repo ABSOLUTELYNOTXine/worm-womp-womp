@@ -675,7 +675,7 @@ public final class ModelValidationMain {
         if (projected.y < 3.8 - 1.0E-8
                 || blendedProjection.y <= belowFloor.y
                 || aboveLowerFloor.y >= 4.0
-                || aboveLowerFloor.y < 3.8) {
+                || aboveLowerFloor.y < 3.995) {
             throw new IllegalStateException("Terrain support must gently push up or settle down onto real floor samples");
         }
     }

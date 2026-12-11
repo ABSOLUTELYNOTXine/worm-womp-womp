@@ -20,6 +20,7 @@ public final class ModelValidationMain {
         WormHitboxRig.validate();
         WormHitboxRig.validateSelfCollisionMath();
         WormHitboxRig.validateExternalRepulsionMath();
+        WormHitboxRig.validateInteractionRayMath();
         validateContactResponse();
         validateSpringResponse();
         validateFlexibleContactTorque();
@@ -801,17 +802,15 @@ public final class ModelValidationMain {
                 new Vec3(-1.0, 0.0, 0.0),
                 new Vec3(0.6, 0.0, -0.8)
         };
+        double[] crawlBlendValues = {0.0, 0.5, 1.0};
         for (Vec3 heading : headings) {
-            Vec3 neutral = WormMotion.dorsalDirection(heading, 0.0);
-            Vec3 halfRoll = WormMotion.dorsalDirection(heading, 0.5);
-            Vec3 bellyUp = WormMotion.dorsalDirection(heading, 1.0);
-            if (Math.abs(neutral.dot(worldUp)) > 0.015
-                    || halfRoll.dot(worldUp) < 0.60
-                    || halfRoll.dot(worldUp) > 0.82
-                    || bellyUp.dot(worldUp) < 0.999) {
-                throw new IllegalStateException(
-                        "Crawl orientation must progressively roll the three-feeler dorsal side onto the creature's upper side"
-                );
+            for (double crawlBlend : crawlBlendValues) {
+                Vec3 dorsal = WormMotion.dorsalDirection(heading, crawlBlend);
+                if (dorsal.dot(worldUp) < 0.999) {
+                    throw new IllegalStateException(
+                            "The dorsal side must stay upright during swimming and crawling, independent of gait blending"
+                    );
+                }
             }
         }
 
@@ -823,11 +822,13 @@ public final class ModelValidationMain {
         for (Vec3 heading : slopedHeadings) {
             Vec3 forward = heading.normalize();
             Vec3 expectedDorsal = worldUp.subtract(forward.scale(forward.dot(worldUp))).normalize();
-            Vec3 actualDorsal = WormMotion.dorsalDirection(forward, 1.0);
-            if (actualDorsal.dot(expectedDorsal) < 0.999) {
-                throw new IllegalStateException(
-                        "The belly-down crawl frame must keep the three sensory feelers on the upper side while climbing"
-                );
+            for (double crawlBlend : crawlBlendValues) {
+                Vec3 actualDorsal = WormMotion.dorsalDirection(forward, crawlBlend);
+                if (actualDorsal.dot(expectedDorsal) < 0.999) {
+                    throw new IllegalStateException(
+                            "The belly-down crawl frame must keep the dorsal side on the upper side of sloped terrain"
+                    );
+                }
             }
         }
     }

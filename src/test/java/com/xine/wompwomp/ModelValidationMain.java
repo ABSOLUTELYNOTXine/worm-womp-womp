@@ -656,29 +656,10 @@ public final class ModelValidationMain {
     }
 
     private static void validateCrawlingBlockContactRouting() {
-        if (!WormHitboxRig.shouldResolveBlockContacts(true)
+        if (WormHitboxRig.shouldResolveBlockContacts(true)
                 || !WormHitboxRig.shouldResolveBlockContacts(false)) {
-            throw new IllegalStateException("Every model OBB must retain physical block contacts while crawling and swimming");
-        }
-
-        Vec3 belowFloor = WormCrawlController.recoverAboveFloorSupport(
-                new Vec3(2.0, 9.50, -3.0),
-                10.0
-        );
-        Vec3 aboveFloor = WormCrawlController.recoverAboveFloorSupport(
-                new Vec3(2.0, 10.25, -3.0),
-                10.0
-        );
-        Vec3 missingFloor = WormCrawlController.recoverAboveFloorSupport(
-                new Vec3(2.0, 9.50, -3.0),
-                Double.NaN
-        );
-        if (Math.abs(belowFloor.y - 9.85) > 1.0E-8
-                || belowFloor.x != 2.0 || belowFloor.z != -3.0
-                || aboveFloor.y != 10.25
-                || missingFloor.y != 9.50) {
             throw new IllegalStateException(
-                    "Post-contact support must recover downward-displaced crawl nodes without snapping or moving unsupported nodes"
+                    "Block collision must be fully disabled while crawling and restored while swimming"
             );
         }
     }
@@ -826,19 +807,12 @@ public final class ModelValidationMain {
                 || Math.abs(anchor.y - 63.18) > 1.0E-8) {
             throw new IllegalStateException("Seafloor anchor does not preserve the sampled collision-shape surface");
         }
-        if (!WormSeafloorPathfinder.canTraverseSurfaceChange(62.0, 62.95)
-                || !WormSeafloorPathfinder.canTraverseSurfaceChange(62.0, 60.95)
-                || WormSeafloorPathfinder.canTraverseSurfaceChange(62.0, 63.06)
+        if (!WormSeafloorPathfinder.canTraverseSurfaceChange(62.0, 63.0)
+                || !WormSeafloorPathfinder.canTraverseSurfaceChange(62.0, 61.0)
                 || WormSeafloorPathfinder.canTraverseSurfaceChange(62.0, 64.0)
+                || WormSeafloorPathfinder.canTraverseSurfaceChange(62.0, 64.01)
                 || WormSeafloorPathfinder.canTraverseSurfaceChange(62.0, Double.NaN)) {
-            throw new IllegalStateException("Seafloor routing must allow gradual slopes and reject abrupt ledges");
-        }
-        if (!WormSeafloorPathfinder.canTraverseSurfaceChangeFromBaseline(62.0, 62.0, 63.0)
-                || !WormSeafloorPathfinder.canTraverseSurfaceChangeFromBaseline(62.0, 63.0, 62.0)
-                || WormSeafloorPathfinder.canTraverseSurfaceChangeFromBaseline(62.0, 63.0, 64.0)
-                || WormSeafloorPathfinder.canTraverseSurfaceChangeFromBaseline(62.0, 62.0, 64.0)
-                || WormSeafloorPathfinder.isWithinCrawlHeightBand(62.0, 64.0)) {
-            throw new IllegalStateException("A one-block rise must lead back to the original crawl level; two-block offsets must be routed around");
+            throw new IllegalStateException("Seafloor routing must allow one-block surface changes and reject two-block ledges");
         }
     }
 

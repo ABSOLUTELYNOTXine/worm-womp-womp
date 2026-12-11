@@ -49,7 +49,6 @@ public final class BobbitWormEntity extends WaterAnimal {
     private int obstacleBashTicks;
     private int obstacleBashHits;
     private List<BlockPos> obstacleBashTargets = List.of();
-    private double crawlReferenceSurfaceY = Double.NaN;
     private BashPhase obstacleBashPhase = BashPhase.NONE;
     private float crawlBlend;
     private float yawVelocity;
@@ -102,7 +101,6 @@ public final class BobbitWormEntity extends WaterAnimal {
         );
         WormHitboxRig.resolveSelfContacts(this, this.motion);
         WormHitboxRig.resolveBlockContacts(this, this.motion);
-        this.motion.enforceCrawlFloorSupport(this);
         this.collisionSnapshot = WormHitboxRig.scan(this);
         this.entityData.set(MOTION_SYNC, this.motion.writeSyncData(this));
     }
@@ -114,7 +112,7 @@ public final class BobbitWormEntity extends WaterAnimal {
             if (nearbyFloor != null) {
                 double floorGap = this.position().y - nearbyFloor.anchor().y;
                 if (floorGap >= -0.15 && floorGap <= 0.55) {
-                    this.enterCrawling(nearbyFloor);
+                    this.enterCrawling();
                 }
             }
         }
@@ -197,9 +195,8 @@ public final class BobbitWormEntity extends WaterAnimal {
         this.move(MoverType.SELF, velocity);
     }
 
-    private void enterCrawling(WormSeafloorPathfinder.FloorSample startFloor) {
+    private void enterCrawling() {
         this.swimState = SwimState.CRAWLING;
-        this.crawlReferenceSurfaceY = startFloor.surfaceY();
         this.stateTicks = 0;
         this.swimTarget = null;
         this.swimPath = List.of();
@@ -222,7 +219,6 @@ public final class BobbitWormEntity extends WaterAnimal {
 
     private void leaveSeafloor() {
         this.swimState = SwimState.SWIMMING;
-        this.crawlReferenceSurfaceY = Double.NaN;
         this.swimTarget = null;
         this.swimPath = List.of();
         this.swimPathFollower = null;
@@ -292,11 +288,7 @@ public final class BobbitWormEntity extends WaterAnimal {
                     continue;
                 }
                 double aheadSurface = aheadAnchor - WormSeafloorPathfinder.CRAWL_CLEARANCE_HEIGHT;
-                if (WormSeafloorPathfinder.canTraverseSurfaceChangeFromBaseline(
-                        this.crawlReferenceSurfaceY(floor.surfaceY()),
-                        floor.surfaceY(),
-                        aheadSurface
-                )) {
+                if (WormSeafloorPathfinder.canTraverseSurfaceChange(floor.surfaceY(), aheadSurface)) {
                     floorAnchorY = WormCrawlController.leadFloorAnchorY(
                             floor.anchor().y, aheadAnchor, lookAhead
                     );
@@ -826,9 +818,6 @@ public final class BobbitWormEntity extends WaterAnimal {
         tag.putInt("SwimRouteSequence", this.swimRouteSequence);
         tag.putBoolean("Crawling", this.swimState == SwimState.CRAWLING);
         tag.putFloat("CrawlBlend", this.crawlBlend);
-        if (Double.isFinite(this.crawlReferenceSurfaceY)) {
-            tag.putDouble("CrawlReferenceSurfaceY", this.crawlReferenceSurfaceY);
-        }
         tag.putInt("ObstacleBashCooldown", this.obstacleBashCooldownTicks);
     }
 
@@ -857,9 +846,6 @@ public final class BobbitWormEntity extends WaterAnimal {
                 ? Math.max(0, tag.getInt("SwimRouteSequence"))
                 : profile.initialRouteSequence();
         this.crawlBlend = Math.max(0.0F, Math.min(1.0F, tag.getFloat("CrawlBlend")));
-        this.crawlReferenceSurfaceY = tag.contains("CrawlReferenceSurfaceY")
-                ? tag.getDouble("CrawlReferenceSurfaceY")
-                : Double.NaN;
         this.obstacleBashCooldownTicks = Math.max(0, tag.getInt("ObstacleBashCooldown"));
         this.obstacleBashPhase = BashPhase.NONE;
         this.obstacleBashTargets = List.of();
@@ -868,13 +854,6 @@ public final class BobbitWormEntity extends WaterAnimal {
 
     public boolean isCrawling() {
         return this.swimState == SwimState.CRAWLING;
-    }
-
-    public double crawlReferenceSurfaceY(double fallback) {
-        if (!Double.isFinite(this.crawlReferenceSurfaceY)) {
-            this.crawlReferenceSurfaceY = fallback;
-        }
-        return this.crawlReferenceSurfaceY;
     }
 
     public WormIndividuality individuality() {

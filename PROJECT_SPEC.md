@@ -208,13 +208,13 @@ The contact system should therefore use a lower repulsion response for the appro
 
 The exact resistance values and the final list of materials that use the reduced response will be tuned during implementation.
 
-### Current implemented status through 0.4.10
+### Current implemented status through 0.5.1
 
-The exposed seafloor crawler now keeps a persistent reference to the surface where its crawl session began. One-block terrain rises are followed without changing that reference, and the worm is expected to settle back to it after the rise. A two-block-or-higher offset is outside the allowed crawl band and must be routed around. The rule is applied consistently to the natural curve, route scan, corridor smoothing and A* search.
+The exposed seafloor crawler uses the movement and route behavior restored from 0.4.8. Crawl routing evaluates the local change between adjacent sampled support surfaces: normal one-block changes remain traversable, while a direct two-block ledge is rejected and the route planner searches for another path. The crawler does not preserve a permanent starting-height baseline and is not forced to return to its original surface after crossing terrain.
 
-All 45 model cubes have separate world-space OBBs for physical block contact. During crawling and swimming, rigid contacts resolve independently per model cube and are accumulated into bounded articulated-node corrections; flexible feeler and tail contacts retain their spring response. After self and block contacts, a final floor-support pass checks the head/root and each body node against the nearest valid water-covered floor. A node displaced below its support is raised by at most 0.35 blocks per tick, with downward velocity removed. Upward-facing floor OBB contacts are not discarded.
+During crawling, model OBB block-contact solving remains disabled, matching 0.4.8. Floor following is handled by the original crawl controller and articulated shell support solver. Swimming retains model-derived block contacts, and living-entity collision handling continues to use the model-derived physical collision snapshot.
 
-The creature's maximum-health attribute is now set to 80 HP. Player attack targeting and per-part damage routing remain separate future gameplay work.
+The creature's maximum-health attribute remains set to 80 HP. Player attack targeting and per-part damage routing remain separate future gameplay work.
 
 ## 8. Leaving an Unusable Burrow and Searching Again
 
@@ -833,29 +833,12 @@ The active route corridor is checked up to 15 blocks ahead every eight server ti
 The seafloor A* search window is expanded for the longer endpoints and its turn cost is increased to prefer fewer direction changes. Automated checks validate plan lengths and radii, the 15-block look-ahead contract, curve tangent continuity and individualized follower preview distance. The scan's performance with multiple live entities, obstacle avoidance on irregular terrain, and actual in-game turn quality still require client testing.
 
 
-## 0.4.9 implementation record
+## 0.4.9 and 0.4.10 historical notes
 
-### One-block terrain rise and return
+The 0.4.9 experiment introduced a persistent crawl-start surface baseline and changed how terrain height changes were evaluated. It also changed rigid block contacts during crawling. The 0.4.10 follow-up added a post-contact upward recovery pass. These crawl-specific changes were superseded and removed in 0.5.1 because they changed the established 0.4.8 seafloor movement behavior.
 
-The crawler stores the floor surface sampled when it enters the crawling state. This reference survives route replanning and world save/reload. One-block rises remain legal relative to the reference and to the preceding sample, so the head and articulated shell can adapt to a normal ledge. The crawler does not promote the raised surface to a new baseline. It continues its route and the vertical floor controller follows the lower support again after passing the raised section. Any floor sample two blocks or more above or below the stored reference is outside the crawl band and causes that route candidate to be rejected. The same rule is used by natural curves, the 15-block route scan, smoothed A* corridors and A* neighbor expansion.
+The 80 HP maximum-health change from 0.4.9 is retained.
 
-### Physical contact for all model hitboxes
+## 0.5.1 implementation record: restore established crawling
 
-Block contacts are gathered per model cube rather than retaining only one deepest contact per articulated node. The deepest contact for each individual OBB is preserved, then the per-part corrections are accumulated and capped before being applied to the shared articulated node. Crawling no longer disables block collision. The one-sided floor-support system owns upward rigid underside support to avoid pushing the whole segment away from the floor; lateral and ceiling contacts for non-flexible model hitboxes remain active, and feeler/tail contacts retain their flexible spring response.
-
-The automated validation covers height-band math and OBB contact policy. Actual terrain adaptation and physical-contact stability still require live-client verification.
-
-
-## 0.4.10 implementation record: crawl floor-support recovery
-
-### Contact ordering
-
-The 0.4.9 crawl filter discarded every upward-facing rigid OBB correction. That removed the exact block-contact response needed when the head or shell intersected the seafloor. At the same time, a downward correction from a ceiling contact could still be applied. The result was an asymmetric contact system: a ceiling could push a node downward while a floor OBB could not push it back upward.
-
-The filter has been removed. All 45 rigid model OBBs now apply their SAT contact corrections during crawling and swimming. Flexible feelers and the tail tip continue to transfer contact through their spring joints.
-
-### Final support projection
-
-After procedural motion, self-contact and block-contact resolution, the server runs one final support pass while crawling. It checks the head/root and all five articulated shell nodes against a nearby water-covered terrain support anchor. If a node is below that anchor, it is recovered upward by no more than 0.35 blocks in one tick. Horizontal coordinates are unchanged, downward vertical velocity is cleared, and nodes that are already supported or have no valid floor sample are left alone.
-
-This last projection prevents a side or ceiling correction from leaving the body below the seafloor while preserving gradual recovery rather than teleporting the model. Automated checks cover bounded correction, no horizontal displacement, stable above-floor positions and missing support samples. Live testing remains necessary for irregular seabeds, tight overhead clearance and visual settling.
+The crawl movement, seafloor route checks, and crawl-time block-contact policy are restored from the 0.4.8 source. No new crawl movement controller or post-contact correction layer is introduced. The existing pathfinder continues to allow individual one-block surface changes and reject direct two-block ledges.

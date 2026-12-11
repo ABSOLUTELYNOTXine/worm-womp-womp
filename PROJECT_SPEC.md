@@ -2,6 +2,8 @@
 
 > This document records the project concept, intended behavior and implementation status. Current-status sections and versioned implementation records distinguish implemented systems from planned behavior.
 
+Version numbering follows the release sequence 0.5.1 through 0.5.9, then 0.6.0. Do not create version 0.5.10.
+
 ## 1. Project Overview
 
 **Target platform:** Minecraft 1.20.1, Forge.

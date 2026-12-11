@@ -72,6 +72,10 @@ The model loader, renderer, procedural transform system and collision rig are pr
 
 The committed model contains **45 cubes and 23 bone groups**, including six additional feeler joints and one independent tail-tip joint. Its Blockbench source is packaged as a runtime resource; both rendering and hitbox geometry are derived from the same model.
 
+## Version numbering
+
+Use the short release sequence **0.5.1 through 0.5.9**, then move to **0.6.0**. Do not create a 0.5.10 release.
+
 ## Build
 
 **Target:** Minecraft 1.20.1, Forge 47.4.28, Java 17. No external animation or model-rendering library is required.

@@ -865,3 +865,10 @@ External living-entity collision aggregates per-cube OBB-versus-entity-hitbox SA
 The 80 HP entity retains explicit per-cube damage classifications: 3.0 for non-tail shell cubes, 1.0 for vulnerable details/appendages/tail, and immunity for jaw/maxilla groups. The model validation pass visits all cubes and fails if a damage class is missing. These classifications remain separate from the entity's compact tracking bounds.
 
 CI validates one-block acceptance and two-block rejection, the 45-degree pitch cap, belly-down alignment on slopes, bounded turn banking, exact OBB repulsion math and complete damage classification. This does not replace live Minecraft checks for climbing real block shapes, player crosshair selection, multiplayer combat or the feel of body banking.
+
+
+## 0.5.3 rendering and swimming pose refactor
+
+Open-water and idle movement now use a horizontal heading at the motion-controller boundary. The shell solver projects current and previous node positions onto the head's Y plane before velocity integration and applies no vertical swimming wave. Seafloor crawling keeps the three-dimensional path direction and floor-support solver, so slope pitch remains a crawling-only behavior. This is part of the integration path, not a post-solver body-straightening pass.
+
+The renderer no longer applies a root head quaternion and then compensates every segment with its inverse. Each body section is placed from its world-space segment pose directly; the hitbox rig consumes the same segment poses. The base-texture render pass passes Minecraft's living-entity hurt overlay to every model face, restoring the normal red hurt flash. The separate emissive feeler pass intentionally remains full-bright and un-tinted.

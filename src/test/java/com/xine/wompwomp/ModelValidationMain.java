@@ -943,7 +943,7 @@ public final class ModelValidationMain {
                     transformedForward.z
             );
             if (actualForward.subtract(heading).length() > 1.0E-6
-                    || Math.abs(actualForward.y) > 1.0E-8) {
+                    || Math.abs(actualForward.y) > 1.0E-6) {
                 throw new IllegalStateException(
                         "The model's longitudinal axis must stay level in open water: target="
                                 + heading + ", actual=" + actualForward

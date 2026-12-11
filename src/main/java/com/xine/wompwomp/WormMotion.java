@@ -441,10 +441,7 @@ public final class WormMotion {
         Vec3 direction = entity.level().isClientSide
                 ? smoothDirection(previousHeading, currentHeading, partialTick)
                 : currentHeading;
-        float blend = entity.level().isClientSide
-                ? previousCrawlBlend + (currentCrawlBlend - previousCrawlBlend) * partialTick
-                : currentCrawlBlend;
-        Quaternionf rotation = bellyUpRotation(direction, blend);
+        Quaternionf rotation = bellyUpRotation(direction, 1.0);
         Vec3 nextLink = nodePosition(entity, 0, partialTick)
                 .subtract(nodePosition(entity, 1, partialTick));
         return applyTurnBank(rotation, direction, turnBankRadians(direction, nextLink));
@@ -553,10 +550,7 @@ public final class WormMotion {
                 ? direction.scale(-1.0).normalize()
                 : currentHeading;
         Quaternionf rotation = rotationFromForward(forward);
-        float blend = entity.level().isClientSide
-                ? previousCrawlBlend + (currentCrawlBlend - previousCrawlBlend) * partialTick
-                : currentCrawlBlend;
-        rotation = rollDorsalSideUp(rotation, forward, blend);
+        rotation = rollDorsalSideUp(rotation, forward, 1.0);
         Vec3 incoming = index == 0
                 ? currentHeading
                 : nodePosition(entity, index - 1, partialTick).subtract(start);
@@ -706,7 +700,7 @@ public final class WormMotion {
     }
 
     public static Quaternionf bellyUpRotation(Vec3 forward, double blend) {
-        return rollDorsalSideUp(rotationFromForward(forward), forward, blend);
+        return rollDorsalSideUp(rotationFromForward(forward), forward, 1.0);
     }
 
     public static Vec3 dorsalDirection(Vec3 forward, double blend) {

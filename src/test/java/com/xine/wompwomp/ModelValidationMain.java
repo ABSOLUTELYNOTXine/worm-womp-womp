@@ -8,6 +8,8 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 public final class ModelValidationMain {
     private ModelValidationMain() {
@@ -31,7 +33,7 @@ public final class ModelValidationMain {
         validateCrawlCoursePlanning();
         validateShellPhysics();
         validateCrawlShellPhysics();
-        validateSwimmingLevelProjection();
+        validateSwimmingPlaneSolver();
         validateCrawlVerticalHold();
         validateCrawlingBlockContactRouting();
         validateCrawlTerrainFollowing();
@@ -674,42 +676,29 @@ public final class ModelValidationMain {
         }
     }
 
-    private static void validateSwimmingLevelProjection() {
+    private static void validateSwimmingPlaneSolver() {
         Vec3[] positions = new Vec3[WormMotion.NODE_COUNT];
         Vec3[] previousPositions = new Vec3[WormMotion.NODE_COUNT];
         for (int i = 0; i < WormMotion.NODE_COUNT; i++) {
-            positions[i] = new Vec3(0.0, 4.0 + i * 0.18, i * WormMotion.REST_LENGTH);
-            previousPositions[i] = positions[i];
+            positions[i] = new Vec3(0.12 * i, 4.0 + i * 0.18, -WormMotion.REST_LENGTH * i);
+            previousPositions[i] = positions[i].subtract(new Vec3(0.0, 0.03 * i, 0.0));
         }
 
-        Vec3 head = positions[0];
-        Vec3 forward = new Vec3(0.0, 0.0, -1.0);
-        WormShellPhysics.applySwimmingLevel(positions, previousPositions, head, forward, 1.0);
-        for (int i = 1; i < positions.length; i++) {
-            if (Math.abs(positions[i].y - head.y) > 1.0E-8
-                    || Math.abs(positions[i].distanceTo(positions[i - 1]) - WormMotion.REST_LENGTH) > 1.0E-6
-                    || !Double.isFinite(previousPositions[i].y)) {
-                throw new IllegalStateException(
-                        "Open-water shell nodes must share one Y level while retaining exact articulated link lengths"
-                );
-            }
-        }
-
-        Vec3[] partialPositions = new Vec3[WormMotion.NODE_COUNT];
-        Vec3[] partialPrevious = new Vec3[WormMotion.NODE_COUNT];
-        for (int i = 0; i < WormMotion.NODE_COUNT; i++) {
-            partialPositions[i] = new Vec3(0.0, 4.0 + i * 0.18, i * WormMotion.REST_LENGTH);
-            partialPrevious[i] = partialPositions[i];
-        }
-        double initialTailOffset = Math.abs(partialPositions[partialPositions.length - 1].y - head.y);
-        WormShellPhysics.applySwimmingLevel(partialPositions, partialPrevious, head, forward, 0.5);
-        double blendedTailOffset = Math.abs(partialPositions[partialPositions.length - 1].y - head.y);
-        if (blendedTailOffset >= initialTailOffset) {
-            throw new IllegalStateException("Swimming level correction must blend smoothly as crawl mode engages");
-        }
-        for (int i = 1; i < partialPositions.length; i++) {
-            if (Math.abs(partialPositions[i].distanceTo(partialPositions[i - 1]) - WormMotion.REST_LENGTH) > 1.0E-6) {
-                throw new IllegalStateException("Blended swimming level correction changed an articulated link length");
+        Vec3 head = new Vec3(0.0, 4.0, 0.0);
+        Vec3 heading = new Vec3(0.0, 0.0, -1.0);
+        for (int tick = 0; tick < 120; tick++) {
+            WormShellPhysics.advance(
+                    positions, previousPositions, head, heading,
+                    true, 0.0, 0.05, tick, 0.2
+            );
+            for (int i = 1; i < positions.length; i++) {
+                if (Math.abs(positions[i].y - head.y) > 1.0E-8
+                        || Math.abs(previousPositions[i].y - head.y) > 1.0E-8
+                        || Math.abs(positions[i].distanceTo(positions[i - 1]) - WormMotion.REST_LENGTH) > 0.002) {
+                    throw new IllegalStateException(
+                            "Open-water shell integration must remain level while maintaining each articulated link"
+                    );
+                }
             }
         }
     }
@@ -930,16 +919,33 @@ public final class ModelValidationMain {
 
     private static void validateSwimBodyAxis() {
         Vec3 pitched = new Vec3(0.3, 0.8, -0.4);
-        Vec3 swimming = WormMotion.bodyAxisForCrawlBlend(pitched, 0.0);
-        Vec3 transition = WormMotion.bodyAxisForCrawlBlend(pitched, 0.5);
-        Vec3 crawling = WormMotion.bodyAxisForCrawlBlend(pitched, 1.0);
+        Vec3 swimming = WormMotion.directionForMode(pitched, false);
+        Vec3 crawling = WormMotion.directionForMode(pitched, true);
+        Vec3 expectedSwimming = new Vec3(pitched.x, 0.0, pitched.z).normalize();
         if (Math.abs(swimming.y) > 1.0E-8
-                || Math.abs(transition.y) >= Math.abs(crawling.y)
-                || swimming.subtract(new Vec3(pitched.x, 0.0, pitched.z).normalize()).length() > 1.0E-8
+                || swimming.subtract(expectedSwimming).length() > 1.0E-8
                 || crawling.subtract(pitched.normalize()).length() > 1.0E-8) {
             throw new IllegalStateException(
-                    "Open-water body segments must stay level on Y while crawling restores terrain pitch smoothly"
+                    "The swimming controller must remove pitch while seafloor crawling retains terrain pitch"
             );
+        }
+
+        for (Vec3 heading : new Vec3[]{
+                new Vec3(0.0, 0.0, -1.0),
+                new Vec3(0.6, 0.0, 0.8).normalize(),
+                new Vec3(-0.7, 0.0, -0.3).normalize()
+        }) {
+            Quaternionf rotation = WormMotion.rotationFromForward(heading);
+            Vector3f transformedForward = rotation.transform(new Vector3f(0.0F, 1.0F, 0.0F));
+            Vec3 actualForward = new Vec3(
+                    transformedForward.x,
+                    transformedForward.y,
+                    transformedForward.z
+            );
+            if (actualForward.subtract(heading).length() > 1.0E-6
+                    || Math.abs(actualForward.y) > 1.0E-8) {
+                throw new IllegalStateException("The model's longitudinal axis must stay level in open water");
+            }
         }
     }
 

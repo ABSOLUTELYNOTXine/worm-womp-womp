@@ -797,3 +797,12 @@ During crawling, upward block-separation impulses are ignored only for rigid bod
 The shell solver replaces soft centre-point floor attraction with a one-sided terrain constraint. It projects nodes upward when they would pass below the support surface and damps downward settling when the ground falls away. Each node samples several points under its footprint, including lateral edges and the front/rear portions of the segment. These samples allow a segment to climb onto an uneven floor without treating every ground contact as a hard obstacle impulse.
 
 Terrain support is iterated together with articulated link distances and bend limits. Regression checks cover floor-vs-wall-vs-ceiling contact routing, non-penetration along a stepped height profile, and preservation of body link lengths over a gradual ramp.
+
+
+## 0.3.17: crawl-only block collision bypass
+
+The manual block-contact resolver is skipped completely while the entity is in the crawling state. This applies to the body and flexible appendages, preventing repeated block-separation impulses from kicking the articulated shell away from the seafloor. The resolver remains enabled in swimming state.
+
+To keep the creature from descending through the floor while block contacts are bypassed, root vertical crawl velocity is clamped to zero or positive values only. It can rise toward a higher traversable floor sample but cannot swim downward while crawling. The head samples terrain at multiple points ahead along its current heading and starts rising toward an upcoming higher surface before entering that column. Each shell node uses one-sided support projection: it can be pushed upward when below terrain, but cannot be pulled downward toward a lower floor.
+
+Regression validation asserts that block contacts are fully bypassed only while crawling, that the root never receives negative vertical crawl velocity, and that shell support never pulls a node downward.

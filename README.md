@@ -4,7 +4,7 @@ A deep-ocean creature project for **Minecraft 1.20.1 Forge**.
 
 The creature is a large segmented marine ambush predator. The long-term design requires fully runtime-computed body movement, accurate articulated hitboxes, physical collision response, sensory feelers, burrowing and grabbing. Authored animation clips and keyframes are strictly prohibited.
 
-## Current prototype: 0.3.16 decisive swimming, seafloor crawling and feeler glow
+## Current prototype: 0.3.17 decisive swimming, seafloor crawling and feeler glow
 
 The first prototype establishes the creature in the world as a swimming entity.
 
@@ -102,3 +102,11 @@ See [PROJECT_SPEC.md](PROJECT_SPEC.md) for the full creature concept, movement r
 - The articulated shell uses a one-sided terrain support constraint instead: nodes are projected out of the ground if they fall below the sampled support surface, while downward settling toward lower ground remains damped.
 - Support samples cover the centre and multiple points across and along each segment footprint, so the shell follows sloped and stepped terrain rather than checking only the node's centre column.
 - The terrain constraint is solved iteratively with link distances and bend limits, preserving articulated spacing while the head leads up a slope and the rear segments follow.
+
+
+## 0.3.17: crawl-only block collision bypass
+
+- While the worm is crawling, its model hitboxes no longer run block-contact separation at all. This removes repeated SAT impulses and segment snapping against the seabed. Block collision is restored automatically in swimming mode.
+- The crawl root's vertical control is one-way: it can rise toward the current or upcoming floor but never receives a downward swimming velocity while crawling.
+- The head samples several floor points ahead and begins rising before reaching a higher traversable surface. Articulated segments then follow the raised terrain profile.
+- Shell terrain support is also one-way: nodes below the sampled floor are pushed upward, while nodes above a lower floor are never pulled downward through the terrain.

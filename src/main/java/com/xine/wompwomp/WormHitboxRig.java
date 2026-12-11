@@ -511,6 +511,9 @@ public final class WormHitboxRig {
     }
 
     public static void resolveBlockContacts(BobbitWormEntity entity, WormMotion motion) {
+        if (!shouldResolveBlockContacts(entity.isCrawling())) {
+            return;
+        }
         Map<Integer, BlockContact> deepestByNode = new HashMap<>();
         Map<String, BlockContact> flexibleContacts = new HashMap<>();
         for (WorldHitbox hitbox : transformPhysical(entity, 1.0F)) {
@@ -546,16 +549,6 @@ public final class WormHitboxRig {
 
                     Optional<Penetration> penetration = hitbox.penetration(worldShape);
                     if (penetration.isEmpty()) {
-                        continue;
-                    }
-
-                    Vec3 correctionDirection = penetration.get().normal().scale(-1.0);
-                    if (shouldIgnoreCrawlingFloorContact(
-                            entity.isCrawling(),
-                            hitbox.contactNode(),
-                            hitbox.isFlexible(),
-                            correctionDirection
-                    )) {
                         continue;
                     }
 
@@ -607,16 +600,8 @@ public final class WormHitboxRig {
         }
     }
 
-    static boolean shouldIgnoreCrawlingFloorContact(
-            boolean crawling,
-            int contactNode,
-            boolean flexible,
-            Vec3 correctionDirection
-    ) {
-        return crawling
-                && contactNode > 0
-                && !flexible
-                && correctionDirection.y >= 0.70;
+    static boolean shouldResolveBlockContacts(boolean crawling) {
+        return !crawling;
     }
 
     private record BlockContact(WorldHitbox hitbox, Penetration penetration) {

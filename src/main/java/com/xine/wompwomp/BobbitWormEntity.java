@@ -86,6 +86,10 @@ public final class BobbitWormEntity extends WaterAnimal {
             return;
         }
 
+        if (!this.isAlive()) {
+            return;
+        }
+
         this.initializeIndividualMovement();
         if (this.waterEscapeCooldownTicks > 0) this.waterEscapeCooldownTicks--;
         if (this.crawlRouteScanTicks > 0) this.crawlRouteScanTicks--;
@@ -635,6 +639,8 @@ public final class BobbitWormEntity extends WaterAnimal {
             this.swimPathSegment = 0;
             this.swimPathProgress = 0.0;
             this.swimTarget = null;
+            this.swimRouteSequence++;
+            this.courseDirection = -this.courseDirection;
             return false;
         }
 

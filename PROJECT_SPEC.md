@@ -210,13 +210,15 @@ The contact system should therefore use a lower repulsion response for the appro
 
 The exact resistance values and the final list of materials that use the reduced response will be tuned during implementation.
 
-### Current implemented status through 0.5.1
+### Current implemented status through 0.5.2
 
 The exposed seafloor crawler uses the movement and route behavior restored from 0.4.8. Crawl routing evaluates the local change between adjacent sampled support surfaces: normal one-block changes remain traversable, while a direct two-block ledge is rejected and the route planner searches for another path. The crawler does not preserve a permanent starting-height baseline and is not forced to return to its original surface after crossing terrain.
 
 During crawling, model OBB block-contact solving remains disabled, matching 0.4.8. Floor following is handled by the original crawl controller and articulated shell support solver. Swimming retains model-derived block contacts, and living-entity collision handling continues to use the model-derived physical collision snapshot.
 
 The creature's maximum-health attribute remains set to 80 HP. Player attack targeting and per-part damage routing remain separate future gameplay work.
+
+Custom server simulation now exits when the entity is no longer alive, and failed open-water route searches advance their deterministic candidate sequence and preferred direction. Living-entity collision processing first checks each worm's immutable union hitbox bounds before examining individual OBBs. These changes do not alter the restored 0.4.8 seafloor controller or terrain-support behavior.
 
 ## 8. Leaving an Unusable Burrow and Searching Again
 
@@ -844,3 +846,10 @@ The 80 HP maximum-health change from 0.4.9 is retained.
 ## 0.5.1 implementation record: restore established crawling
 
 The crawl movement, seafloor route checks, and crawl-time block-contact policy are restored from the 0.4.8 source. No new crawl movement controller or post-contact correction layer is introduced. The existing pathfinder continues to allow individual one-block surface changes and reject direct two-block ledges.
+
+
+## 0.5.2 implementation record: simulation safety and collision broadphase
+
+The custom server tick now stops after vanilla death handling marks the entity as no longer alive. Failed open-water route searches advance the saved route sequence and reverse the preferred course direction, ensuring that subsequent attempts use a different deterministic candidate set.
+
+Living-entity collision processing rejects worm snapshots whose union bounds do not intersect the target before iterating individual model hitboxes. The detailed per-OBB SAT tests and correction behavior are unchanged. The seafloor movement, floor-support solver, and crawl-time block-contact policy remain the 0.4.8 implementation restored in 0.5.1.

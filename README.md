@@ -4,7 +4,7 @@ A deep-ocean creature project for **Minecraft 1.20.1 Forge**.
 
 The creature is a large segmented marine ambush predator. The long-term design requires fully runtime-computed body movement, accurate articulated hitboxes, physical collision response, sensory feelers, burrowing and grabbing. Authored animation clips and keyframes are strictly prohibited.
 
-## Current prototype: 0.3.15 decisive swimming, seafloor crawling and feeler glow
+## Current prototype: 0.3.16 decisive swimming, seafloor crawling and feeler glow
 
 The first prototype establishes the creature in the world as a swimming entity.
 
@@ -94,3 +94,11 @@ See [PROJECT_SPEC.md](PROJECT_SPEC.md) for the full creature concept, movement r
 - Upward and downward drift are corrected every server tick with a bounded vertical hold. During a temporary floor-search miss, vertical drift is cleared while the creature reacquires the floor; only a longer loss of support returns it to swimming.
 - Crawl navigation rejects large vertical gaps from the floor anchor.
 - Each entity receives stable UUID-derived movement traits: swim/crawl speed, turn response and acceleration, route curvature and radius, look-ahead, gait frequency/amplitude/phase, initial route sequence and start delay. Identical UUIDs reproduce identical traits; different worms do not share a single movement rhythm.
+
+
+## 0.3.16: terrain-following shell contact
+
+- Rigid body segments no longer receive upward SAT separation impulses from the seabed while crawling. Head contact, wall contact, ceiling contact and all flexible-appendage contacts remain active.
+- The articulated shell uses a one-sided terrain support constraint instead: nodes are projected out of the ground if they fall below the sampled support surface, while downward settling toward lower ground remains damped.
+- Support samples cover the centre and multiple points across and along each segment footprint, so the shell follows sloped and stepped terrain rather than checking only the node's centre column.
+- The terrain constraint is solved iteratively with link distances and bend limits, preserving articulated spacing while the head leads up a slope and the rear segments follow.

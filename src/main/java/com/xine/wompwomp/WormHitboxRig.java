@@ -549,6 +549,16 @@ public final class WormHitboxRig {
                         continue;
                     }
 
+                    Vec3 correctionDirection = penetration.get().normal().scale(-1.0);
+                    if (shouldIgnoreCrawlingFloorContact(
+                            entity.isCrawling(),
+                            hitbox.contactNode(),
+                            hitbox.isFlexible(),
+                            correctionDirection
+                    )) {
+                        continue;
+                    }
+
                     if (hitbox.isFlexible()) {
                         BlockContact current = flexibleContacts.get(hitbox.attachment());
                         if (current == null || penetration.get().depth() > current.penetration().depth()) {
@@ -595,6 +605,18 @@ public final class WormHitboxRig {
                     contact.hitbox().attachmentRotation()
             );
         }
+    }
+
+    static boolean shouldIgnoreCrawlingFloorContact(
+            boolean crawling,
+            int contactNode,
+            boolean flexible,
+            Vec3 correctionDirection
+    ) {
+        return crawling
+                && contactNode > 0
+                && !flexible
+                && correctionDirection.y >= 0.70;
     }
 
     private record BlockContact(WorldHitbox hitbox, Penetration penetration) {

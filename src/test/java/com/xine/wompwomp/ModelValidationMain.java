@@ -28,6 +28,8 @@ public final class ModelValidationMain {
         validateShellPhysics();
         validateCrawlShellPhysics();
         validateCrawlVerticalHold();
+        validateCrawlingBlockContactRouting();
+        validateCrawlTerrainFollowing();
         validateIndividualMovementProfiles();
         validateBellyUpOrientation();
         validateSeafloorPlanningMath();
@@ -539,7 +541,7 @@ public final class ModelValidationMain {
                 0.5
         );
         if (Math.abs(supported.y - 3.988) > 1.0E-8
-                || Math.abs(supportedHalfBlend.y - 3.992) > 1.0E-8
+                || Math.abs(supportedHalfBlend.y - 3.994) > 1.0E-8
                 || blendedOut.distanceTo(new Vec3(0.0, 4.0, 0.0)) > 1.0E-8) {
             throw new IllegalStateException("Floor support must converge gradually and respect the crawl blend");
         }
@@ -594,6 +596,69 @@ public final class ModelValidationMain {
                 || WormCrawlController.verticalHoldVelocity(63.0, 64.0) <= 0.0
                 || WormCrawlController.verticalHoldVelocity(64.0, 64.0) != 0.0) {
             throw new IllegalStateException("Floor hold failed to cancel upward drift or preserve anchor contact");
+        }
+    }
+
+    private static void validateCrawlingBlockContactRouting() {
+        Vec3 upward = new Vec3(0.0, 1.0, 0.0);
+        Vec3 sideways = new Vec3(1.0, 0.0, 0.0);
+        Vec3 downward = new Vec3(0.0, -1.0, 0.0);
+        if (!WormHitboxRig.shouldIgnoreCrawlingFloorContact(true, 1, false, upward)
+                || WormHitboxRig.shouldIgnoreCrawlingFloorContact(true, 0, false, upward)
+                || WormHitboxRig.shouldIgnoreCrawlingFloorContact(true, 1, true, upward)
+                || WormHitboxRig.shouldIgnoreCrawlingFloorContact(false, 1, false, upward)
+                || WormHitboxRig.shouldIgnoreCrawlingFloorContact(true, 1, false, sideways)
+                || WormHitboxRig.shouldIgnoreCrawlingFloorContact(true, 1, false, downward)
+                || WormHitboxRig.shouldIgnoreCrawlingFloorContact(true, 1, false, new Vec3(0.5, 0.5, 0.0))) {
+            throw new IllegalStateException(
+                    "Crawling may ignore only upward floor pushes on rigid body segments, never head, wall or ceiling contacts"
+            );
+        }
+    }
+
+    private static void validateCrawlTerrainFollowing() {
+        Vec3[] positions = new Vec3[WormMotion.NODE_COUNT];
+        Vec3[] previous = new Vec3[WormMotion.NODE_COUNT];
+        double[] ramp = new double[WormMotion.NODE_COUNT];
+        for (int i = 0; i < positions.length; i++) {
+            positions[i] = new Vec3(0.0, 0.0, WormMotion.REST_LENGTH * i);
+            previous[i] = positions[i];
+            ramp[i] = i == 0 ? Double.NaN : i * 0.14;
+        }
+
+        WormShellPhysics.solveShellConstraints(
+                positions,
+                previous,
+                Vec3.ZERO,
+                new Vec3(0.0, 0.0, -1.0),
+                ramp,
+                1.0
+        );
+
+        for (int i = 1; i < positions.length; i++) {
+            if (positions[i].y < ramp[i] - 0.006) {
+                throw new IllegalStateException(
+                        "A body segment passed below the terrain support profile at node " + i
+                );
+            }
+            double linkLength = positions[i].distanceTo(positions[i - 1]);
+            if (Math.abs(linkLength - WormMotion.REST_LENGTH) > 0.025) {
+                throw new IllegalStateException(
+                        "Terrain following broke body articulation at node " + i + ": " + linkLength
+                );
+            }
+        }
+
+        Vec3 belowFloor = new Vec3(0.0, 3.0, 0.0);
+        Vec3 projected = belowFloor;
+        for (int i = 0; i < 4; i++) {
+            projected = WormShellPhysics.applyFloorSupport(projected, 3.8, 1.0);
+        }
+        Vec3 blendedProjection = WormShellPhysics.applyFloorSupport(belowFloor, 3.8, 0.5);
+        if (projected.y < 3.8 - 1.0E-8
+                || blendedProjection.y <= belowFloor.y
+                || WormShellPhysics.applyFloorSupport(new Vec3(0.0, 4.0, 0.0), 3.8, 1.0).y >= 4.0) {
+            throw new IllegalStateException("Terrain support must prevent sinking and settle down slopes gradually");
         }
     }
 

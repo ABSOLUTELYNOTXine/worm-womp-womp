@@ -68,7 +68,7 @@ public final class WormSeafloorPathfinder {
             double referenceY,
             double verticalRange
     ) {
-        FloorSample floor = findFloorNear(
+        FloorSample floor = findNearestSupportFloor(
                 entity,
                 (int) Math.floor(x),
                 (int) Math.floor(z),
@@ -372,6 +372,46 @@ public final class WormSeafloorPathfinder {
         FloorSample sample = findFloorNear(entity, x, z, referenceSurface, FLOOR_SEARCH_RANGE);
         cache.put(column, sample);
         return sample;
+    }
+
+    private static FloorSample findNearestSupportFloor(
+            BobbitWormEntity entity,
+            int x,
+            int z,
+            double referenceSurface,
+            double verticalRange
+    ) {
+        int highest = (int) Math.floor(referenceSurface + verticalRange);
+        int lowest = (int) Math.floor(referenceSurface - verticalRange) - 1;
+        FloorSample best = null;
+        double bestDistance = Double.POSITIVE_INFINITY;
+        for (int y = highest; y >= lowest; y--) {
+            FloorSample candidate = sampleAtBlock(entity, x, z, y);
+            if (candidate == null || !hasSupportWaterClearance(entity, candidate)) {
+                continue;
+            }
+            double distance = Math.abs(candidate.surfaceY() - referenceSurface);
+            if (distance < bestDistance) {
+                best = candidate;
+                bestDistance = distance;
+            }
+        }
+        return best;
+    }
+
+    private static boolean hasSupportWaterClearance(BobbitWormEntity entity, FloorSample floor) {
+        double[] offsets = {0.55, 1.05, 1.55, 2.05};
+        for (double offset : offsets) {
+            BlockPos waterProbe = BlockPos.containing(
+                    floor.x() + 0.5,
+                    floor.surfaceY() + offset,
+                    floor.z() + 0.5
+            );
+            if (!entity.level().getFluidState(waterProbe).is(FluidTags.WATER)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static FloorSample findFloorNear(

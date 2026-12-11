@@ -14,7 +14,8 @@ public final class WormObstacleBreaker {
     private static final double MIN_FORWARD_DISTANCE = 0.35;
     private static final double MAX_FORWARD_DISTANCE = 2.85;
     private static final double MAX_LATERAL_DISTANCE = 1.50;
-    private static final double MAX_VERTICAL_DISTANCE = 1.25;
+    private static final double MIN_VERTICAL_DISTANCE = -0.85;
+    private static final double MAX_VERTICAL_DISTANCE = 1.80;
     private static final float MAX_BLOCK_HARDNESS = 4.0F;
     private static final int MAX_TARGET_BLOCKS = 8;
 
@@ -60,7 +61,7 @@ public final class WormObstacleBreaker {
             Vec3 offset = Vec3.atCenterOf(position).subtract(origin);
             double forwardDistance = offset.dot(forward);
             if (forwardDistance < MIN_FORWARD_DISTANCE || forwardDistance > MAX_FORWARD_DISTANCE
-                    || Math.abs(offset.y) > MAX_VERTICAL_DISTANCE) {
+                    || offset.y < MIN_VERTICAL_DISTANCE || offset.y > MAX_VERTICAL_DISTANCE) {
                 continue;
             }
             Vec3 lateral = offset.subtract(forward.scale(forwardDistance));

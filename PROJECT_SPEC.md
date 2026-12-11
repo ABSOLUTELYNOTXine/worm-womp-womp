@@ -208,6 +208,14 @@ The contact system should therefore use a lower repulsion response for the appro
 
 The exact resistance values and the final list of materials that use the reduced response will be tuned during implementation.
 
+### Current implemented status through 0.4.9
+
+The exposed seafloor crawler now keeps a persistent reference to the surface where its crawl session began. One-block terrain rises are followed without changing that reference, and the worm is expected to settle back to it after the rise. A two-block-or-higher offset is outside the allowed crawl band and must be routed around. The rule is applied consistently to the natural curve, route scan, corridor smoothing and A* search.
+
+All 45 model cubes have separate world-space OBBs for physical block contact. During crawling, the one-sided terrain-support solver handles rigid underside support rather than allowing repeated upward SAT impulses; per-part side-wall and ceiling contacts remain active, as do flexible feeler and tail contacts. Block contacts are resolved per model cube and then combined into bounded corrections for the articulated node.
+
+Player left-click targeting now uses a client-side ray against the model OBBs and sends the selected worm to the server. The server independently validates the view ray, block obstruction, exact nearest OBB and hit cooldown before applying the part's fixed damage classification. The 0.01-by-0.01 root AABB remains only a tracking anchor.
+
 ## 8. Leaving an Unusable Burrow and Searching Again
 
 If the current hiding place becomes unsuitable, the creature emerges and searches for another valid one.
@@ -300,20 +308,21 @@ The intended result is similar in principle to the passenger handling used by Cr
 The exact handling of mob capture is not yet specified to the same level as player capture.
 
 
-### Body-part damage and proposed initial health balance
+### Body-part damage and initial health balance
 
-Damage must be routed through the model-derived per-part hitboxes. A hit must resolve to one intended part and cause only one damage event; overlapping OBBs from neighbouring parts must not multiply damage from a single attack.
+Damage is routed through the model-derived per-part hitboxes. A hit resolves to the nearest intended part and causes only one damage event; overlapping OBBs from neighbouring parts do not multiply damage from a single attack.
 
-The following is the first gameplay-balance proposal, not a final tested balance:
+The implemented starting balance is:
 
 - Start the creature at **80 health points (40 hearts)**. It should be durable and dangerous, but it is not intended to be a raid boss.
-- The complete jaw apparatus is immune to ordinary damage: `jaw_l`, `jaw_r`, `max_l` and `max_r`. Hitting these parts deals zero damage and plays a distinct standard Minecraft impact sound. The exact sound is still to be selected.
-- Sensory feelers and small non-shell detail parts attached to `head`, `seg_02`, `seg_03` and `seg_04` are vulnerable, but deal only **1.0 damage point per confirmed hit** to the creature. Hitting a feeler must not deal the same damage as striking the main body shell.
-- Vulnerable main `shell` hitboxes use a **fixed 3.0 damage points per accepted hit**, independent of the weapon's normal damage value. This is intentionally more than the delicate feeler/detail damage. The exact section-to-hitbox mapping, including any protected shell pieces around the head and front segments, must be checked against the committed model and rig before implementation.
-- Other non-shell geometry must be explicitly classified by part. It must not silently inherit full entity damage as a fallback.
-- Apply one hit per player attack, with a short entity-level hurt cooldown or equivalent deduplication. A single swing must never damage several adjacent hitboxes at once.
+- Set the creature's maximum health to **80 health points (40 hearts)**.
+- The complete jaw apparatus is immune to ordinary damage: `jaw_l`, `jaw_r`, `max_l` and `max_r`. Hitting these parts deals zero damage and plays a distinct standard Minecraft impact sound.
+- Main `shell` hitboxes on the head and six articulated shell sections (`seg_02`, `seg_03`, `seg_4`, `seg_05`, `seg_06`) take a **fixed 3.0 damage points per accepted hit**, independent of the held item's damage value.
+- Every classified non-shell detail is explicitly vulnerable for **1.0 damage point**: head collar and side rails, segment side rails, all feeler bases/mid-links/tips, tail neck/base and tail tip. These are weaker than the main shell. Jaw and maxilla geometry is excluded from this class.
+- Every model cube must be classified explicitly. An unknown cube fails rig validation instead of silently inheriting ordinary entity damage.
+- Player left-click targeting raycasts the 45 exact model OBBs. The client selects the nearest visible OBB; the server recomputes the ray, checks block occlusion and range, then applies damage to only that selected part. A 10-tick entity-level cooldown prevents one strike from damaging overlapping neighbouring hitboxes or repeated click events.
 
-These values are initial tuning values for in-game testing. They should be adjusted after testing weapon tiers, multiplayer combat and how easy it is to identify the vulnerable surfaces.
+These values are the implemented starting balance and remain subject to live Minecraft combat testing.
 
 ### Breaking free by stunning the creature
 
@@ -826,3 +835,20 @@ Seafloor crawling uses a dedicated route family rather than reusing the sharper 
 The active route corridor is checked up to 15 blocks ahead every eight server ticks. The scan samples actual collision-shape support, allowed surface transitions and the full crawl clearance envelope along the path. If a block or terrain change makes the planned corridor invalid, the creature selects a new route using its current heading before reaching the obstruction. The route follower uses a longer per-individual preview distance of 5.0–6.8 blocks, with lower crawl yaw and pitch response to produce gradual head turns and let the articulated body follow the detour.
 
 The seafloor A* search window is expanded for the longer endpoints and its turn cost is increased to prefer fewer direction changes. Automated checks validate plan lengths and radii, the 15-block look-ahead contract, curve tangent continuity and individualized follower preview distance. The scan's performance with multiple live entities, obstacle avoidance on irregular terrain, and actual in-game turn quality still require client testing.
+
+
+## 0.4.9 implementation record
+
+### One-block terrain rise and return
+
+The crawler stores the floor surface sampled when it enters the crawling state. This reference survives route replanning and world save/reload. One-block rises remain legal relative to the reference and to the preceding sample, so the head and articulated shell can adapt to a normal ledge. The crawler does not promote the raised surface to a new baseline. It continues its route and the vertical floor controller follows the lower support again after passing the raised section. Any floor sample two blocks or more above or below the stored reference is outside the crawl band and causes that route candidate to be rejected. The same rule is used by natural curves, the 15-block route scan, smoothed A* corridors and A* neighbor expansion.
+
+### Physical contact for all model hitboxes
+
+Block contacts are gathered per model cube rather than retaining only one deepest contact per articulated node. The deepest contact for each individual OBB is preserved, then the per-part corrections are accumulated and capped before being applied to the shared articulated node. Crawling no longer disables block collision. The one-sided floor-support system owns upward rigid underside support to avoid pushing the whole segment away from the floor; lateral and ceiling contacts for non-flexible model hitboxes remain active, and feeler/tail contacts retain their flexible spring response.
+
+### Model-part damage
+
+The root entity remains a tiny tracking anchor. Client-side left-click selection casts through the 45 oriented model hitboxes and selects the nearest visible part within normal attack reach. A server packet carries only the worm entity ID; the server recomputes the current player ray against that worm, checks intervening blocks and the allowed reach, then uses an explicit part classification. Shell pieces take 3.0 damage, other classified details take 1.0, and jaw/maxilla pieces take 0.0 with a standard anvil impact sound. Maximum health is 80. Every cube is checked during rig validation so unclassified parts cannot inherit a default damage amount. A 10-tick entity cooldown ensures one accepted hit per short attack window.
+
+The automated validation covers deterministic classification and height-band math. Actual terrain adaptation, crosshair precision and multiplayer hit feedback still require live-client verification.

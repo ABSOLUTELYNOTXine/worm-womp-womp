@@ -49,6 +49,8 @@ public final class BobbitWormEntity extends WaterAnimal {
     private int obstacleBashTicks;
     private int obstacleBashHits;
     private List<BlockPos> obstacleBashTargets = List.of();
+    private double crawlReferenceSurfaceY = Double.NaN;
+    private int lastModelHitTick = Integer.MIN_VALUE;
     private BashPhase obstacleBashPhase = BashPhase.NONE;
     private float crawlBlend;
     private float yawVelocity;
@@ -112,7 +114,7 @@ public final class BobbitWormEntity extends WaterAnimal {
             if (nearbyFloor != null) {
                 double floorGap = this.position().y - nearbyFloor.anchor().y;
                 if (floorGap >= -0.15 && floorGap <= 0.55) {
-                    this.enterCrawling();
+                    this.enterCrawling(nearbyFloor);
                 }
             }
         }
@@ -195,8 +197,9 @@ public final class BobbitWormEntity extends WaterAnimal {
         this.move(MoverType.SELF, velocity);
     }
 
-    private void enterCrawling() {
+    private void enterCrawling(WormSeafloorPathfinder.FloorSample startFloor) {
         this.swimState = SwimState.CRAWLING;
+        this.crawlReferenceSurfaceY = startFloor.surfaceY();
         this.stateTicks = 0;
         this.swimTarget = null;
         this.swimPath = List.of();
@@ -219,6 +222,7 @@ public final class BobbitWormEntity extends WaterAnimal {
 
     private void leaveSeafloor() {
         this.swimState = SwimState.SWIMMING;
+        this.crawlReferenceSurfaceY = Double.NaN;
         this.swimTarget = null;
         this.swimPath = List.of();
         this.swimPathFollower = null;
@@ -288,7 +292,11 @@ public final class BobbitWormEntity extends WaterAnimal {
                     continue;
                 }
                 double aheadSurface = aheadAnchor - WormSeafloorPathfinder.CRAWL_CLEARANCE_HEIGHT;
-                if (WormSeafloorPathfinder.canTraverseSurfaceChange(floor.surfaceY(), aheadSurface)) {
+                if (WormSeafloorPathfinder.canTraverseSurfaceChangeFromBaseline(
+                        this.crawlReferenceSurfaceY(floor.surfaceY()),
+                        floor.surfaceY(),
+                        aheadSurface
+                )) {
                     floorAnchorY = WormCrawlController.leadFloorAnchorY(
                             floor.anchor().y, aheadAnchor, lookAhead
                     );
@@ -805,7 +813,7 @@ public final class BobbitWormEntity extends WaterAnimal {
 
     public static net.minecraft.world.entity.ai.attributes.AttributeSupplier.Builder createAttributes() {
         return createMobAttributes()
-                .add(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH, 40.0)
+                .add(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH, 80.0)
                 .add(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED, 0.0)
                 .add(net.minecraft.world.entity.ai.attributes.Attributes.KNOCKBACK_RESISTANCE, 1.0);
     }
@@ -818,6 +826,9 @@ public final class BobbitWormEntity extends WaterAnimal {
         tag.putInt("SwimRouteSequence", this.swimRouteSequence);
         tag.putBoolean("Crawling", this.swimState == SwimState.CRAWLING);
         tag.putFloat("CrawlBlend", this.crawlBlend);
+        if (Double.isFinite(this.crawlReferenceSurfaceY)) {
+            tag.putDouble("CrawlReferenceSurfaceY", this.crawlReferenceSurfaceY);
+        }
         tag.putInt("ObstacleBashCooldown", this.obstacleBashCooldownTicks);
     }
 
@@ -846,6 +857,9 @@ public final class BobbitWormEntity extends WaterAnimal {
                 ? Math.max(0, tag.getInt("SwimRouteSequence"))
                 : profile.initialRouteSequence();
         this.crawlBlend = Math.max(0.0F, Math.min(1.0F, tag.getFloat("CrawlBlend")));
+        this.crawlReferenceSurfaceY = tag.contains("CrawlReferenceSurfaceY")
+                ? tag.getDouble("CrawlReferenceSurfaceY")
+                : Double.NaN;
         this.obstacleBashCooldownTicks = Math.max(0, tag.getInt("ObstacleBashCooldown"));
         this.obstacleBashPhase = BashPhase.NONE;
         this.obstacleBashTargets = List.of();
@@ -854,6 +868,22 @@ public final class BobbitWormEntity extends WaterAnimal {
 
     public boolean isCrawling() {
         return this.swimState == SwimState.CRAWLING;
+    }
+
+    public double crawlReferenceSurfaceY(double fallback) {
+        if (!Double.isFinite(this.crawlReferenceSurfaceY)) {
+            this.crawlReferenceSurfaceY = fallback;
+        }
+        return this.crawlReferenceSurfaceY;
+    }
+
+    public boolean tryAcceptModelHit() {
+        if (this.lastModelHitTick != Integer.MIN_VALUE
+                && this.tickCount - this.lastModelHitTick < 10) {
+            return false;
+        }
+        this.lastModelHitTick = this.tickCount;
+        return true;
     }
 
     public WormIndividuality individuality() {

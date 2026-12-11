@@ -84,7 +84,9 @@ public final class WormSeafloorPathfinder {
         if (floor == null) {
             return false;
         }
-        return Math.abs(position.y - floor.anchor().y) <= 1.25
+        double baseline = entity.crawlReferenceSurfaceY(floor.surfaceY());
+        return isWithinCrawlHeightBand(baseline, floor.surfaceY())
+                && Math.abs(position.y - floor.anchor().y) <= 1.25
                 && isCrawlClear(entity, new Vec3(position.x, floor.anchor().y, position.z));
     }
 
@@ -115,6 +117,10 @@ public final class WormSeafloorPathfinder {
             return false;
         }
 
+        double referenceSurface = entity.crawlReferenceSurfaceY(startFloor.surfaceY());
+        if (!isWithinCrawlHeightBand(referenceSurface, startFloor.surfaceY())) {
+            return false;
+        }
         double previousSurface = startFloor.surfaceY();
         for (double distance = Math.min(endDistance, startDistance + 0.75);
              distance <= endDistance + 1.0E-8;
@@ -128,7 +134,9 @@ public final class WormSeafloorPathfinder {
                     FLOOR_SEARCH_RANGE
             );
             if (floor == null
-                    || !canTraverseSurfaceChange(previousSurface, floor.surfaceY())
+                    || !canTraverseSurfaceChangeFromBaseline(
+                            referenceSurface, previousSurface, floor.surfaceY()
+                    )
                     || !isCrawlClear(entity, new Vec3(point.x, floor.anchor().y, point.z))) {
                 return false;
             }
@@ -188,7 +196,7 @@ public final class WormSeafloorPathfinder {
                     entity,
                     goalX,
                     goalZ,
-                    startFloor.surfaceY(),
+                    entity.crawlReferenceSurfaceY(startFloor.surfaceY()),
                     FLOOR_SEARCH_RANGE
             );
             if (goalFloor == null
@@ -224,6 +232,10 @@ public final class WormSeafloorPathfinder {
         if (curve.size() < 3) {
             return null;
         }
+        double referenceSurface = entity.crawlReferenceSurfaceY(startFloor.surfaceY());
+        if (!isWithinCrawlHeightBand(referenceSurface, startFloor.surfaceY())) {
+            return null;
+        }
         List<Vec3> result = new ArrayList<>(curve.size() + 1);
         result.add(startPosition);
         Vec3 startAnchor = startFloor.anchor();
@@ -241,7 +253,9 @@ public final class WormSeafloorPathfinder {
                     previousSurface,
                     FLOOR_SEARCH_RANGE
             );
-            if (floor == null || !canTraverseSurfaceChange(previousSurface, floor.surfaceY())) {
+            if (floor == null || !canTraverseSurfaceChangeFromBaseline(
+                    referenceSurface, previousSurface, floor.surfaceY()
+            )) {
                 return null;
             }
             Vec3 anchor = new Vec3(point.x, floor.anchor().y, point.z);
@@ -266,6 +280,10 @@ public final class WormSeafloorPathfinder {
         Map<SearchState, SearchState> parents = new HashMap<>();
         Map<Column, FloorSample> floorCache = new HashMap<>();
         Set<SearchState> closed = new HashSet<>();
+        double referenceSurface = entity.crawlReferenceSurfaceY(start.surfaceY());
+        if (!isWithinCrawlHeightBand(referenceSurface, start.surfaceY())) {
+            return List.of();
+        }
         SearchState startState = new SearchState(start.x(), start.z(), -1);
         costs.put(startState, 0.0);
         open.add(new SearchNode(startState, 0.0, horizontalHeuristic(start.x(), start.z(), goal.x(), goal.z())));
@@ -287,7 +305,7 @@ public final class WormSeafloorPathfinder {
                     ? start
                     : state.x() == goal.x() && state.z() == goal.z()
                             ? goal
-                            : cachedFloor(entity, state.x(), state.z(), start.surfaceY(), floorCache);
+                            : cachedFloor(entity, state.x(), state.z(), referenceSurface, floorCache);
             if (currentFloor == null) {
                 continue;
             }
@@ -305,9 +323,11 @@ public final class WormSeafloorPathfinder {
                     continue;
                 }
 
-                FloorSample nextFloor = cachedFloor(entity, nextX, nextZ, currentFloor.surfaceY(), floorCache);
+                FloorSample nextFloor = cachedFloor(entity, nextX, nextZ, referenceSurface, floorCache);
                 if (nextFloor == null
-                        || !canTraverseSurfaceChange(currentFloor.surfaceY(), nextFloor.surfaceY())) {
+                        || !canTraverseSurfaceChangeFromBaseline(
+                                referenceSurface, currentFloor.surfaceY(), nextFloor.surfaceY()
+                        )) {
                     continue;
                 }
                 Vec3 nextAnchor = nextFloor.anchor();
@@ -404,6 +424,7 @@ public final class WormSeafloorPathfinder {
         Vec3 to = end.anchor();
         double distance = from.distanceTo(to);
         int samples = Math.max(2, (int) Math.ceil(distance * 2.0));
+        double referenceSurface = entity.crawlReferenceSurfaceY(start.surfaceY());
         double previousSurface = start.surfaceY();
         for (int i = 1; i <= samples; i++) {
             double amount = i / (double) samples;
@@ -415,10 +436,11 @@ public final class WormSeafloorPathfinder {
                     (int) Math.floor(point.x),
                     (int) Math.floor(point.z),
                     expectedSurface,
-                    0.85
+                    1.25
             );
-            if (floor == null || Math.abs(floor.surfaceY() - previousSurface) > 0.85
-                    || !isCrawlClear(entity, new Vec3(point.x, floor.anchor().y, point.z))) {
+            if (floor == null || !canTraverseSurfaceChangeFromBaseline(
+                    referenceSurface, previousSurface, floor.surfaceY()
+            ) || !isCrawlClear(entity, new Vec3(point.x, floor.anchor().y, point.z))) {
                 return false;
             }
             previousSurface = floor.surfaceY();
@@ -564,6 +586,22 @@ public final class WormSeafloorPathfinder {
         return Double.isFinite(firstSurfaceY)
                 && Double.isFinite(secondSurfaceY)
                 && Math.abs(secondSurfaceY - firstSurfaceY) <= MAX_STEP_HEIGHT + 1.0E-8;
+    }
+
+    public static boolean isWithinCrawlHeightBand(double referenceSurfaceY, double surfaceY) {
+        return Double.isFinite(referenceSurfaceY)
+                && Double.isFinite(surfaceY)
+                && Math.abs(surfaceY - referenceSurfaceY) <= MAX_STEP_HEIGHT + 1.0E-8;
+    }
+
+    public static boolean canTraverseSurfaceChangeFromBaseline(
+            double referenceSurfaceY,
+            double previousSurfaceY,
+            double nextSurfaceY
+    ) {
+        return isWithinCrawlHeightBand(referenceSurfaceY, previousSurfaceY)
+                && isWithinCrawlHeightBand(referenceSurfaceY, nextSurfaceY)
+                && canTraverseSurfaceChange(previousSurfaceY, nextSurfaceY);
     }
 
     private static double calculateTurnCost(int previousDirection, int nextDirection) {

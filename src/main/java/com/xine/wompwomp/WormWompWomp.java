@@ -34,6 +34,7 @@ public final class WormWompWomp {
         ModEntities.TYPES.register(modBus);
         ModContent.ITEMS.register(modBus);
         ModContent.TABS.register(modBus);
+        WormNetwork.register();
         modBus.addListener(this::commonSetup);
         modBus.addListener(WormWompWomp::registerAttributes);
     }

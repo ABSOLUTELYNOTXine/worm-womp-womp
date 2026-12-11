@@ -19,6 +19,7 @@ public final class ModelValidationMain {
         validateGlowFaceRouting();
         WormHitboxRig.validate();
         WormHitboxRig.validateSelfCollisionMath();
+        validatePartDamageRouting();
         validateContactResponse();
         validateSpringResponse();
         validateFlexibleContactTorque();
@@ -89,6 +90,34 @@ public final class ModelValidationMain {
                 "Worm Womp Womp model validation passed: 23 bones, 45 cubes, seven shared segment-pose groups, 45 oriented hitboxes, stable contact response, independent shell physics, articulated spring joints, OBB self-collision and immutable snapshots, "
                         + segments.length + " articulated sections, and two readable 512x512 PNG textures."
         );
+    }
+
+    private static void validatePartDamageRouting() {
+        if (WormHitboxRig.damageForPart("head", "shell", "head") != 3.0
+                || WormHitboxRig.damageForPart("seg_02", "shell", "seg_02") != 3.0
+                || WormHitboxRig.damageForPart("seg_06", "shell", "seg_06") != 3.0
+                || WormHitboxRig.damageForPart("head", "collar", "head") != 1.0
+                || WormHitboxRig.damageForPart("seg_4", "rail_l", "seg_4") != 1.0
+                || WormHitboxRig.damageForPart("head", "base", "feel_1") != 1.0
+                || WormHitboxRig.damageForPart("head", "tip", "feel_3_tip") != 1.0
+                || WormHitboxRig.damageForPart("tail", "base", "tail") != 1.0
+                || WormHitboxRig.damageForPart("tail", "tip", "tail_tip") != 1.0) {
+            throw new IllegalStateException("Shell and detail hitboxes must use their specified fixed damage values");
+        }
+        for (String jaw : new String[]{"jaw_l", "jaw_r", "max_l", "max_r"}) {
+            if (WormHitboxRig.damageForPart("head", "tip", jaw) != 0.0) {
+                throw new IllegalStateException("The complete jaw apparatus must be immune to ordinary damage");
+            }
+        }
+        boolean rejected = false;
+        try {
+            WormHitboxRig.damageForPart("head", "unlisted", "head");
+        } catch (IllegalArgumentException expected) {
+            rejected = true;
+        }
+        if (!rejected) {
+            throw new IllegalStateException("Unknown model hitboxes must not inherit a damage fallback");
+        }
     }
 
     private static void validateContactResponse() {
@@ -656,11 +685,23 @@ public final class ModelValidationMain {
     }
 
     private static void validateCrawlingBlockContactRouting() {
-        if (WormHitboxRig.shouldResolveBlockContacts(true)
+        if (!WormHitboxRig.shouldResolveBlockContacts(true)
                 || !WormHitboxRig.shouldResolveBlockContacts(false)) {
-            throw new IllegalStateException(
-                    "Block collision must be fully disabled while crawling and restored while swimming"
-            );
+            throw new IllegalStateException("Every model OBB must retain physical block contacts while crawling and swimming");
+        }
+        if (!WormHitboxRig.shouldIgnoreCrawlFloorContact(
+                        true, WormHitboxRig.PartKind.BODY, new Vec3(0.0, 1.0, 0.0))
+                || !WormHitboxRig.shouldIgnoreCrawlFloorContact(
+                        true, WormHitboxRig.PartKind.DETAIL, new Vec3(0.0, 1.0, 0.0))
+                || WormHitboxRig.shouldIgnoreCrawlFloorContact(
+                        true, WormHitboxRig.PartKind.BODY, new Vec3(1.0, 0.0, 0.0))
+                || WormHitboxRig.shouldIgnoreCrawlFloorContact(
+                        true, WormHitboxRig.PartKind.BODY, new Vec3(0.0, -1.0, 0.0))
+                || WormHitboxRig.shouldIgnoreCrawlFloorContact(
+                        true, WormHitboxRig.PartKind.FLEXIBLE, new Vec3(0.0, 1.0, 0.0))
+                || WormHitboxRig.shouldIgnoreCrawlFloorContact(
+                        false, WormHitboxRig.PartKind.BODY, new Vec3(0.0, 1.0, 0.0))) {
+            throw new IllegalStateException("Crawl may bypass only rigid underside support impulses handled by terrain support");
         }
     }
 
@@ -813,6 +854,13 @@ public final class ModelValidationMain {
                 || WormSeafloorPathfinder.canTraverseSurfaceChange(62.0, 64.0)
                 || WormSeafloorPathfinder.canTraverseSurfaceChange(62.0, Double.NaN)) {
             throw new IllegalStateException("Seafloor routing must allow gradual slopes and reject abrupt ledges");
+        }
+        if (!WormSeafloorPathfinder.canTraverseSurfaceChangeFromBaseline(62.0, 62.0, 63.0)
+                || !WormSeafloorPathfinder.canTraverseSurfaceChangeFromBaseline(62.0, 63.0, 62.0)
+                || WormSeafloorPathfinder.canTraverseSurfaceChangeFromBaseline(62.0, 63.0, 64.0)
+                || WormSeafloorPathfinder.canTraverseSurfaceChangeFromBaseline(62.0, 62.0, 64.0)
+                || WormSeafloorPathfinder.isWithinCrawlHeightBand(62.0, 64.0)) {
+            throw new IllegalStateException("A one-block rise must lead back to the original crawl level; two-block offsets must be routed around");
         }
     }
 

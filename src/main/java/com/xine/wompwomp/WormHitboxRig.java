@@ -78,7 +78,74 @@ public final class WormHitboxRig {
                     || (!group.name().equals("head") && WormMotion.linkIndexForBone(group.name()) < 0)) {
                 throw new IllegalStateException("Missing shared SegmentPose mapping for " + group.name());
             }
+            validateDamageRouting(group, group.bone());
         }
+    }
+
+    private static void validateDamageRouting(SegmentHitboxGroup group, WormGeometry.Bone bone) {
+        for (WormGeometry.Cube cube : bone.cubes()) {
+            damageForPart(group.name(), cube.name(), bone.name());
+        }
+        for (WormGeometry.Bone child : bone.children()) {
+            validateDamageRouting(group, child);
+        }
+    }
+
+    public static double damageForPart(String segment, String part, String attachment) {
+        if ("jaw_l".equals(attachment)
+                || "jaw_r".equals(attachment)
+                || "max_l".equals(attachment)
+                || "max_r".equals(attachment)) {
+            return 0.0;
+        }
+        if ("shell".equals(part) && !"tail".equals(segment) && BODY_SECTIONS.contains(segment)) {
+            return 3.0;
+        }
+        return switch (attachment) {
+            case "head" -> switch (part) {
+                case "collar", "rail_l", "rail_r" -> 1.0;
+                default -> throw new IllegalArgumentException("Unclassified head hitbox: " + part);
+            };
+            case "seg_02", "seg_03", "seg_4", "seg_05", "seg_06" -> switch (part) {
+                case "rail_l", "rail_r" -> 1.0;
+                default -> throw new IllegalArgumentException(
+                        "Unclassified body detail hitbox: " + segment + "/" + part
+                );
+            };
+            case "feel_1", "feel_2", "feel_3" -> {
+                if (!"base".equals(part)) {
+                    throw new IllegalArgumentException("Unclassified feeler base hitbox: " + attachment + "/" + part);
+                }
+                yield 1.0;
+            }
+            case "feel_1_mid", "feel_2_mid", "feel_3_mid" -> {
+                if (!"mid".equals(part)) {
+                    throw new IllegalArgumentException("Unclassified feeler mid hitbox: " + attachment + "/" + part);
+                }
+                yield 1.0;
+            }
+            case "feel_1_tip", "feel_2_tip", "feel_3_tip" -> {
+                if (!"tip".equals(part)) {
+                    throw new IllegalArgumentException("Unclassified feeler tip hitbox: " + attachment + "/" + part);
+                }
+                yield 1.0;
+            }
+            case "tail" -> {
+                if (!"neck".equals(part) && !"base".equals(part)) {
+                    throw new IllegalArgumentException("Unclassified tail hitbox: " + part);
+                }
+                yield 1.0;
+            }
+            case "tail_tip" -> {
+                if (!"tip".equals(part)) {
+                    throw new IllegalArgumentException("Unclassified tail tip hitbox: " + part);
+                }
+                yield 1.0;
+            }
+            default -> throw new IllegalArgumentException(
+                    "Unclassified model hitbox: " + segment + "/" + attachment + "/" + part
+            );
+        };
     }
 
     public static void validateSelfCollisionMath() {
@@ -216,6 +283,7 @@ public final class WormHitboxRig {
                 closest = new RayHit(
                         hitbox.segment(),
                         hitbox.part(),
+                        hitbox.attachment(),
                         value,
                         origin.add(rayDirection.scale(value))
                 );
@@ -511,10 +579,7 @@ public final class WormHitboxRig {
     }
 
     public static void resolveBlockContacts(BobbitWormEntity entity, WormMotion motion) {
-        if (!shouldResolveBlockContacts(entity.isCrawling())) {
-            return;
-        }
-        Map<Integer, BlockContact> deepestByNode = new HashMap<>();
+        Map<Integer, BlockContact> deepestByPart = new HashMap<>();
         Map<String, BlockContact> flexibleContacts = new HashMap<>();
         for (WorldHitbox hitbox : transformPhysical(entity, 1.0F)) {
             AABB bounds = hitbox.bounds();
@@ -561,10 +626,10 @@ public final class WormHitboxRig {
                             );
                         }
                     } else {
-                        BlockContact current = deepestByNode.get(hitbox.contactNode());
+                        BlockContact current = deepestByPart.get(hitbox.partIndex());
                         if (current == null || penetration.get().depth() > current.penetration().depth()) {
-                            deepestByNode.put(
-                                    hitbox.contactNode(),
+                            deepestByPart.put(
+                                    hitbox.partIndex(),
                                     new BlockContact(hitbox, penetration.get())
                             );
                         }
@@ -573,17 +638,38 @@ public final class WormHitboxRig {
             }
         }
 
-        for (Map.Entry<Integer, BlockContact> entry : deepestByNode.entrySet()) {
-            BlockContact blockContact = entry.getValue();
+        Map<Integer, Vec3> correctionsByNode = new HashMap<>();
+        Map<Integer, Double> complianceByNode = new HashMap<>();
+        Map<Integer, Integer> contactCountsByNode = new HashMap<>();
+        for (BlockContact blockContact : deepestByPart.values()) {
+            WorldHitbox hitbox = blockContact.hitbox();
             Penetration contact = blockContact.penetration();
             Vec3 correctionDirection = contact.normal().scale(-1.0);
+            if (shouldIgnoreCrawlFloorContact(entity.isCrawling(), hitbox.kind(), correctionDirection)) {
+                continue;
+            }
             double correction = Math.min(MAX_BLOCK_CORRECTION, contact.depth() + CONTACT_EPSILON);
-            motion.applyContact(
-                    entity,
-                    entry.getKey(),
+            correctionsByNode.merge(
+                    hitbox.contactNode(),
                     correctionDirection.scale(correction),
-                    blockContact.hitbox().directionalCompliance(correctionDirection)
+                    Vec3::add
             );
+            complianceByNode.merge(
+                    hitbox.contactNode(),
+                    hitbox.directionalCompliance(correctionDirection),
+                    Double::sum
+            );
+            contactCountsByNode.merge(hitbox.contactNode(), 1, Integer::sum);
+        }
+
+        for (Map.Entry<Integer, Vec3> entry : correctionsByNode.entrySet()) {
+            Vec3 correction = entry.getValue();
+            if (correction.length() > MAX_BLOCK_CORRECTION) {
+                correction = correction.normalize().scale(MAX_BLOCK_CORRECTION);
+            }
+            int count = contactCountsByNode.getOrDefault(entry.getKey(), 1);
+            double compliance = complianceByNode.getOrDefault(entry.getKey(), 0.0) / count;
+            motion.applyContact(entity, entry.getKey(), correction, compliance);
         }
 
         for (BlockContact contact : flexibleContacts.values()) {
@@ -601,7 +687,17 @@ public final class WormHitboxRig {
     }
 
     static boolean shouldResolveBlockContacts(boolean crawling) {
-        return !crawling;
+        return true;
+    }
+
+    static boolean shouldIgnoreCrawlFloorContact(
+            boolean crawling,
+            PartKind kind,
+            Vec3 correctionDirection
+    ) {
+        return crawling
+                && kind != PartKind.FLEXIBLE
+                && correctionDirection.y > 0.55;
     }
 
     private record BlockContact(WorldHitbox hitbox, Penetration penetration) {
@@ -658,7 +754,7 @@ public final class WormHitboxRig {
     private record BoneTransform(Vec3 position, Quaternionf rotation) {
     }
 
-    public record RayHit(String segment, String part, double distance, Vec3 position) {
+    public record RayHit(String segment, String part, String attachment, double distance, Vec3 position) {
     }
 
     public enum VolumeType {

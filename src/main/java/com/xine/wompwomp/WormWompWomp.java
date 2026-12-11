@@ -30,6 +30,7 @@ public final class WormWompWomp {
     public static final String MOD_ID = "womp_womp";
 
     public WormWompWomp() {
+        WormAttackNetwork.register();
         IEventBus modBus = FMLJavaModLoadingContext.get().getModEventBus();
         ModEntities.TYPES.register(modBus);
         ModContent.ITEMS.register(modBus);

@@ -210,15 +210,15 @@ The contact system should therefore use a lower repulsion response for the appro
 
 The exact resistance values and the final list of materials that use the reduced response will be tuned during implementation.
 
-### Current implemented status through 0.5.2
+### Current implemented status through 0.5.3
 
-The exposed seafloor crawler uses the movement and route behavior restored from 0.4.8. Crawl routing evaluates the local change between adjacent sampled support surfaces: normal one-block changes remain traversable, while a direct two-block ledge is rejected and the route planner searches for another path. The crawler does not preserve a permanent starting-height baseline and is not forced to return to its original surface after crossing terrain.
+The exposed seafloor crawler uses the movement and route behavior restored from 0.4.8. Crawl routing uses one consistent 1.05-block support-surface transition limit in both route evaluation and corridor smoothing. One-block changes remain terrain-following transitions; ledges of two blocks or more are rejected for alternate routing. The crawler does not preserve a permanent starting-height baseline and is not forced to return to its original surface after crossing terrain.
 
 During crawling, model OBB block-contact solving remains disabled, matching 0.4.8. Floor following is handled by the original crawl controller and articulated shell support solver. Swimming retains model-derived block contacts, and living-entity collision handling continues to use the model-derived physical collision snapshot.
 
-The creature's maximum-health attribute remains set to 80 HP. Player attack targeting and per-part damage routing remain separate future gameplay work.
+The creature retains 80 HP. Player melee selection uses an expanded parent pick radius only as a selection aid; the server rechecks eye-ray reach, intervening block collision and the nearest per-cube OBB. Main shell cubes deal 3.0 damage per accepted hit, vulnerable details/feelers/tail deal 1.0, and jaw/maxilla groups are immune to ordinary melee hits. Every model cube has an explicit damage classification.
 
-Custom server simulation now exits when the entity is no longer alive, and failed open-water route searches advance their deterministic candidate sequence and preferred direction. Living-entity collision processing first checks each worm's immutable union hitbox bounds before examining individual OBBs. These changes do not alter the restored 0.4.8 seafloor controller or terrain-support behavior.
+Custom server simulation now exits when the entity is no longer alive, and failed open-water route searches advance their deterministic candidate sequence and preferred direction. Living-entity collision processing first checks each worm's immutable union hitbox bounds as a broadphase only. Actual overlap and repulsion vectors are calculated from OBB-versus-entity-hitbox SAT contacts. A bounded outward velocity impulse accompanies a block-safe positional correction. The crawler also derives segment yaw from local path tangents, banks into turns by up to 42 degrees and can pitch along terrain up to 45 degrees while keeping its feeler-bearing dorsal side toward the upper side of the terrain frame.
 
 ## 8. Leaving an Unusable Burrow and Searching Again
 
@@ -853,3 +853,16 @@ The crawl movement, seafloor route checks, and crawl-time block-contact policy a
 The custom server tick now stops after vanilla death handling marks the entity as no longer alive. Failed open-water route searches advance the saved route sequence and reverse the preferred course direction, ensuring that subsequent attempts use a different deterministic candidate set.
 
 Living-entity collision processing rejects worm snapshots whose union bounds do not intersect the target before iterating individual model hitboxes. The detailed per-OBB SAT tests and correction behavior are unchanged. The seafloor movement, floor-support solver, and crawl-time block-contact policy remain the 0.4.8 implementation restored in 0.5.1.
+
+
+## 0.5.3 implementation record: terrain, banking, external repulsion and part damage
+
+The crawl path smoother now samples support floors across the same 2.5-block search range used by the route planner and validates adjacent surfaces with the shared 1.05-block transition threshold. This closes the previous mismatch where A* and natural-route checks allowed a one-block rise but the final corridor simplifier rejected changes above 0.85 blocks. Two-block ledges remain non-traversable and therefore use an alternate route.
+
+The crawl pitch limit is raised to 45 degrees. Head and body segment rotations are computed from the articulated path, and each local turn contributes a bounded banking angle of up to 42 degrees. The dorsal frame is checked on horizontal and 45-degree sloped headings so the three feelers stay oriented toward the upper side while the belly faces the ground.
+
+External living-entity collision aggregates per-cube OBB-versus-entity-hitbox SAT contacts into a weighted outward vector. The union model bounds are used only to skip distant pairs. Each response has a bounded position correction checked against world collision and a single bounded outward velocity impulse per target tick.
+
+Player melee targeting uses the enlarged pick radius only to select the parent worm. A client interaction packet sends the parent entity ID, then the server independently checks player reach, intervening block collision and the nearest exact model OBB. The 80 HP entity uses explicit per-cube damage classes: 3.0 damage for non-tail shell cubes, 1.0 for vulnerable details/appendages/tail, and immunity for jaw/maxilla groups. A validation pass visits all model cubes and fails if a damage class is missing.
+
+CI validates one-block acceptance and two-block rejection, the 45-degree pitch cap, belly-down alignment on slopes, bounded turn banking, exact OBB repulsion math and complete damage classification. This does not replace live Minecraft checks for climbing real block shapes, player crosshair selection, multiplayer combat or the feel of body banking.

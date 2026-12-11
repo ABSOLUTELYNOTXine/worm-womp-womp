@@ -415,9 +415,9 @@ public final class WormSeafloorPathfinder {
                     (int) Math.floor(point.x),
                     (int) Math.floor(point.z),
                     expectedSurface,
-                    0.85
+                    FLOOR_SEARCH_RANGE
             );
-            if (floor == null || Math.abs(floor.surfaceY() - previousSurface) > 0.85
+            if (floor == null || !canTraverseSurfaceChange(previousSurface, floor.surfaceY())
                     || !isCrawlClear(entity, new Vec3(point.x, floor.anchor().y, point.z))) {
                 return false;
             }

@@ -10,6 +10,8 @@ public final class WormMotion {
     public static final double REST_LENGTH = 37.0 / 16.0;
     private static final double CONTACT_FRICTION = 0.16;
     private static final double CONTACT_RESTITUTION = 0.025;
+    private static final double MAX_TURN_BANK_ANGLE = Math.toRadians(42.0);
+    private static final double TURN_BANK_GAIN = 1.10;
 
     private final Vec3[] positions = new Vec3[NODE_COUNT];
     private final Vec3[] previousPositions = new Vec3[NODE_COUNT];
@@ -442,7 +444,10 @@ public final class WormMotion {
         float blend = entity.level().isClientSide
                 ? previousCrawlBlend + (currentCrawlBlend - previousCrawlBlend) * partialTick
                 : currentCrawlBlend;
-        return bellyUpRotation(direction, blend);
+        Quaternionf rotation = bellyUpRotation(direction, blend);
+        Vec3 nextLink = nodePosition(entity, 0, partialTick)
+                .subtract(nodePosition(entity, 1, partialTick));
+        return applyTurnBank(rotation, direction, turnBankRadians(direction, nextLink));
     }
 
     public Vec3 avoidSelfHeading(BobbitWormEntity entity, Vec3 requestedDirection) {
@@ -552,6 +557,10 @@ public final class WormMotion {
                 ? previousCrawlBlend + (currentCrawlBlend - previousCrawlBlend) * partialTick
                 : currentCrawlBlend;
         rotation = rollDorsalSideUp(rotation, forward, blend);
+        Vec3 incoming = index == 0
+                ? currentHeading
+                : nodePosition(entity, index - 1, partialTick).subtract(start);
+        rotation = applyTurnBank(rotation, forward, turnBankRadians(incoming, forward));
         return new SegmentPose(start, end, rotation);
     }
 
@@ -653,6 +662,47 @@ public final class WormMotion {
                 Math.toRadians(b * (0.7 + activity * 0.3)),
                 0.0
         );
+    }
+
+    public static double turnBankRadians(Vec3 incoming, Vec3 outgoing) {
+        Vec3 first = horizontalDirection(incoming);
+        Vec3 second = horizontalDirection(outgoing);
+        double dot = Math.max(-1.0, Math.min(1.0, first.dot(second)));
+        double signedTurn = Math.atan2(
+                first.z * second.x - first.x * second.z,
+                dot
+        );
+        double bank = -signedTurn * TURN_BANK_GAIN;
+        return Math.max(-MAX_TURN_BANK_ANGLE, Math.min(MAX_TURN_BANK_ANGLE, bank));
+    }
+
+    public static double maximumTurnBankRadians() {
+        return MAX_TURN_BANK_ANGLE;
+    }
+
+    private static Vec3 horizontalDirection(Vec3 value) {
+        Vec3 horizontal = new Vec3(value.x, 0.0, value.z);
+        return horizontal.lengthSqr() < 1.0E-8
+                ? new Vec3(0.0, 0.0, -1.0)
+                : horizontal.normalize();
+    }
+
+    private static Quaternionf applyTurnBank(
+            Quaternionf baseRotation,
+            Vec3 forward,
+            double bankRadians
+    ) {
+        if (!Double.isFinite(bankRadians) || Math.abs(bankRadians) < 1.0E-6) {
+            return new Quaternionf(baseRotation);
+        }
+        Vec3 axis = normalizeDirection(forward);
+        Quaternionf bank = new Quaternionf().rotationAxis(
+                (float) bankRadians,
+                (float) axis.x,
+                (float) axis.y,
+                (float) axis.z
+        );
+        return bank.mul(new Quaternionf(baseRotation));
     }
 
     public static Quaternionf bellyUpRotation(Vec3 forward, double blend) {

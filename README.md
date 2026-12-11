@@ -4,7 +4,7 @@ A deep-ocean creature project for **Minecraft 1.20.1 Forge**.
 
 The creature is a large segmented marine ambush predator. The long-term design requires fully runtime-computed body movement, accurate articulated hitboxes, physical collision response, sensory feelers, burrowing and grabbing. Authored animation clips and keyframes are strictly prohibited.
 
-## Current prototype: 0.5.2 audited movement and collision safety
+## Current prototype: 0.5.3 terrain traversal, body banking and per-part damage
 
 The first prototype establishes the creature in the world as a swimming entity.
 
@@ -26,6 +26,11 @@ The first prototype establishes the creature in the world as a swimming entity.
 - Every structural body OBB is a zero-compliance solid. External living entities are moved out of the model volumes without counter-displacing the worm. Upward-facing contacts set grounded state and reset fall distance so an entity can stand on the model. Adjacent shell sections have a separate low-strength mutual repulsion, while their articulated links remain free to bend
 - Each sensory feeler is split into a fixed base and two spring-driven links. The joints receive their own low-amplitude procedural swim motion and retain spring response to contact, so they move while swimming instead of waiting for a collision to animate them
 - The orange tail tip has its own low-stiffness spring joint and yields to blocks and living entities without treating the whole tail as a rigid wall
+- The crawl route smoother now uses the same 1.05-block transition limit as the terrain planner; one-block ledges are followed as terrain, while two-block ledges require a route around them. The crawler can pitch up or down to 45 degrees when following a steep support profile
+- Every body section derives yaw from its own articulated path tangent and receives a curvature-driven bank of up to 42 degrees, so turns travel through the full body instead of remaining a head-only rotation
+- The crawl roll aligns the dorsal side carrying all three feelers upward, leaving the belly facing the seafloor; sloped-frame validation checks this alignment against the projected world-up direction
+- Living-entity repulsion aggregates exact OBB-vs-mob-hitbox SAT contacts into an outward vector, adds a bounded velocity impulse and keeps world-collision checks before positional correction
+- Player melee hits select the nearest actual model OBB with a server-validated eye ray and block occlusion. The 80 HP health pool uses 3.0 damage for main shell sections, 1.0 for details/feelers/tail and immunity for jaw/maxilla groups
 - The six-node shell uses a separate position-based solver: inertial movement and a progressive swimming wave are integrated first, then link lengths and a soft anti-fold bend limit are projected iteratively. The solver does not pull the body toward a straight heading line; shell contact, self-collision and look-ahead avoidance remain connected to the same nodes
 - Curves are checked against water and the head's movement-clearance volume. Valid routes may pass through neighboring chunks without treating chunk borders as obstacles
 - Open-water routes use long cubic arcs that preserve incoming and outgoing course tangents. Curves are checked against water and the head's movement-clearance volume; blocked arcs fall back to bounded A* that can cross chunk boundaries
@@ -62,7 +67,7 @@ All creature movement must be calculated live at runtime. No authored animation 
 
 The finished creature must have accurate per-part interaction hitboxes **and** separate physical collision volumes that follow the procedural body. One large entity AABB is not sufficient.
 
-The model loader, renderer, procedural transform system and collision rig are project-owned. No external model-animation or rendering library is used. The entity's root AABB is only a tiny server/client tracking anchor. All 45 Blockbench cubes have individual oriented collision volumes, grouped by their owning articulated section. F3+B shows the exact model-derived OBBs. Vanilla crosshair targeting and damage routing through those OBBs remain separate work.
+The model loader, renderer, procedural transform system and collision rig are project-owned. No external model-animation or rendering library is used. The entity's root AABB is only a tiny server/client tracking anchor. All 45 Blockbench cubes have individual oriented collision volumes, grouped by their owning articulated section. F3+B shows the exact model-derived OBBs. Vanilla crosshair selection is extended to the articulated model with a client attack input and a server-validated ray against the exact per-cube OBBs. Every model cube has an explicit damage class: main shell hits deal 3.0 damage, vulnerable details and appendages deal 1.0, and the jaws/maxillae are immune to ordinary melee hits.
 
 ## Model and textures
 
@@ -88,9 +93,9 @@ gradle --no-daemon build
 
 The GitHub Actions workflow builds on `windows-2022` with Java 17 and uploads the resulting mod JAR as a workflow artifact.
 
-## Still planned after 0.5.2
+## Still planned after 0.5.3
 
-Burrowing, wall hiding, terrain modification, the dedicated Abyss biome, marine snow, detection, attacks, grabbing and passenger capture remain planned work. Seafloor crawling is now implemented as a separate exposed-terrain locomotion mode; it does not yet dig into blocks or hide beneath the seabed. The current rig exposes exact OBB overlap and ray-segment queries from the same model geometry used by the renderer. Player and living-entity separation uses the immutable server snapshot. Block-contact correction uses segment-specific compliance and velocity response. Self-collision resolves non-adjacent OBB overlap, while flexible feelers and the tail tip receive spring impulses instead of pushing living entities away as rigid obstacles. Feelers expose a server-side recent-contact signal for future aggression logic, but the aggression/attack behavior is not connected yet. The terrain planner, bilateral floor settling and staged obstacle response still need live-client tuning on stepped, sloped and enclosed underwater terrain. Vanilla crosshair selection and damage routing through individual OBBs are not yet connected. This still needs in-game and multiplayer testing and tuning.
+Burrowing, wall hiding, terrain modification, the dedicated Abyss biome, marine snow, detection, attacks, grabbing and passenger capture remain planned work. Seafloor crawling is now implemented as a separate exposed-terrain locomotion mode; it does not yet dig into blocks or hide beneath the seabed. The current rig exposes exact OBB overlap and ray-segment queries from the same model geometry used by the renderer. Player and living-entity separation uses the immutable server snapshot. Block-contact correction uses segment-specific compliance and velocity response. Self-collision resolves non-adjacent OBB overlap, while flexible feelers and the tail tip receive spring impulses instead of pushing living entities away as rigid obstacles. Feelers expose a server-side recent-contact signal for future aggression logic, but the aggression/attack behavior is not connected yet. The terrain planner, bilateral floor settling and staged obstacle response still need live-client tuning on stepped, sloped and enclosed underwater terrain. The new player attack protocol, damage values, push response and terrain/turn behavior still need in-game and multiplayer testing and tuning.
 
 ## Project specification
 
@@ -160,3 +165,14 @@ This release deliberately restores the established 0.4.8 crawl behavior rather t
 - Add a deterministic validation that advancing the open-water route sequence changes the generated route candidate.
 
 The 0.4.8 seafloor movement, floor-support math, crawl controller and crawl-time block-contact policy are unchanged.
+
+
+## 0.5.3: terrain climbing, whole-body banking and per-part combat
+
+- One-block floor changes are accepted consistently by both route validation and corridor smoothing. Only changes above the 1.05-block traversal limit are routed around as ledges.
+- Crawl head pitch can reach 45 degrees. The articulated segments orient from their own path tangents and bank into turns with a bounded 42-degree roll.
+- The crawl frame aligns the model's feeler-bearing dorsal side toward the upper side of the terrain frame, keeping the belly directed toward the seafloor.
+- Living-entity separation uses the union bounds only as a broadphase. The actual repulsion direction and strength are computed from per-cube OBB-versus-entity-hitbox SAT contacts, with a bounded outward velocity impulse and block-safe position correction.
+- Player melee targeting uses the large model pick radius only to select the parent entity. The client sends an attack request and the server validates reach, block occlusion and the exact nearest model OBB before applying damage.
+- The existing 80 HP health pool is retained. Main shell cubes deal 3.0 damage per accepted hit; vulnerable details, feelers and tail parts deal 1.0; jaw and maxilla parts are immune to ordinary melee hits and play a distinct impact sound.
+- CI model validation checks the complete 45-cube damage classification, terrain step thresholds, sloped belly-down orientation, turn banking and exact OBB repulsion math.

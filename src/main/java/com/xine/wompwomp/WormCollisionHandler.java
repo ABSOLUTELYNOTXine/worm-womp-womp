@@ -12,6 +12,7 @@ import net.minecraftforge.fml.common.Mod;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @Mod.EventBusSubscriber(modid = WormWompWomp.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class WormCollisionHandler {
@@ -100,6 +101,7 @@ public final class WormCollisionHandler {
             }
         }
 
+        boolean outwardImpulseApplied = false;
         for (int pass = 0; pass < MAX_CORRECTION_PASSES; pass++) {
             AABB targetBounds = target.getBoundingBox();
             BodyContact best = null;
@@ -109,20 +111,16 @@ public final class WormCollisionHandler {
                 if (!snapshot.bounds().intersects(targetBounds)) {
                     continue;
                 }
-                for (WormHitboxRig.WorldHitbox hitbox : snapshot.hitboxes()) {
-                    if (!hitbox.bounds().intersects(targetBounds)) {
-                        continue;
-                    }
+                Optional<WormHitboxRig.ExternalRepulsion> repulsion =
+                        WormHitboxRig.calculateExternalRepulsion(snapshot.hitboxes(), targetBounds);
+                if (repulsion.isEmpty()) {
+                    continue;
+                }
 
-                    var penetration = hitbox.penetration(targetBounds);
-                    if (penetration.isEmpty()) {
-                        continue;
-                    }
-
-                    WormHitboxRig.Penetration overlap = penetration.get();
-                    if (best == null || overlap.depth() > best.depth()) {
-                        best = new BodyContact(worm, hitbox, overlap.normal(), overlap.depth());
-                    }
+                WormHitboxRig.ExternalRepulsion contact = repulsion.get();
+                if (best == null
+                        || contact.deepestPenetration() > best.repulsion().deepestPenetration()) {
+                    best = new BodyContact(worm, contact);
                 }
             }
 
@@ -130,10 +128,22 @@ public final class WormCollisionHandler {
                 break;
             }
 
-            Vec3 correction = best.normal().scale(best.depth() + CONTACT_EPSILON);
+            Vec3 correction = best.repulsion().vector();
+            double correctionLength = correction.length();
+            if (correctionLength < 1.0E-8) {
+                break;
+            }
+            if (correctionLength > 0.28) {
+                correction = correction.scale(0.28 / correctionLength);
+            }
+
             AABB correctedBounds = targetBounds.move(correction);
             if (!target.level().noCollision(target, correctedBounds)) {
-                break;
+                correction = correction.scale(0.5);
+                correctedBounds = targetBounds.move(correction);
+                if (!target.level().noCollision(target, correctedBounds)) {
+                    break;
+                }
             }
 
             target.setPos(
@@ -142,19 +152,28 @@ public final class WormCollisionHandler {
                     target.getZ() + correction.z
             );
 
+            Vec3 outward = correction.normalize();
             Vec3 velocity = target.getDeltaMovement();
-            double inwardVelocity = velocity.dot(best.normal());
+            double inwardVelocity = velocity.dot(outward);
             if (inwardVelocity < 0.0) {
-                velocity = velocity.subtract(best.normal().scale(inwardVelocity));
-                target.setDeltaMovement(velocity);
+                velocity = velocity.subtract(outward.scale(inwardVelocity));
             }
-            if (best.normal().y > 0.55 && velocity.y <= 0.001) {
+            if (!outwardImpulseApplied) {
+                double impulse = Math.min(
+                        0.11,
+                        0.025 + best.repulsion().deepestPenetration() * 0.045
+                );
+                velocity = velocity.add(outward.scale(impulse));
+                outwardImpulseApplied = true;
+            }
+            if (outward.y > 0.55 && velocity.y <= 0.001) {
                 target.setOnGround(true);
                 target.resetFallDistance();
                 if (velocity.y < 0.0) {
-                    target.setDeltaMovement(velocity.x, 0.0, velocity.z);
+                    velocity = new Vec3(velocity.x, 0.0, velocity.z);
                 }
             }
+            target.setDeltaMovement(velocity);
         }
     }
 
@@ -166,9 +185,7 @@ public final class WormCollisionHandler {
 
     private record BodyContact(
             BobbitWormEntity worm,
-            WormHitboxRig.WorldHitbox hitbox,
-            Vec3 normal,
-            double depth
+            WormHitboxRig.ExternalRepulsion repulsion
     ) {
     }
 }

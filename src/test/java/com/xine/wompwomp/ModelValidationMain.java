@@ -19,6 +19,7 @@ public final class ModelValidationMain {
         validateGlowFaceRouting();
         WormHitboxRig.validate();
         WormHitboxRig.validateSelfCollisionMath();
+        WormHitboxRig.validateExternalRepulsionMath();
         validateContactResponse();
         validateSpringResponse();
         validateFlexibleContactTorque();
@@ -34,6 +35,7 @@ public final class ModelValidationMain {
         validateObstacleBashStages();
         validateIndividualMovementProfiles();
         validateBellyUpOrientation();
+        validateTurnBank();
         validateSeafloorPlanningMath();
         validateHeadTurnSafety();
         if (WormMotion.springJointCount() != 7) {
@@ -662,9 +664,12 @@ public final class ModelValidationMain {
             throw new IllegalStateException("Terrain anticipation or head pitch exceeded its smooth limit");
         }
         double descentPitch = WormCrawlController.terrainPitchRadians(65.0, 64.0, 1.65);
+        double fullSlopePitch = WormCrawlController.terrainPitchRadians(64.0, 65.0, 1.0);
         if (descentPitch >= 0.0
-                || Math.abs(descentPitch) > WormCrawlController.maximumTerrainPitchRadians()) {
-            throw new IllegalStateException("Head pitch must follow downward terrain as well as upward terrain");
+                || Math.abs(descentPitch) > WormCrawlController.maximumTerrainPitchRadians()
+                || Math.abs(WormCrawlController.maximumTerrainPitchRadians() - Math.toRadians(45.0)) > 1.0E-8
+                || Math.abs(fullSlopePitch - Math.toRadians(45.0)) > 1.0E-8) {
+            throw new IllegalStateException("Head pitch must follow terrain up to the intended 45-degree slope limit");
         }
     }
 
@@ -808,6 +813,47 @@ public final class ModelValidationMain {
                         "Crawl orientation must progressively roll the three-feeler dorsal side onto the creature's upper side"
                 );
             }
+        }
+
+        Vec3[] slopedHeadings = {
+                new Vec3(0.0, 0.70710678, -0.70710678),
+                new Vec3(0.0, -0.70710678, -0.70710678),
+                new Vec3(0.5, 0.5, -0.70710678)
+        };
+        for (Vec3 heading : slopedHeadings) {
+            Vec3 forward = heading.normalize();
+            Vec3 expectedDorsal = worldUp.subtract(forward.scale(forward.dot(worldUp))).normalize();
+            Vec3 actualDorsal = WormMotion.dorsalDirection(forward, 1.0);
+            if (actualDorsal.dot(expectedDorsal) < 0.999) {
+                throw new IllegalStateException(
+                        "The belly-down crawl frame must keep the three sensory feelers on the upper side while climbing"
+                );
+            }
+        }
+    }
+
+    private static void validateTurnBank() {
+        Vec3 forward = new Vec3(0.0, 0.0, -1.0);
+        Vec3 leftTurn = new Vec3(-0.5, 0.0, -0.8660254038);
+        Vec3 rightTurn = new Vec3(0.5, 0.0, -0.8660254038);
+        double leftBank = WormMotion.turnBankRadians(forward, leftTurn);
+        double rightBank = WormMotion.turnBankRadians(forward, rightTurn);
+        double ninetyDegreeBank = WormMotion.turnBankRadians(
+                forward,
+                new Vec3(1.0, 0.0, 0.0)
+        );
+        if (Math.abs(leftBank) < Math.toRadians(30.0)
+                || Math.abs(leftBank) > WormMotion.maximumTurnBankRadians() + 1.0E-8
+                || Math.abs(rightBank) < Math.toRadians(30.0)
+                || Math.abs(leftBank + rightBank) > 1.0E-8
+                || Math.abs(ninetyDegreeBank) < Math.toRadians(40.0)
+                || Math.abs(ninetyDegreeBank - Math.copySign(
+                        WormMotion.maximumTurnBankRadians(), ninetyDegreeBank
+                )) > 1.0E-8
+                || Math.abs(WormMotion.turnBankRadians(forward, forward)) > 1.0E-8) {
+            throw new IllegalStateException(
+                    "Body yaw turns must propagate into a smooth, bounded 30-42 degree bank across each segment"
+            );
         }
     }
 

@@ -81,6 +81,32 @@ public final class WormHitboxRig {
         }
     }
 
+    public static void validateExternalRepulsionMath() {
+        WorldHitbox oriented = new WorldHitbox(
+                "seg_03", 2, 1, 0, "shell", "seg_03",
+                PartKind.BODY, Vec3.ZERO, VolumeType.PHYSICAL,
+                Vec3.ZERO, new Vec3(0.85, 0.40, 0.25),
+                new Quaternionf().rotationY((float) Math.toRadians(38.0))
+        );
+        AABB mobHitbox = new AABB(0.58, -0.16, -0.15, 0.94, 0.16, 0.15);
+        Optional<ExternalRepulsion> contact =
+                calculateExternalRepulsion(List.of(oriented), mobHitbox);
+        Optional<ExternalRepulsion> separated =
+                calculateExternalRepulsion(List.of(oriented), new AABB(3.0, 0.0, 0.0, 3.5, 0.5, 0.5));
+
+        if (contact.isEmpty()
+                || contact.get().contactCount() != 1
+                || contact.get().deepestPenetration() <= 0.0
+                || contact.get().vector().lengthSqr() <= 1.0E-8
+                || contact.get().vector().x <= 0.0
+                || contact.get().vector().length() > 0.401
+                || separated.isPresent()) {
+            throw new IllegalStateException(
+                    "External mob repulsion must use the exact OBB contact normal and remain empty outside the model hitboxes"
+            );
+        }
+    }
+
     public static void validateSelfCollisionMath() {
         WorldHitbox first = new WorldHitbox(
                 "head", 0, 0, 0, "shell", "head",

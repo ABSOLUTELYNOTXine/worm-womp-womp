@@ -273,7 +273,12 @@ public final class BobbitWormEntity extends WaterAnimal {
             if (!this.startSeafloorRoute()) {
                 this.blockedTicks++;
                 this.stateTicks = 12;
-                if (this.blockedTicks >= 2) this.recoverFromCrawlObstacle();
+                if (this.blockedTicks >= 2) {
+                    this.recoverFromCrawlObstacle();
+                    if (this.obstacleBashPhase != BashPhase.NONE || this.swimState != SwimState.CRAWLING) {
+                        return;
+                    }
+                }
                 this.applyCrawlMovement(Vec3.ZERO, floorAnchorY, 0.006);
                 return;
             }
@@ -286,7 +291,12 @@ public final class BobbitWormEntity extends WaterAnimal {
                 this.swimPathFollower = null;
                 this.blockedTicks++;
                 this.stateTicks = 10;
-                if (this.blockedTicks >= 2) this.recoverFromCrawlObstacle();
+                if (this.blockedTicks >= 2) {
+                    this.recoverFromCrawlObstacle();
+                    if (this.obstacleBashPhase != BashPhase.NONE || this.swimState != SwimState.CRAWLING) {
+                        return;
+                    }
+                }
             }
             this.applyCrawlMovement(Vec3.ZERO, floorAnchorY, 0.008);
             return;

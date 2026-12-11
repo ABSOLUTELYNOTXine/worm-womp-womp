@@ -759,10 +759,13 @@ public final class BobbitWormEntity extends WaterAnimal {
         }
 
         double horizontal = Math.sqrt(direction.x * direction.x + direction.z * direction.z);
+        float maximumPitch = (float) Math.toDegrees(
+                WormCrawlController.maximumTerrainPitchRadians()
+        );
         float targetPitch = Mth.clamp(
                 (float) (-(Mth.atan2(direction.y, horizontal) * (180.0 / Math.PI))),
-                -26.0F,
-                26.0F
+                -maximumPitch,
+                maximumPitch
         );
         float pitchError = Mth.wrapDegrees(targetPitch - this.getXRot());
         this.pitchVelocity = WormMotion.smoothTurnVelocity(
@@ -771,7 +774,11 @@ public final class BobbitWormEntity extends WaterAnimal {
                 3.0F * (float) this.individuality().crawlTurnRateScale(),
                 0.30F * (float) this.individuality().turnAccelerationScale()
         );
-        this.setXRot(Mth.clamp(this.getXRot() + this.pitchVelocity, -26.0F, 26.0F));
+        this.setXRot(Mth.clamp(
+                this.getXRot() + this.pitchVelocity,
+                -maximumPitch,
+                maximumPitch
+        ));
     }
 
     @Override

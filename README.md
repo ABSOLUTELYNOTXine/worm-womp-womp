@@ -109,10 +109,9 @@ See [PROJECT_SPEC.md](PROJECT_SPEC.md) for the full creature concept, movement r
 ## 0.3.17: crawl-only block collision bypass
 
 - While the worm is crawling, its model hitboxes no longer run block-contact separation at all. This removes repeated SAT impulses and segment snapping against the seabed. Block collision is restored automatically in swimming mode.
-- The crawl root follows real floor anchors in both directions with bounded upward and slower downward settling. Missing floor samples never produce a downward target.
-- Head pitch is derived from the route's local surface slope and clamped to a smooth 26-degree range. Floor anticipation is slope-limited rather than snapping to the highest sample ahead.
-- Shell terrain support projects nodes upward out of the floor and allows controlled settling toward lower sampled surfaces; link distances and bend limits remain active.
-- If all crawl routes fail, the water pathfinder searches for a clear upward escape route. Only when that also fails does the worm perform three procedural recoil-and-lunge strikes. Suitable natural blocks show two progressive crack stages and are destroyed on the third impact; block entities, unbreakable blocks and blocks disallowed by mobGriefing are excluded.
+- The crawl root's vertical control is one-way: it can rise toward the current or upcoming floor but never receives a downward swimming velocity while crawling.
+- The head samples several floor points ahead and begins rising before reaching a higher traversable surface. Articulated segments then follow the raised terrain profile.
+- Shell terrain support is also one-way: nodes below the sampled floor are pushed upward, while nodes above a lower floor are never pulled downward through the terrain.
 
 
 ## 0.3.18: terrain-aware route selection and obstacle recovery

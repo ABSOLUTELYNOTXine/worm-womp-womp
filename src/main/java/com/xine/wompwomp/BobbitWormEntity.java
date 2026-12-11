@@ -90,6 +90,7 @@ public final class BobbitWormEntity extends WaterAnimal {
 
         if (this.level().isClientSide) {
             this.motion.readSyncData(this.entityData.get(MOTION_SYNC));
+            this.setBoundingBox(WormHitboxRig.interactionBounds(this, 1.0F));
             return;
         }
 
@@ -113,6 +114,7 @@ public final class BobbitWormEntity extends WaterAnimal {
         WormHitboxRig.resolveSelfContacts(this, this.motion);
         WormHitboxRig.resolveBlockContacts(this, this.motion);
         this.collisionSnapshot = WormHitboxRig.scan(this);
+        this.setBoundingBox(WormHitboxRig.interactionBounds(this, 1.0F));
         this.entityData.set(MOTION_SYNC, this.motion.writeSyncData(this));
     }
 
@@ -813,7 +815,7 @@ public final class BobbitWormEntity extends WaterAnimal {
 
     @Override
     public boolean isPickable() {
-        return false;
+        return this.isAlive();
     }
 
     public void receivePartDamage(DamageSource source, WormHitboxRig.RayHit hit) {

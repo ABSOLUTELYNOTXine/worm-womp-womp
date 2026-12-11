@@ -312,17 +312,18 @@ The intended result is similar in principle to the passenger handling used by Cr
 The exact handling of mob capture is not yet specified to the same level as player capture.
 
 
-### Body-part damage proposal
+### Body-part damage routing
 
-The intended future damage model is recorded here for later gameplay work. Damage should be routed through model-derived per-part hitboxes, with one confirmed hit resolving to one part rather than multiplying damage across neighbouring OBBs.
+Implemented in 0.5.3 using model-derived per-cube hitboxes. One accepted melee input resolves against the nearest intersected OBB only; neighbouring hitboxes do not multiply the same hit.
 
-The initial proposal remains:
-- 80 health points (40 hearts) as the creature's maximum health. This health value is already implemented.
-- Jaw and maxilla parts `jaw_l`, `jaw_r`, `max_l` and `max_r` are intended to be immune to ordinary damage and play a distinct impact sound.
-- Main `shell` hitboxes on the head and articulated body sections are intended to take fixed 3.0 damage points per accepted hit.
-- Vulnerable non-shell details, sensory feelers and tail parts are intended to take fixed 1.0 damage point.
-- Every model cube should eventually receive an explicit damage classification, with no implicit damage fallback.
-- Player attack targeting and damage routing through exact OBBs remain unimplemented gameplay work.
+- Maximum health is 80 health points (40 hearts).
+- Jaw and maxilla parts `jaw_l`, `jaw_r`, `max_l` and `max_r` are immune to ordinary melee damage and play a distinct impact sound.
+- Main `shell` hitboxes on the head and articulated body sections take fixed 3.0 damage points per accepted hit.
+- Vulnerable non-shell details, sensory feelers and tail parts take fixed 1.0 damage point.
+- Every model cube has an explicit damage classification. Missing classifications fail model validation.
+- Client-side selection is only a broadphase. The server independently validates reach, block occlusion and the exact nearest OBB before applying damage.
+
+The precise vanilla impact sound for jaw/maxilla hits and the final damage tuning remain subject to live gameplay review.
 
 ### Breaking free by stunning the creature
 

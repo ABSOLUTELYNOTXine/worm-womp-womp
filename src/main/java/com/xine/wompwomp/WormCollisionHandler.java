@@ -6,6 +6,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingEvent;
+import net.minecraftforge.event.entity.player.AttackEntityEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
@@ -21,6 +22,13 @@ public final class WormCollisionHandler {
     private static final double SEARCH_RADIUS = 23.0;
 
     private WormCollisionHandler() {
+    }
+
+    @SubscribeEvent
+    public static void onVanillaWormAttack(AttackEntityEvent event) {
+        if (event.getTarget() instanceof BobbitWormEntity) {
+            event.setCanceled(true);
+        }
     }
 
     @SubscribeEvent

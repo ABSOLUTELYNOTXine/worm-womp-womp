@@ -78,7 +78,42 @@ public final class WormHitboxRig {
                     || (!group.name().equals("head") && WormMotion.linkIndexForBone(group.name()) < 0)) {
                 throw new IllegalStateException("Missing shared SegmentPose mapping for " + group.name());
             }
+            validateDamageClassification(group.name(), group.bone());
         }
+        if (classifyDamage("head", "head", "shell") != DamageClass.SHELL
+                || classifyDamage("seg_03", "seg_03", "shell") != DamageClass.SHELL
+                || classifyDamage("tail", "tail", "base") != DamageClass.DETAIL
+                || classifyDamage("head", "jaw_l", "tip") != DamageClass.IMMUNE
+                || classifyDamage("head", "max_r", "max_tip") != DamageClass.IMMUNE) {
+            throw new IllegalStateException("Per-part damage routing does not match the documented shell, detail and protected jaw classes");
+        }
+    }
+
+    private static void validateDamageClassification(String segment, WormGeometry.Bone bone) {
+        for (WormGeometry.Cube cube : bone.cubes()) {
+            classifyDamage(segment, bone.name(), cube.name());
+        }
+        for (WormGeometry.Bone child : bone.children()) {
+            validateDamageClassification(segment, child);
+        }
+    }
+
+    public static DamageClass classifyDamage(String segment, String attachment, String part) {
+        if ("jaw_l".equals(attachment) || "jaw_r".equals(attachment)
+                || "max_l".equals(attachment) || "max_r".equals(attachment)) {
+            return DamageClass.IMMUNE;
+        }
+        if ("shell".equals(part)) {
+            return "tail".equals(segment) ? DamageClass.DETAIL : DamageClass.SHELL;
+        }
+        return switch (part) {
+            case "collar", "rail_l", "rail_r", "arm_a", "arm_b", "tip",
+                    "root", "inner", "max_root", "max_tip", "base", "mid", "neck" ->
+                    DamageClass.DETAIL;
+            default -> throw new IllegalStateException(
+                    "No explicit per-part damage classification for " + segment + "/" + attachment + "/" + part
+            );
+        };
     }
 
     public static void validateExternalRepulsionMath() {
@@ -220,6 +255,55 @@ public final class WormHitboxRig {
         return false;
     }
 
+    public static Optional<ExternalRepulsion> calculateExternalRepulsion(
+            List<WorldHitbox> hitboxes,
+            AABB targetBounds
+    ) {
+        Vec3 accumulated = Vec3.ZERO;
+        Vec3 strongestNormal = Vec3.ZERO;
+        double totalWeight = 0.0;
+        double deepestPenetration = 0.0;
+        int contactCount = 0;
+
+        for (WorldHitbox hitbox : hitboxes) {
+            if (!hitbox.bounds().intersects(targetBounds)) {
+                continue;
+            }
+            Optional<Penetration> penetration = hitbox.penetration(targetBounds);
+            if (penetration.isEmpty()) {
+                continue;
+            }
+
+            Penetration contact = penetration.get();
+            double weight = Math.min(0.65, contact.depth());
+            accumulated = accumulated.add(contact.normal().scale(weight));
+            totalWeight += weight;
+            contactCount++;
+            if (contact.depth() > deepestPenetration) {
+                deepestPenetration = contact.depth();
+                strongestNormal = contact.normal();
+            }
+        }
+
+        if (contactCount == 0) {
+            return Optional.empty();
+        }
+
+        Vec3 direction = accumulated.lengthSqr() > 1.0E-8
+                ? accumulated.normalize()
+                : strongestNormal;
+        double averageWeight = totalWeight / contactCount;
+        double strength = Math.min(
+                0.40,
+                deepestPenetration * 0.70 + averageWeight * 0.30 + CONTACT_EPSILON
+        );
+        return Optional.of(new ExternalRepulsion(
+                direction.scale(strength),
+                contactCount,
+                deepestPenetration
+        ));
+    }
+
     public static Optional<RayHit> raycastInteraction(
             BobbitWormEntity entity,
             Vec3 origin,
@@ -242,6 +326,8 @@ public final class WormHitboxRig {
                 closest = new RayHit(
                         hitbox.segment(),
                         hitbox.part(),
+                        hitbox.attachment(),
+                        hitbox.damageClass(),
                         value,
                         origin.add(rayDirection.scale(value))
                 );
@@ -684,7 +770,33 @@ public final class WormHitboxRig {
     private record BoneTransform(Vec3 position, Quaternionf rotation) {
     }
 
-    public record RayHit(String segment, String part, double distance, Vec3 position) {
+    public record RayHit(
+            String segment,
+            String part,
+            String attachment,
+            DamageClass damageClass,
+            double distance,
+            Vec3 position
+    ) {
+    }
+
+    public record ExternalRepulsion(Vec3 vector, int contactCount, double deepestPenetration) {
+    }
+
+    public enum DamageClass {
+        IMMUNE(0.0F),
+        SHELL(3.0F),
+        DETAIL(1.0F);
+
+        private final float damage;
+
+        DamageClass(float damage) {
+            this.damage = damage;
+        }
+
+        public float damage() {
+            return damage;
+        }
     }
 
     public enum VolumeType {
@@ -708,6 +820,7 @@ public final class WormHitboxRig {
         private final int partIndex;
         private final String part;
         private final String attachment;
+        private final DamageClass damageClass;
         private final PartKind kind;
         private final Vec3 compliance;
         private final VolumeType volumeType;
@@ -760,6 +873,7 @@ public final class WormHitboxRig {
             this.partIndex = partIndex;
             this.part = part;
             this.attachment = attachment;
+            this.damageClass = classifyDamage(segment, attachment, part);
             this.kind = kind;
             this.compliance = compliance;
             this.volumeType = volumeType;
@@ -810,6 +924,10 @@ public final class WormHitboxRig {
 
         public PartKind kind() {
             return kind;
+        }
+
+        public DamageClass damageClass() {
+            return damageClass;
         }
 
         public String attachment() {

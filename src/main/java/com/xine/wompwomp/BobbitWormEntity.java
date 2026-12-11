@@ -227,6 +227,27 @@ public final class BobbitWormEntity extends WaterAnimal {
         }
         this.missingFloorTicks = 0;
         double floorAnchorY = floor.anchor().y;
+        Vec3 crawlForward = this.getLookAngle();
+        crawlForward = new Vec3(crawlForward.x, 0.0, crawlForward.z);
+        if (crawlForward.lengthSqr() > 1.0E-8) {
+            crawlForward = crawlForward.normalize();
+            double currentSurface = floor.surfaceY();
+            double[] lookAheadDistances = {0.65, 1.15, 1.65};
+            for (double lookAhead : lookAheadDistances) {
+                Vec3 probe = this.position().add(crawlForward.scale(lookAhead));
+                double aheadAnchor = WormSeafloorPathfinder.findSupportAnchorY(
+                        this, probe.x, probe.z, this.getY(), 2.5
+                );
+                if (!Double.isFinite(aheadAnchor)) {
+                    continue;
+                }
+                double aheadSurface = aheadAnchor - WormSeafloorPathfinder.CRAWL_CLEARANCE_HEIGHT;
+                if (aheadSurface > currentSurface
+                        && WormSeafloorPathfinder.canTraverseSurfaceChange(currentSurface, aheadSurface)) {
+                    floorAnchorY = Math.max(floorAnchorY, aheadAnchor);
+                }
+            }
+        }
 
         if (this.swimPathFollower == null) {
             if (this.stateTicks > 0) {

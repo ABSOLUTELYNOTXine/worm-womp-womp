@@ -540,8 +540,8 @@ public final class ModelValidationMain {
                 3.8,
                 0.5
         );
-        if (Math.abs(supported.y - 3.988) > 1.0E-8
-                || Math.abs(supportedHalfBlend.y - 3.994) > 1.0E-8
+        if (Math.abs(supported.y - 4.0) > 1.0E-8
+                || Math.abs(supportedHalfBlend.y - 4.0) > 1.0E-8
                 || blendedOut.distanceTo(new Vec3(0.0, 4.0, 0.0)) > 1.0E-8) {
             throw new IllegalStateException("Floor support must converge gradually and respect the crawl blend");
         }
@@ -565,53 +565,46 @@ public final class ModelValidationMain {
                 throw new IllegalStateException("Terrain support broke a shell link: " + length);
             }
         }
-        if (supportedNodes[supportedNodes.length - 1].y
-                >= 2.0 - 0.05) {
-            throw new IllegalStateException("Seafloor support failed to lower the articulated shell");
+        if (supportedNodes[supportedNodes.length - 1].y < 2.0 - 1.0E-8) {
+            throw new IllegalStateException("One-way seafloor support pulled the articulated shell downward");
         }
     }
 
     private static void validateCrawlVerticalHold() {
         double anchorY = 64.0;
-        for (double offset : new double[]{-1.5, -0.75, 0.75, 1.5}) {
-            double y = anchorY + offset;
-            double maxStep = 0.0;
-            for (int tick = 0; tick < 160; tick++) {
-                double velocity = WormCrawlController.verticalHoldVelocity(y, anchorY);
-                maxStep = Math.max(maxStep, Math.abs(velocity));
-                double remainingError = anchorY - y;
-                if (Math.abs(remainingError) > 0.001
-                        && ((remainingError > 0.0 && velocity <= 0.0)
-                        || (remainingError < 0.0 && velocity >= 0.0))) {
-                    throw new IllegalStateException("Floor hold must always correct toward the seafloor");
-                }
-                y += velocity;
+        double y = anchorY - 1.5;
+        double maximumUpwardStep = 0.0;
+        for (int tick = 0; tick < 160; tick++) {
+            double velocity = WormCrawlController.verticalHoldVelocity(y, anchorY);
+            if (velocity < 0.0 || velocity > WormCrawlController.maximumVerticalSpeed() + 1.0E-9) {
+                throw new IllegalStateException("Crawling root must never receive a downward velocity");
             }
-            if (Math.abs(y - anchorY) > 0.002
-                    || maxStep > WormCrawlController.maximumVerticalSpeed() + 1.0E-9) {
-                throw new IllegalStateException("Crawl root did not settle at the floor anchor: " + y);
+            maximumUpwardStep = Math.max(maximumUpwardStep, velocity);
+            y += velocity;
+        }
+        if (Math.abs(y - anchorY) > 0.002
+                || maximumUpwardStep > WormCrawlController.maximumVerticalSpeed() + 1.0E-9) {
+            throw new IllegalStateException("Crawl root did not rise to its floor anchor: " + y);
+        }
+
+        for (double aboveOffset : new double[]{0.05, 0.55, 1.5, 3.0}) {
+            double currentY = anchorY + aboveOffset;
+            if (WormCrawlController.verticalHoldVelocity(currentY, anchorY) != 0.0) {
+                throw new IllegalStateException("Crawl root must not swim downward toward a lower floor point");
             }
         }
-        if (WormCrawlController.verticalHoldVelocity(65.0, 64.0) >= 0.0
-                || WormCrawlController.verticalHoldVelocity(63.0, 64.0) <= 0.0
-                || WormCrawlController.verticalHoldVelocity(64.0, 64.0) != 0.0) {
-            throw new IllegalStateException("Floor hold failed to cancel upward drift or preserve anchor contact");
+        if (WormCrawlController.verticalHoldVelocity(63.0, 64.0) <= 0.0
+                || WormCrawlController.verticalHoldVelocity(64.0, 64.0) != 0.0
+                || WormCrawlController.verticalHoldVelocity(64.2, Double.NaN) != 0.0) {
+            throw new IllegalStateException("Floor hold failed to rise, hold, or handle a missing floor");
         }
     }
 
     private static void validateCrawlingBlockContactRouting() {
-        Vec3 upward = new Vec3(0.0, 1.0, 0.0);
-        Vec3 sideways = new Vec3(1.0, 0.0, 0.0);
-        Vec3 downward = new Vec3(0.0, -1.0, 0.0);
-        if (!WormHitboxRig.shouldIgnoreCrawlingFloorContact(true, 1, false, upward)
-                || WormHitboxRig.shouldIgnoreCrawlingFloorContact(true, 0, false, upward)
-                || WormHitboxRig.shouldIgnoreCrawlingFloorContact(true, 1, true, upward)
-                || WormHitboxRig.shouldIgnoreCrawlingFloorContact(false, 1, false, upward)
-                || WormHitboxRig.shouldIgnoreCrawlingFloorContact(true, 1, false, sideways)
-                || WormHitboxRig.shouldIgnoreCrawlingFloorContact(true, 1, false, downward)
-                || WormHitboxRig.shouldIgnoreCrawlingFloorContact(true, 1, false, new Vec3(0.5, 0.5, 0.0))) {
+        if (WormHitboxRig.shouldResolveBlockContacts(true)
+                || !WormHitboxRig.shouldResolveBlockContacts(false)) {
             throw new IllegalStateException(
-                    "Crawling may ignore only upward floor pushes on rigid body segments, never head, wall or ceiling contacts"
+                    "Block collision must be fully disabled while crawling and restored while swimming"
             );
         }
     }
@@ -655,10 +648,11 @@ public final class ModelValidationMain {
             projected = WormShellPhysics.applyFloorSupport(projected, 3.8, 1.0);
         }
         Vec3 blendedProjection = WormShellPhysics.applyFloorSupport(belowFloor, 3.8, 0.5);
+        Vec3 aboveLowerFloor = WormShellPhysics.applyFloorSupport(new Vec3(0.0, 4.0, 0.0), 3.8, 1.0);
         if (projected.y < 3.8 - 1.0E-8
                 || blendedProjection.y <= belowFloor.y
-                || WormShellPhysics.applyFloorSupport(new Vec3(0.0, 4.0, 0.0), 3.8, 1.0).y >= 4.0) {
-            throw new IllegalStateException("Terrain support must prevent sinking and settle down slopes gradually");
+                || aboveLowerFloor.y != 4.0) {
+            throw new IllegalStateException("Terrain support must push upward out of the ground and never pull downward");
         }
     }
 

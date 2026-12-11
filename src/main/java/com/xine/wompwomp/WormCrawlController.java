@@ -12,7 +12,7 @@ public final class WormCrawlController {
         if (!Double.isFinite(currentY) || !Double.isFinite(floorAnchorY)) return 0.0;
         double error = floorAnchorY - currentY;
         if (Math.abs(error) <= VERTICAL_DEAD_ZONE) return 0.0;
-        return Math.max(-MAX_VERTICAL_SPEED, Math.min(MAX_VERTICAL_SPEED, error * VERTICAL_GAIN));
+        return Math.max(0.0, Math.min(MAX_VERTICAL_SPEED, error * VERTICAL_GAIN));
     }
 
     public static double maximumVerticalSpeed() {

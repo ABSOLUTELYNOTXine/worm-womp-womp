@@ -609,8 +609,10 @@ public final class ModelValidationMain {
         }
 
         double lead = WormCrawlController.leadFloorAnchorY(64.0, 65.0, 1.65);
+        double downwardLead = WormCrawlController.leadFloorAnchorY(64.0, 63.0, 1.65);
         double pitch = WormCrawlController.terrainPitchRadians(64.0, 65.0, 1.65);
         if (!(lead > 64.0 && lead < 65.0)
+                || downwardLead != 64.0
                 || Math.abs(pitch) > WormCrawlController.maximumTerrainPitchRadians() + 1.0E-9) {
             throw new IllegalStateException("Terrain anticipation or head pitch exceeded its smooth limit");
         }

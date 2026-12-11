@@ -95,6 +95,52 @@ public final class ChunkAwareCourse {
         return List.copyOf(plans);
     }
 
+    public static List<Plan> createCrawlPlans(
+            Vec3 position,
+            Vec3 currentHeading,
+            int preferredDirection,
+            long entitySeed,
+            int routeSequence,
+            double turnBiasDegrees,
+            double radiusScale
+    ) {
+        Vec3 forward = horizontal(currentHeading);
+        int direction = preferredDirection < 0 ? -1 : 1;
+        long chunkSalt = ((long) chunkCoordinate(position.x) << 32)
+                ^ (chunkCoordinate(position.z) & 0xFFFFFFFFL);
+        long regionalSeed = entitySeed ^ chunkSalt;
+        double bias = Math.max(-7.0, Math.min(7.0, turnBiasDegrees));
+        double primaryAngle = Math.max(18.2, Math.min(22.5,
+                18.2
+                        + sample(regionalSeed, routeSequence, 0xB7E151628AED2A6BL) * 4.3
+                        + bias * 0.12
+        ));
+        double boundedRadiusScale = Math.max(0.88, Math.min(1.14, radiusScale));
+        double baseRadius = Math.max(50.0, Math.min(56.0,
+                (50.0 + sample(regionalSeed, routeSequence, 0xC6EF372FE94F82BEL) * 6.0)
+                        * boundedRadiusScale
+        ));
+        double[] angles = {
+                primaryAngle,
+                Math.min(30.0, primaryAngle + 4.0),
+                Math.min(30.0, primaryAngle + 8.0),
+                primaryAngle,
+                Math.min(30.0, primaryAngle + 4.0),
+                Math.min(30.0, primaryAngle + 8.0)
+        };
+        int[] directions = {
+                direction, direction, direction,
+                -direction, -direction, -direction
+        };
+        double[] radiusOffsets = {0.0, -2.0, -4.0, 0.0, -2.0, -4.0};
+        List<Plan> plans = new ArrayList<>(angles.length);
+        for (int i = 0; i < angles.length; i++) {
+            double radius = Math.max(46.0, Math.min(56.0, baseRadius + radiusOffsets[i]));
+            plans.add(createPlan(position, forward, directions[i], angles[i], radius));
+        }
+        return List.copyOf(plans);
+    }
+
     private static Plan createPlan(
             Vec3 position,
             Vec3 forward,

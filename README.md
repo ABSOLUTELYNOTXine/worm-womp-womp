@@ -4,7 +4,7 @@ A deep-ocean creature project for **Minecraft 1.20.1 Forge**.
 
 The creature is a large segmented marine ambush predator. The long-term design requires fully runtime-computed body movement, accurate articulated hitboxes, physical collision response, sensory feelers, burrowing and grabbing. Authored animation clips and keyframes are strictly prohibited.
 
-## Current prototype: 0.3.18 terrain-aware crawling and obstacle recovery
+## Current prototype: 0.4.8 long-range terrain navigation and gradual detours
 
 The first prototype establishes the creature in the world as a swimming entity.
 
@@ -41,7 +41,9 @@ The first prototype establishes the creature in the world as a swimming entity.
 - The three paper-thin feeler tips render only the side facing the camera in both the base and emissive passes; the opposite side is not submitted through the near-side texture
 - The six selected tip faces receive full-bright emission with a wider exterior offset than the base surface, avoiding a second visible layer between the two sides
 - Seafloor locomotion uses a separate terrain-aware route planner and a slower crawling gait. The head follows sampled collision-shape surfaces, and each articulated body node progressively settles to the local seafloor height with link constraints re-applied after support correction
-- Crawling evaluates multiple natural and A* destination courses instead of relying on a single fallback endpoint. Two-block ledges exceed the crawl step limit and are routed around rather than treated as climbable terrain
+- Crawling evaluates six long, gentle course alternatives in either direction. Detour curves span at least 15 blocks and preserve their incoming and outgoing tangents
+- The active crawl route is re-checked every eight ticks through a 15-block look-ahead corridor. If newly obstructed, a new route is planned from the current heading before the head reaches the obstacle
+- Crawling uses a 5.0–6.8 block individual path-following look-ahead and reduced yaw/pitch acceleration to avoid late, abrupt turns. Two-block ledges exceed the crawl step limit and are routed around rather than treated as climbable terrain
 - When a floor route is exhausted, the worm searches for a collision-clear upward water escape route before using its last-resort head strike. The escape lift uses a reduced initial clearance volume so the creature can leave its floor-supported posture without immediately colliding with the seabed
 - The creature gradually rolls its dorsal side, including all three feeler groups, upward as it transitions from swimming to crawling. The roll completes in about 20 ticks and is synchronized with continuously blended shell and feeler gait waves
 - Verified rail pivots and feeler-tip pivot continuity at startup
@@ -122,3 +124,12 @@ See [PROJECT_SPEC.md](PROJECT_SPEC.md) for the full creature concept, movement r
 - If no floor route remains, the water pathfinder searches upward and forward for a collision-clear escape route. The first lift step uses head-height clearance so the creature can leave its floor-supported posture.
 - If neither navigation mode finds a route, the worm remains still unless breakable natural terrain is directly in its head strike area. It then performs three procedural recoil-and-lunge impacts, advancing block crack stages before destroying eligible blocks on impact three. The mechanic respects mobGriefing and never targets block entities or unbreakable blocks.
 - Automated checks cover bidirectional root settling, bounded slope anticipation and pitch, two-block step rejection, bilateral segment support, and the three-hit crack progression.
+
+
+## 0.4.8: long-range crawl obstacle recognition and smooth detours
+
+- Give seafloor crawling its own six-plan route family, independent of open-water roaming. The plans use 18–30 degree arcs with 46–56 block radii, preserve curve tangents, and end at least 15 blocks from the current position.
+- Check the active crawl route 15 blocks ahead every eight server ticks. Sample the terrain and full crawl-clearance envelope along the planned corridor; replan from the current heading when the corridor becomes obstructed.
+- Increase each worm's crawl path-following look-ahead from 1.55–2.20 to 5.0–6.8 blocks. Reduce crawl yaw and pitch rates and accelerations so the head and following body begin the detour gradually.
+- Expand the local seafloor A* bounds for the longer detour endpoints and increase its turn cost to favor smoother routes.
+- Add deterministic checks for 15-block route coverage, minimum detour length, gentle arc limits, preserved curve tangents, and individualized longer crawl look-ahead.

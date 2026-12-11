@@ -25,6 +25,7 @@ public final class ModelValidationMain {
         validateSmoothMovement();
         validatePathFollowing();
         validateChunkAwareCourse();
+        validateCrawlCoursePlanning();
         validateShellPhysics();
         validateCrawlShellPhysics();
         validateCrawlVerticalHold();
@@ -406,6 +407,36 @@ public final class ModelValidationMain {
         }
     }
 
+    private static void validateCrawlCoursePlanning() {
+        Vec3 position = new Vec3(8.0, 24.0, 8.0);
+        Vec3 heading = new Vec3(0.0, 0.0, 1.0);
+        List<ChunkAwareCourse.Plan> plans = ChunkAwareCourse.createCrawlPlans(
+                position, heading, 1, 0x1234ABCDL, 7, 0.0, 1.0
+        );
+        if (plans.size() < 6
+                || Math.abs(WormSeafloorPathfinder.CRAWL_OBSTACLE_LOOKAHEAD - 15.0) > 1.0E-8) {
+            throw new IllegalStateException("Crawling must evaluate a minimum fifteen-block route horizon");
+        }
+
+        for (ChunkAwareCourse.Plan plan : plans) {
+            double chord = position.distanceTo(plan.targetPosition());
+            if (plan.arcDegrees() < 18.0 || plan.arcDegrees() > 30.0
+                    || plan.radius() < 46.0 || plan.radius() > 56.0
+                    || chord < 15.0 || chord > 30.0) {
+                throw new IllegalStateException(
+                        "Crawl detours must use long, gentle arcs beyond the obstacle recognition range"
+                );
+            }
+            List<Vec3> curve = ChunkAwareCourse.createCurve(position, heading, plan);
+            Vec3 firstTangent = curve.get(1).subtract(curve.get(0)).normalize();
+            Vec3 lastTangent = curve.get(curve.size() - 1)
+                    .subtract(curve.get(curve.size() - 2)).normalize();
+            if (firstTangent.dot(heading) < 0.995 || lastTangent.dot(plan.endHeading()) < 0.995) {
+                throw new IllegalStateException("Long-range crawl detours must preserve smooth entry and exit tangents");
+            }
+        }
+    }
+
     private static void validateShellPhysics() {
         Vec3[] positions = new Vec3[WormMotion.NODE_COUNT];
         Vec3[] previousPositions = new Vec3[WormMotion.NODE_COUNT];
@@ -711,7 +742,7 @@ public final class ModelValidationMain {
                     || p.crawlTurnRateScale() < 0.80 || p.crawlTurnRateScale() > 1.20
                     || p.turnAccelerationScale() < 0.82 || p.turnAccelerationScale() > 1.20
                     || p.swimLookAhead() < 2.45 || p.swimLookAhead() > 3.35
-                    || p.crawlLookAhead() < 1.55 || p.crawlLookAhead() > 2.20
+                    || p.crawlLookAhead() < 5.0 || p.crawlLookAhead() > 6.8
                     || p.gaitFrequencyScale() < 0.86 || p.gaitFrequencyScale() > 1.16
                     || p.gaitAmplitudeScale() < 0.88 || p.gaitAmplitudeScale() > 1.12
                     || p.initialDelayTicks() < 0 || p.initialDelayTicks() > 36

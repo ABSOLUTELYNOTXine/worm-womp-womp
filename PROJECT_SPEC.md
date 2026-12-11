@@ -817,3 +817,12 @@ The seafloor planner tries each candidate course with its direction-aware A* fal
 The final fallback is a deliberate three-impact head strike. The creature pulls back, lunges forward, and repeats. Eligible natural terrain in the head's forward strike volume receives two progressive block-crack stages, then is destroyed on the third impact. The action respects the mobGriefing gamerule, excludes block entities and unbreakable blocks, and is only entered after both floor navigation and upward water escape fail. If there is no eligible obstacle, the worm remains still rather than pushing indefinitely.
 
 Automated validation covers symmetric root floor-following, slower downward settling, bounded terrain pitch and anticipation, bilateral segment support, rejection of two-block crawl steps, and the staged impact sequence. Natural route selection, actual obstacle traversal, the visual strike motion, and multiplayer block-break feedback still require live Minecraft testing.
+
+
+## 0.4.8: long-range crawl obstacle recognition and smooth detours
+
+Seafloor crawling uses a dedicated route family rather than reusing the sharper open-water roaming arcs. Six deterministic alternatives explore gradual bends in both directions. Their turn range is 18–30 degrees, radii are 46–56 blocks, and planned endpoints are never closer than 15 blocks to the current position. Curves preserve incoming and outgoing tangents to avoid sharp steering transitions.
+
+The active route corridor is checked up to 15 blocks ahead every eight server ticks. The scan samples actual collision-shape support, allowed surface transitions and the full crawl clearance envelope along the path. If a block or terrain change makes the planned corridor invalid, the creature selects a new route using its current heading before reaching the obstruction. The route follower uses a longer per-individual preview distance of 5.0–6.8 blocks, with lower crawl yaw and pitch response to produce gradual head turns and let the articulated body follow the detour.
+
+The seafloor A* search window is expanded for the longer endpoints and its turn cost is increased to prefer fewer direction changes. Automated checks validate plan lengths and radii, the 15-block look-ahead contract, curve tangent continuity and individualized follower preview distance. The scan's performance with multiple live entities, obstacle avoidance on irregular terrain, and actual in-game turn quality still require client testing.

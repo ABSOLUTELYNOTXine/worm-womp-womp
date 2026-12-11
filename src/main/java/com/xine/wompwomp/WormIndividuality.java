@@ -19,7 +19,7 @@ public record WormIndividuality(
                 range(uuid, 0x082EFA98EC4E6C89L, 0.80, 1.20),
                 range(uuid, 0x452821E638D01377L, 0.82, 1.20),
                 range(uuid, 0xBE5466CF34E90C6CL, 2.45, 3.35),
-                range(uuid, 0xC0AC29B7C97C50DDL, 1.55, 2.20),
+                range(uuid, 0xC0AC29B7C97C50DDL, 5.0, 6.8),
                 range(uuid, 0x3F84D5B5B5470917L, 0.86, 1.16),
                 range(uuid, 0x9216D5D98979FB1BL, 0.88, 1.12),
                 range(uuid, 0xD1310BA698DFB5ACL, 0.0, Math.PI * 2.0),

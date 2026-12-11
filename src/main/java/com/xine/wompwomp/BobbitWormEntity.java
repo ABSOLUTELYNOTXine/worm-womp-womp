@@ -102,8 +102,14 @@ public final class BobbitWormEntity extends WaterAnimal {
         if (this.crawlRouteScanTicks > 0) this.crawlRouteScanTicks--;
         if (this.obstacleBashCooldownTicks > 0) this.obstacleBashCooldownTicks--;
         this.tickSwimBehavior();
-        float targetCrawlBlend = this.swimState == SwimState.CRAWLING ? 1.0F : 0.0F;
-        this.crawlBlend = approach(this.crawlBlend, targetCrawlBlend, 0.05F);
+        boolean crawling = this.swimState == SwimState.CRAWLING;
+        if (crawling) {
+            this.crawlBlend = approach(this.crawlBlend, 1.0F, 0.05F);
+        } else {
+            this.crawlBlend = 0.0F;
+            this.pitchVelocity = 0.0F;
+            this.setXRot(0.0F);
+        }
         this.motion.tickServer(
                 this,
                 this.swimState == SwimState.SWIMMING,

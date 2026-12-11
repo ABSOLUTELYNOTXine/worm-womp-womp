@@ -216,9 +216,9 @@ The exposed seafloor crawler uses the movement and route behavior restored from 
 
 During crawling, model OBB block-contact solving remains disabled, matching 0.4.8. Floor following is handled by the original crawl controller and articulated shell support solver. Swimming retains model-derived block contacts, and living-entity collision handling continues to use the model-derived physical collision snapshot.
 
-The creature retains 80 HP. Every model cube has an explicit damage class stored on its OBB. The generic part-damage API accepts a DamageSource and a model-derived RayHit, applies 3.0 to non-tail shell sections, 1.0 to vulnerable details/feelers/tail, and protects jaw/maxilla groups. Player-side input and target selection remain separate.
+The creature retains 80 HP. Every model cube has an explicit damage class stored on its OBB. Vanilla crosshair selection uses only the union of the 45 interaction OBB bounds as a broad-phase target area. The server then raycasts the attack against the exact oriented model OBBs, applies block-occlusion and Forge reach checks, and routes damage from the nearest struck part: 3.0 to non-tail shell sections, 1.0 to vulnerable details/feelers/tail, while jaw/maxilla groups remain protected.
 
-Custom server simulation now exits when the entity is no longer alive, and failed open-water route searches advance their deterministic candidate sequence and preferred direction. Living-entity collision processing first checks each worm's immutable union hitbox bounds as a broadphase only. Actual overlap and repulsion vectors are calculated from OBB-versus-entity-hitbox SAT contacts. A bounded outward velocity impulse accompanies a block-safe positional correction. The crawler also derives segment yaw from local path tangents, banks into turns by up to 42 degrees and can pitch along terrain up to 45 degrees while keeping its feeler-bearing dorsal side toward the upper side of the terrain frame.
+Custom server simulation now exits when the entity is no longer alive, and failed open-water route searches advance their deterministic candidate sequence and preferred direction. Living-entity collision processing first checks each worm's immutable union hitbox bounds as a broadphase only. Actual overlap and repulsion vectors are calculated from OBB-versus-entity-hitbox SAT contacts. A bounded outward velocity impulse accompanies a block-safe positional correction. The crawler also derives segment yaw from local path tangents, banks into turns by up to 42 degrees and can pitch along terrain up to 45 degrees while keeping its feeler-bearing dorsal side toward the upper side of the terrain frame. Open-water swimming keeps the long body axis horizontal, handles waypoint-height differences through a separate vertical velocity controller, and keeps the dorsal side upright instead of pitching the whole body toward every vertical waypoint.
 
 ## 8. Leaving an Unusable Burrow and Searching Again
 
@@ -314,7 +314,7 @@ The exact handling of mob capture is not yet specified to the same level as play
 
 ### Body-part damage profile
 
-0.5.3 assigns an explicit damage class to every model-derived OBB. The generic damage hook accepts a DamageSource and the exact RayHit, then applies only the class belonging to that OBB. Player-side input and target selection remain separate.
+0.5.3 assigns an explicit damage class to every model-derived OBB. A player attack is intercepted on the server: the target-selection AABB is only a broad-phase envelope around the 45 model hitboxes, and the server ray-tests the exact oriented boxes, rejects hits hidden behind blocks or outside Forge entity reach, then applies only the selected OBB's damage class.
 
 - Maximum health is 80 health points (40 hearts).
 - Jaw and maxilla parts `jaw_l`, `jaw_r`, `max_l` and `max_r` are protected from ordinary impacts and play a distinct impact sound.

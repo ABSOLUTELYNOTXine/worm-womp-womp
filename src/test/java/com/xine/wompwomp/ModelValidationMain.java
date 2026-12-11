@@ -660,19 +660,26 @@ public final class ModelValidationMain {
                 || !WormHitboxRig.shouldResolveBlockContacts(false)) {
             throw new IllegalStateException("Every model OBB must retain physical block contacts while crawling and swimming");
         }
-        if (!WormHitboxRig.shouldIgnoreCrawlFloorContact(
-                        true, WormHitboxRig.PartKind.BODY, new Vec3(0.0, 1.0, 0.0))
-                || !WormHitboxRig.shouldIgnoreCrawlFloorContact(
-                        true, WormHitboxRig.PartKind.DETAIL, new Vec3(0.0, 1.0, 0.0))
-                || WormHitboxRig.shouldIgnoreCrawlFloorContact(
-                        true, WormHitboxRig.PartKind.BODY, new Vec3(1.0, 0.0, 0.0))
-                || WormHitboxRig.shouldIgnoreCrawlFloorContact(
-                        true, WormHitboxRig.PartKind.BODY, new Vec3(0.0, -1.0, 0.0))
-                || WormHitboxRig.shouldIgnoreCrawlFloorContact(
-                        true, WormHitboxRig.PartKind.FLEXIBLE, new Vec3(0.0, 1.0, 0.0))
-                || WormHitboxRig.shouldIgnoreCrawlFloorContact(
-                        false, WormHitboxRig.PartKind.BODY, new Vec3(0.0, 1.0, 0.0))) {
-            throw new IllegalStateException("Crawl may bypass only rigid underside support impulses handled by terrain support");
+
+        Vec3 belowFloor = WormCrawlController.recoverAboveFloorSupport(
+                new Vec3(2.0, 9.50, -3.0),
+                10.0
+        );
+        Vec3 aboveFloor = WormCrawlController.recoverAboveFloorSupport(
+                new Vec3(2.0, 10.25, -3.0),
+                10.0
+        );
+        Vec3 missingFloor = WormCrawlController.recoverAboveFloorSupport(
+                new Vec3(2.0, 9.50, -3.0),
+                Double.NaN
+        );
+        if (Math.abs(belowFloor.y - 9.85) > 1.0E-8
+                || belowFloor.x != 2.0 || belowFloor.z != -3.0
+                || aboveFloor.y != 10.25
+                || missingFloor.y != 9.50) {
+            throw new IllegalStateException(
+                    "Post-contact support must recover downward-displaced crawl nodes without snapping or moving unsupported nodes"
+            );
         }
     }
 

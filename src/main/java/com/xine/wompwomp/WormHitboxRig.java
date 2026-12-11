@@ -576,9 +576,6 @@ public final class WormHitboxRig {
             WorldHitbox hitbox = blockContact.hitbox();
             Penetration contact = blockContact.penetration();
             Vec3 correctionDirection = contact.normal().scale(-1.0);
-            if (shouldIgnoreCrawlFloorContact(entity.isCrawling(), hitbox.kind(), correctionDirection)) {
-                continue;
-            }
             double correction = Math.min(MAX_BLOCK_CORRECTION, contact.depth() + CONTACT_EPSILON);
             correctionsByNode.merge(
                     hitbox.contactNode(),
@@ -617,16 +614,6 @@ public final class WormHitboxRig {
 
     static boolean shouldResolveBlockContacts(boolean crawling) {
         return true;
-    }
-
-    static boolean shouldIgnoreCrawlFloorContact(
-            boolean crawling,
-            PartKind kind,
-            Vec3 correctionDirection
-    ) {
-        return crawling
-                && kind != PartKind.FLEXIBLE
-                && correctionDirection.y > 0.55;
     }
 
     private record BlockContact(WorldHitbox hitbox, Penetration penetration) {

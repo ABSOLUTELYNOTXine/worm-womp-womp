@@ -111,6 +111,41 @@ public final class WormMotion {
         return tangentVelocity.add(resolvedNormalVelocity);
     }
 
+    public void enforceCrawlFloorSupport(BobbitWormEntity entity) {
+        if (!entity.isCrawling()) {
+            return;
+        }
+        ensureInitialized(entity);
+        for (int i = 0; i < NODE_COUNT; i++) {
+            Vec3 current = i == 0 ? entity.position() : positions[i];
+            double supportAnchorY = WormSeafloorPathfinder.findSupportAnchorY(
+                    entity,
+                    current.x,
+                    current.z,
+                    current.y,
+                    3.0
+            );
+            Vec3 supported = WormCrawlController.recoverAboveFloorSupport(current, supportAnchorY);
+            double correction = supported.y - current.y;
+            if (correction <= 1.0E-8) {
+                continue;
+            }
+            if (i == 0) {
+                entity.setPos(supported.x, supported.y, supported.z);
+                positions[0] = supported;
+                previousPositions[0] = supported;
+                Vec3 velocity = entity.getDeltaMovement();
+                if (velocity.y < 0.0) {
+                    entity.setDeltaMovement(velocity.x, 0.0, velocity.z);
+                }
+            } else {
+                positions[i] = supported;
+                Vec3 previous = previousPositions[i];
+                previousPositions[i] = new Vec3(previous.x, supported.y, previous.z);
+            }
+        }
+    }
+
     public void applyFlexibleContact(
             BobbitWormEntity entity,
             String attachment,

@@ -13,6 +13,7 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
@@ -53,26 +54,18 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
             return;
         }
 
-        Quaternionf headRotation = entity.motion().headRotation(entity, partialTick);
-        Quaternionf inverseHead = new Quaternionf(headRotation).conjugate();
-        Vec3 bodyOffset = rotate(new Vec3(0.0, -55.5 / 16.0, 0.0), headRotation);
-        poseStack.pushPose();
-        poseStack.translate(bodyOffset.x, bodyOffset.y, bodyOffset.z);
-        poseStack.mulPose(headRotation);
-        poseStack.scale(1.0F / 16.0F, 1.0F / 16.0F, 1.0F / 16.0F);
-
+        int hurtOverlay = LivingEntityRenderer.getOverlayCoords(entity, partialTick);
         RenderType baseRenderType = RenderType.entityCutoutNoCull(BASE_TEXTURE);
         RenderType glowRenderType = RenderType.eyes(GLOW_TEXTURE);
-        renderBody(body, entity, partialTick, poseStack, bufferSource, packedLight, inverseHead, false);
+        renderBody(body, entity, partialTick, poseStack, bufferSource, packedLight, hurtOverlay, false);
         if (bufferSource instanceof MultiBufferSource.BufferSource batchSource) {
             batchSource.endBatch(baseRenderType);
         }
-        renderBody(body, entity, partialTick, poseStack, bufferSource, LightTexture.FULL_BRIGHT, inverseHead, true);
+        renderBody(body, entity, partialTick, poseStack, bufferSource,
+                LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, true);
         if (bufferSource instanceof MultiBufferSource.BufferSource batchSource) {
             batchSource.endBatch(glowRenderType);
         }
-
-        poseStack.popPose();
         renderDebugHitboxes(entity, partialTick, poseStack, bufferSource);
         super.render(entity, entityYaw, partialTick, poseStack, bufferSource, packedLight);
     }
@@ -145,7 +138,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
             PoseStack poseStack,
             MultiBufferSource bufferSource,
             int packedLight,
-            Quaternionf inverseHead,
+            int packedOverlay,
             boolean emissive
     ) {
         ResourceLocation texture = emissive ? GLOW_TEXTURE : BASE_TEXTURE;
@@ -153,28 +146,25 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
                 ? RenderType.eyes(texture)
                 : RenderType.entityCutoutNoCull(texture);
         VertexConsumer consumer = bufferSource.getBuffer(renderType);
+        Vec3 entityOrigin = entity.getPosition(partialTick);
 
         for (WormGeometry.Bone child : body.children()) {
             WormMotion.SegmentPose segmentPose =
                     entity.motion().poseForBone(entity, child.name(), partialTick);
-            if (segmentPose != null) {
-                Vec3 bodyOrigin = entity.getPosition(partialTick)
-                        .add(rotate(new Vec3(0.0, -55.5 / 16.0, 0.0), entity.motion().headRotation(entity, partialTick)));
-                Vec3 localOffset = rotate(segmentPose.start().subtract(bodyOrigin), inverseHead).scale(16.0);
-                Quaternionf localRotation = new Quaternionf(inverseHead).mul(segmentPose.rotation());
-
-                poseStack.pushPose();
-                poseStack.translate(localOffset.x, localOffset.y, localOffset.z);
-                poseStack.mulPose(localRotation);
-                renderBoneContents(child, entity, partialTick, poseStack, consumer, packedLight, emissive);
-                poseStack.popPose();
-            } else {
-                poseStack.pushPose();
-                translatePivot(poseStack, child.origin().subtract(body.origin()));
-                applyRotation(poseStack, child.rotation());
-                renderBoneContents(child, entity, partialTick, poseStack, consumer, packedLight, emissive);
-                poseStack.popPose();
+            if (segmentPose == null) {
+                continue;
             }
+
+            Vec3 localOffset = segmentPose.start().subtract(entityOrigin);
+            poseStack.pushPose();
+            poseStack.translate(localOffset.x, localOffset.y, localOffset.z);
+            poseStack.mulPose(segmentPose.rotation());
+            poseStack.scale(1.0F / 16.0F, 1.0F / 16.0F, 1.0F / 16.0F);
+            renderBoneContents(
+                    child, entity, partialTick, poseStack, consumer,
+                    packedLight, packedOverlay, emissive
+            );
+            poseStack.popPose();
         }
     }
 
@@ -185,6 +175,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
             PoseStack poseStack,
             VertexConsumer consumer,
             int packedLight,
+            int packedOverlay,
             boolean emissive
     ) {
         for (WormGeometry.Cube cube : bone.cubes()) {
@@ -193,7 +184,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
             translatePivot(poseStack, cubePivot);
             applyRotation(poseStack, cube.rotation());
             translatePivot(poseStack, cubePivot.scale(-1.0));
-            renderCube(cube, bone.origin(), bone.name(), poseStack, consumer, packedLight, emissive);
+            renderCube(cube, bone.origin(), bone.name(), poseStack, consumer, packedLight, packedOverlay, emissive);
             poseStack.popPose();
         }
 
@@ -211,7 +202,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
                 ));
             }
 
-            renderBoneContents(child, entity, partialTick, poseStack, consumer, packedLight, emissive);
+            renderBoneContents(child, entity, partialTick, poseStack, consumer, packedLight, packedOverlay, emissive);
             poseStack.popPose();
         }
     }
@@ -223,6 +214,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
             PoseStack poseStack,
             VertexConsumer consumer,
             int packedLight,
+            int packedOverlay,
             boolean emissive
     ) {
         Vec3 from = cube.from().subtract(boneOrigin);
@@ -239,7 +231,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
         }, new Vec3(0.0, 0.0, -1.0),
                 emissive ? WormGeometry.EMISSIVE_FACE_OFFSET_PIXELS
                         : flatZ ? WormGeometry.BASE_FLAT_FACE_OFFSET_PIXELS : 0.0,
-                poseStack, consumer, packedLight, emissive);
+                poseStack, consumer, packedLight, packedOverlay, emissive);
 
         renderFace(boneName, cube.name(), "east", cube.faces().get("east"), new Vec3[]{
                 new Vec3(to.x, to.y, from.z),
@@ -303,6 +295,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
             PoseStack poseStack,
             VertexConsumer consumer,
             int packedLight,
+            int packedOverlay,
             boolean emissive
     ) {
         if (face == null) {
@@ -349,7 +342,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
                     )
                     .color(255, 255, 255, 255)
                     .uv(uv[i][0], uv[i][1])
-                    .overlayCoords(OverlayTexture.NO_OVERLAY)
+                    .overlayCoords(emissive ? OverlayTexture.NO_OVERLAY : packedOverlay)
                     .uv2(packedLight)
                     .normal(
                             pose.normal(),
@@ -402,9 +395,5 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
         ));
     }
 
-    private static Vec3 rotate(Vec3 value, Quaternionf rotation) {
-        Vector3f vector = new Vector3f((float) value.x, (float) value.y, (float) value.z);
-        rotation.transform(vector);
-        return new Vec3(vector.x, vector.y, vector.z);
-    }
+
 }

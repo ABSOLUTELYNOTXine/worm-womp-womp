@@ -474,18 +474,28 @@ public final class ModelValidationMain {
         List<ChunkAwareCourse.Plan> plans = ChunkAwareCourse.createCrawlPlans(
                 position, heading, 1, 0x1234ABCDL, 7, 0.0, 1.0
         );
-        if (plans.size() < 6
+        if (plans.size() < 5
                 || Math.abs(WormSeafloorPathfinder.CRAWL_OBSTACLE_LOOKAHEAD - 15.0) > 1.0E-8) {
-            throw new IllegalStateException("Crawling must evaluate a minimum fifteen-block route horizon");
+            throw new IllegalStateException("Crawling must evaluate a minimum fifteen-block route horizon and retain four detours");
         }
 
-        for (ChunkAwareCourse.Plan plan : plans) {
+        ChunkAwareCourse.Plan direct = plans.get(0);
+        if (direct.direction() != 0
+                || Math.abs(direct.arcDegrees()) > 1.0E-8
+                || Math.abs(direct.radius() - 28.0) > 1.0E-8
+                || direct.targetPosition().distanceTo(position.add(heading.scale(28.0))) > 1.0E-8
+                || direct.endHeading().subtract(heading).length() > 1.0E-8) {
+            throw new IllegalStateException("The first seafloor route must be a straight 28-block course");
+        }
+
+        for (int i = 1; i < plans.size(); i++) {
+            ChunkAwareCourse.Plan plan = plans.get(i);
             double chord = position.distanceTo(plan.targetPosition());
-            if (plan.arcDegrees() < 18.0 || plan.arcDegrees() > 30.0
-                    || plan.radius() < 46.0 || plan.radius() > 56.0
-                    || chord < 15.0 || chord > 30.0) {
+            if (plan.arcDegrees() < 10.0 || plan.arcDegrees() > 20.0
+                    || plan.radius() < 24.0 || plan.radius() > 29.0
+                    || chord < 4.0 || chord > 12.0) {
                 throw new IllegalStateException(
-                        "Crawl detours must use long, gentle arcs beyond the obstacle recognition range"
+                        "Crawl detours must remain bounded alternatives after the straight route"
                 );
             }
             List<Vec3> curve = ChunkAwareCourse.createCurve(position, heading, plan);
@@ -493,7 +503,7 @@ public final class ModelValidationMain {
             Vec3 lastTangent = curve.get(curve.size() - 1)
                     .subtract(curve.get(curve.size() - 2)).normalize();
             if (firstTangent.dot(heading) < 0.995 || lastTangent.dot(plan.endHeading()) < 0.995) {
-                throw new IllegalStateException("Long-range crawl detours must preserve smooth entry and exit tangents");
+                throw new IllegalStateException("Crawl detours must preserve smooth entry and exit tangents");
             }
         }
     }

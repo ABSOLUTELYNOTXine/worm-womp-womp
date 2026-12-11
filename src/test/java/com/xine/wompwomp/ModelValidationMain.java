@@ -689,7 +689,7 @@ public final class ModelValidationMain {
         for (int tick = 0; tick < 120; tick++) {
             WormShellPhysics.advance(
                     positions, previousPositions, head, heading,
-                    true, 0.0, 0.05, tick, 0.2
+                    true, false, 0.05, tick, 0.2
             );
             for (int i = 1; i < positions.length; i++) {
                 if (Math.abs(positions[i].y - head.y) > 1.0E-8

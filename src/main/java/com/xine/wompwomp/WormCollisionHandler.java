@@ -56,8 +56,12 @@ public final class WormCollisionHandler {
 
         AABB initialBounds = target.getBoundingBox();
         for (BobbitWormEntity worm : worms) {
+            WormHitboxRig.CollisionSnapshot snapshot = worm.collisionSnapshot();
+            if (!snapshot.bounds().intersects(initialBounds)) {
+                continue;
+            }
             Map<String, FlexibleEntityContact> flexibleContacts = new HashMap<>();
-            for (WormHitboxRig.WorldHitbox hitbox : worm.collisionSnapshot().hitboxes()) {
+            for (WormHitboxRig.WorldHitbox hitbox : snapshot.hitboxes()) {
                 if (!hitbox.isFlexible() || !hitbox.bounds().intersects(initialBounds)) {
                     continue;
                 }
@@ -101,7 +105,11 @@ public final class WormCollisionHandler {
             BodyContact best = null;
 
             for (BobbitWormEntity worm : worms) {
-                for (WormHitboxRig.WorldHitbox hitbox : worm.collisionSnapshot().hitboxes()) {
+                WormHitboxRig.CollisionSnapshot snapshot = worm.collisionSnapshot();
+                if (!snapshot.bounds().intersects(targetBounds)) {
+                    continue;
+                }
+                for (WormHitboxRig.WorldHitbox hitbox : snapshot.hitboxes()) {
                     if (!hitbox.bounds().intersects(targetBounds)) {
                         continue;
                     }
@@ -148,9 +156,6 @@ public final class WormCollisionHandler {
                 }
             }
         }
-    }
-
-    private record Contact(Vec3 normal, double depth) {
     }
 
     private record FlexibleEntityContact(

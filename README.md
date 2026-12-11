@@ -4,7 +4,7 @@ A deep-ocean creature project for **Minecraft 1.20.1 Forge**.
 
 The creature is a large segmented marine ambush predator. The long-term design requires fully runtime-computed body movement, accurate articulated hitboxes, physical collision response, sensory feelers, burrowing and grabbing. Authored animation clips and keyframes are strictly prohibited.
 
-## Current prototype: 0.5.1 restored 0.4.8 seafloor movement
+## Current prototype: 0.5.2 audited movement and collision safety
 
 The first prototype establishes the creature in the world as a swimming entity.
 
@@ -88,7 +88,7 @@ gradle --no-daemon build
 
 The GitHub Actions workflow builds on `windows-2022` with Java 17 and uploads the resulting mod JAR as a workflow artifact.
 
-## Still planned after 0.5.1
+## Still planned after 0.5.2
 
 Burrowing, wall hiding, terrain modification, the dedicated Abyss biome, marine snow, detection, attacks, grabbing and passenger capture remain planned work. Seafloor crawling is now implemented as a separate exposed-terrain locomotion mode; it does not yet dig into blocks or hide beneath the seabed. The current rig exposes exact OBB overlap and ray-segment queries from the same model geometry used by the renderer. Player and living-entity separation uses the immutable server snapshot. Block-contact correction uses segment-specific compliance and velocity response. Self-collision resolves non-adjacent OBB overlap, while flexible feelers and the tail tip receive spring impulses instead of pushing living entities away as rigid obstacles. Feelers expose a server-side recent-contact signal for future aggression logic, but the aggression/attack behavior is not connected yet. The terrain planner, bilateral floor settling and staged obstacle response still need live-client tuning on stepped, sloped and enclosed underwater terrain. Vanilla crosshair selection and damage routing through individual OBBs are not yet connected. This still needs in-game and multiplayer testing and tuning.
 
@@ -149,3 +149,14 @@ See [PROJECT_SPEC.md](PROJECT_SPEC.md) for the full creature concept, movement r
 - Retain the 80 HP balance change introduced in 0.4.9.
 
 This release deliberately restores the established 0.4.8 crawl behavior rather than introducing a new movement controller.
+
+
+## 0.5.2: server tick safety and collision broadphase
+
+- Stop custom server movement and contact simulation as soon as the entity is no longer alive. Vanilla death handling remains in control of the death lifecycle.
+- On a failed open-water route search, advance the deterministic route sequence and reverse the preferred course direction. A later retry therefore explores a new plan set instead of repeating the same five candidates indefinitely.
+- Use the union bounds of each immutable collision snapshot as a broadphase check before iterating its 45 model-derived OBBs for flexible contacts and living-entity separation.
+- Remove an unused collision record.
+- Add a deterministic validation that advancing the open-water route sequence changes the generated route candidate.
+
+The 0.4.8 seafloor movement, floor-support math, crawl controller and crawl-time block-contact policy are unchanged.

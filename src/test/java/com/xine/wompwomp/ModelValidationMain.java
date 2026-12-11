@@ -405,6 +405,19 @@ public final class ModelValidationMain {
                 || repeat.endHeading().distanceTo(reverse.endHeading()) > 1.0E-8) {
             throw new IllegalStateException("Open-water course generation is not deterministic");
         }
+
+        ChunkAwareCourse.Plan retry = ChunkAwareCourse.createPlans(
+                position,
+                heading,
+                -1,
+                seed,
+                18
+        ).get(0);
+        if (retry.targetPosition().distanceTo(reverse.targetPosition()) < 0.01
+                && Math.abs(retry.arcDegrees() - reverse.arcDegrees()) < 0.01
+                && Math.abs(retry.radius() - reverse.radius()) < 0.01) {
+            throw new IllegalStateException("A failed route retry must advance to a different deterministic course plan");
+        }
     }
 
     private static void validateCrawlCoursePlanning() {

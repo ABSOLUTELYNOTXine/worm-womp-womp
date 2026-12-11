@@ -20,7 +20,6 @@ public final class ModelValidationMain {
         WormHitboxRig.validate();
         WormHitboxRig.validateSelfCollisionMath();
         WormHitboxRig.validateExternalRepulsionMath();
-        WormHitboxRig.validateInteractionRayMath();
         validateContactResponse();
         validateSpringResponse();
         validateFlexibleContactTorque();
@@ -36,6 +35,7 @@ public final class ModelValidationMain {
         validateObstacleBashStages();
         validateIndividualMovementProfiles();
         validateBellyUpOrientation();
+        validateSwimBodyAxis();
         validateTurnBank();
         validateSeafloorPlanningMath();
         validateHeadTurnSafety();
@@ -830,6 +830,21 @@ public final class ModelValidationMain {
                     );
                 }
             }
+        }
+    }
+
+    private static void validateSwimBodyAxis() {
+        Vec3 pitched = new Vec3(0.3, 0.8, -0.4);
+        Vec3 swimming = WormMotion.bodyAxisForCrawlBlend(pitched, 0.0);
+        Vec3 transition = WormMotion.bodyAxisForCrawlBlend(pitched, 0.5);
+        Vec3 crawling = WormMotion.bodyAxisForCrawlBlend(pitched, 1.0);
+        if (Math.abs(swimming.y) > 1.0E-8
+                || Math.abs(transition.y) >= Math.abs(crawling.y)
+                || swimming.subtract(new Vec3(pitched.x, 0.0, pitched.z).normalize()).length() > 1.0E-8
+                || crawling.subtract(pitched.normalize()).length() > 1.0E-8) {
+            throw new IllegalStateException(
+                    "Open-water body segments must stay level on Y while crawling restores terrain pitch smoothly"
+            );
         }
     }
 

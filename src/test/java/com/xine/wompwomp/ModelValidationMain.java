@@ -565,9 +565,8 @@ public final class ModelValidationMain {
                 throw new IllegalStateException("Terrain support broke a shell link: " + length);
             }
         }
-        if (supportedNodes[supportedNodes.length - 1].y
-                >= 2.0 - 0.05) {
-            throw new IllegalStateException("Seafloor support failed to lower the articulated shell");
+        if (supportedNodes[supportedNodes.length - 1].y < 2.0 - 1.0E-8) {
+            throw new IllegalStateException("One-way seafloor support pulled the articulated shell downward");
         }
     }
 

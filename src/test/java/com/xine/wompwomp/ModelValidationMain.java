@@ -27,6 +27,7 @@ public final class ModelValidationMain {
         validateSmoothMovement();
         validatePathFollowing();
         validateChunkAwareCourse();
+        validateStraightCrawlPlans();
         validateCrawlCoursePlanning();
         validateShellPhysics();
         validateCrawlShellPhysics();
@@ -422,6 +423,48 @@ public final class ModelValidationMain {
                 && Math.abs(retry.arcDegrees() - reverse.arcDegrees()) < 0.01
                 && Math.abs(retry.radius() - reverse.radius()) < 0.01) {
             throw new IllegalStateException("A failed route retry must advance to a different deterministic course plan");
+        }
+    }
+
+    private static void validateStraightCrawlPlans() {
+        Vec3 start = new Vec3(7.5, 63.0, -12.5);
+        Vec3 heading = new Vec3(0.6, 0.0, 0.8).normalize();
+        List<ChunkAwareCourse.Plan> plans = ChunkAwareCourse.createCrawlPlans(
+                start, heading, -1, 0x5A17L, 4, 6.0, 1.08
+        );
+        if (plans.size() < 5) {
+            throw new IllegalStateException("Crawl routing must retain alternate obstacle routes");
+        }
+
+        ChunkAwareCourse.Plan primary = plans.get(0);
+        Vec3 expectedTarget = start.add(heading.scale(28.0));
+        if (primary.direction() != 0
+                || Math.abs(primary.arcDegrees()) > 1.0E-8
+                || Math.abs(primary.radius() - 28.0) > 1.0E-8
+                || primary.targetPosition().distanceTo(expectedTarget) > 1.0E-8
+                || primary.endHeading().subtract(heading).length() > 1.0E-8) {
+            throw new IllegalStateException("The first unobstructed seafloor route must preserve a straight heading");
+        }
+
+        List<Vec3> curve = ChunkAwareCourse.createCurve(start, heading, primary);
+        for (Vec3 point : curve) {
+            Vec3 offset = point.subtract(start);
+            double along = offset.dot(heading);
+            Vec3 lateral = offset.subtract(heading.scale(along));
+            if (along < -1.0E-8 || along > 28.0 + 1.0E-8
+                    || lateral.length() > 1.0E-7
+                    || Math.abs(point.y - start.y) > 1.0E-8) {
+                throw new IllegalStateException(
+                        "An unobstructed crawl course must remain on one straight horizontal line"
+                );
+            }
+        }
+        for (int i = 1; i < plans.size(); i++) {
+            if (plans.get(i).arcDegrees() <= 0.0) {
+                throw new IllegalStateException(
+                        "Turning routes must remain available only as later obstacle alternatives"
+                );
+            }
         }
     }
 

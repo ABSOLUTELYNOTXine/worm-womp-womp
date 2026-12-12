@@ -1074,8 +1074,10 @@ public final class ModelValidationMain {
                 if (!WormGeometry.shouldRenderTipSideFace(boneName, "tip", faceName, 1.0, false)
                         || !WormGeometry.shouldRenderTipSideFace(boneName, "tip", faceName, 1.0, true)
                         || WormGeometry.shouldRenderTipSideFace(boneName, "tip", faceName, -1.0, false)
-                        || WormGeometry.shouldRenderTipSideFace(boneName, "tip", faceName, -1.0, true)) {
-                    throw new IllegalStateException("Only the camera-facing side of a thin feeler tip may be drawn");
+                        || !WormGeometry.shouldRenderTipSideFace(boneName, "tip", faceName, -1.0, true)) {
+                    throw new IllegalStateException(
+                            "The base face may be camera-filtered, but the full-bright glow pass must draw both sides"
+                    );
                 }
             }
         }

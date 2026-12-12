@@ -111,8 +111,11 @@ public final class WormCollisionHandler {
                 if (!snapshot.bounds().intersects(targetBounds)) {
                     continue;
                 }
-                Optional<WormHitboxRig.ExternalRepulsion> repulsion =
-                        WormHitboxRig.calculateExternalRepulsion(snapshot.hitboxes(), targetBounds);
+                Optional<WormHitboxRig.ExternalRepulsion> shellRepulsion =
+                        WormHitboxRig.calculateShellRepulsion(snapshot.hitboxes(), targetBounds);
+                Optional<WormHitboxRig.ExternalRepulsion> repulsion = shellRepulsion.isPresent()
+                        ? shellRepulsion
+                        : WormHitboxRig.calculateExternalRepulsion(snapshot.hitboxes(), targetBounds);
                 if (repulsion.isEmpty()) {
                     continue;
                 }

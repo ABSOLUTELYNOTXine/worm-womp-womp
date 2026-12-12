@@ -2,7 +2,7 @@
 
 > This document records the project concept, intended behavior and implementation status. Current-status sections and versioned implementation records distinguish implemented systems from planned behavior.
 
-Version numbering follows the release sequence 0.5.1 through 0.5.9, then 0.6.0. Do not create version 0.5.10.
+Version numbering follows the release sequence 0.5.1 through 0.5.9, then 0.6.0 and subsequent 0.6.x patch releases. Never create version 0.5.10.
 
 ## 1. Project Overview
 
@@ -210,7 +210,7 @@ The contact system should therefore use a lower repulsion response for the appro
 
 The exact resistance values and the final list of materials that use the reduced response will be tuned during implementation.
 
-### Current implemented status through 0.6.0
+### Current implemented status through 0.6.1
 
 The exposed seafloor crawler uses the movement and route behavior restored from 0.4.8. Crawl routing uses one consistent 1.05-block support-surface transition limit in both route evaluation and corridor smoothing. One-block changes remain terrain-following transitions; ledges of two blocks or more are rejected for alternate routing. The crawler does not preserve a permanent starting-height baseline and is not forced to return to its original surface after crossing terrain.
 
@@ -912,3 +912,16 @@ The renderer keeps the shared head-root frame and converts each synchronized seg
 The separate `bobbit_worm_glow.png` pass uses `RenderType.eyes`, `LightTexture.FULL_BRIGHT` and no overlay. Its opaque cyan mask fills the full UV area of all six north/south faces on the three feeler-tip cubes, for 292 luminous pixels instead of four tiny pixels per face. The generator and model validation enforce exact six-face coverage and reject lit pixels elsewhere.
 
 The packaged JAR version is `0.6.0`. CI validates compilation, model geometry, the full-face glow mask and resource packaging. It does not replace final visual validation in a live Minecraft client.
+
+
+## 0.6.1 implementation record: temporary invulnerability and shell collision
+
+The Bobbit Worm rejects damage from every source. Both the entity-level damage gate and the per-part damage handler are disabled, so the retained OBB ray selection cannot reduce its health or play per-part damage responses. The 80 HP attribute remains for compatibility but does not currently represent a vulnerable health pool.
+
+The six model cubes named `shell` (head and five articulated body sections) are explicit rigid collision surfaces. External living-entity collision first evaluates these six shell OBBs as a dedicated surface and uses them to displace overlapping targets. Existing non-shell and flexible collision remains available as a fallback.
+
+The self-contact solver treats each named shell OBB as a one-sided solid against hitboxes belonging to other articulated sections. The attached non-flexible hitboxes on the same segment are excluded because they share the segment transform and cannot be separated independently. Flexible appendages continue to deflect through their spring joints when touching the shell.
+
+The feeler glow pass now uses `RenderType.entityCutoutNoCullZOffset`, with `LightTexture.FULL_BRIGHT` and no overlay. It uses the same entity cutout shader family as the visible base model, and submits both sides of each thin feeler-tip face instead of filtering one side using the camera direction. The texture remains limited to the six UV regions and retains all 292 opaque cyan pixels.
+
+The packaged mod version is `0.6.1`. CI checks renderer compilation, two-sided emissive-face routing, all six shell colliders, shell-to-OBB collision selection, invulnerability code and model validation. A live-client visual check is still needed to confirm the glow is visible in-game and to tune contact strength.

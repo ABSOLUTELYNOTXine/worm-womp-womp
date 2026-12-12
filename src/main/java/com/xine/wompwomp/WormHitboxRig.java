@@ -55,8 +55,8 @@ public final class WormHitboxRig {
         if (GROUPS.size() != BODY_SECTIONS.size()) {
             throw new IllegalStateException("Expected seven model-derived hitbox groups");
         }
-        if (interactionPartCount() != 45 || physicalPartCount() != 45) {
-            throw new IllegalStateException("Expected one oriented hitbox for each of the 45 model cubes");
+        if (interactionPartCount() != 45 || physicalPartCount() != 45 || shellPartCount() != 6) {
+            throw new IllegalStateException("Expected 45 model hitboxes, including all six articulated shell colliders");
         }
         if (WormMotion.springJointCount() != 7) {
             throw new IllegalStateException("Expected six feeler joints and one flexible tail-tip joint");
@@ -140,6 +140,27 @@ public final class WormHitboxRig {
                     "External mob repulsion must use the exact OBB contact normal and remain empty outside the model hitboxes"
             );
         }
+
+        WorldHitbox detail = new WorldHitbox(
+                "seg_03", 2, 1, 1, "rail_l", "seg_03",
+                PartKind.DETAIL, new Vec3(0.1, 0.1, 0.1), VolumeType.PHYSICAL,
+                Vec3.ZERO, new Vec3(0.85, 0.40, 0.25), new Quaternionf()
+        );
+        Optional<ExternalRepulsion> shellOnly = calculateShellRepulsion(
+                List.of(oriented, detail), mobHitbox
+        );
+        Optional<ExternalRepulsion> detailOnly = calculateShellRepulsion(
+                List.of(detail), mobHitbox
+        );
+        if (shellOnly.isEmpty()
+                || shellOnly.get().contactCount() != 1
+                || shellOnly.get().vector().x <= 0.0
+                || detailOnly.isPresent()
+                || shellPartCount() != 6) {
+            throw new IllegalStateException(
+                    "All six named shell OBBs must form the dedicated external collision surface"
+            );
+        }
     }
 
     public static void validateSelfCollisionMath() {
@@ -188,12 +209,26 @@ public final class WormHitboxRig {
                 PartKind.FLEXIBLE, new Vec3(0.7, 0.7, 0.7), VolumeType.PHYSICAL,
                 Vec3.ZERO, new Vec3(0.5, 0.5, 0.5), new Quaternionf()
         );
+        WorldHitbox detailOnAnotherSection = new WorldHitbox(
+                "tail", 6, 5, 7, "rail_l", "tail",
+                PartKind.DETAIL, new Vec3(0.1, 0.1, 0.1), VolumeType.PHYSICAL,
+                new Vec3(2.0, 0.0, 0.0), new Vec3(0.4, 0.4, 0.4), new Quaternionf()
+        );
+        WorldHitbox detailOnSameSection = new WorldHitbox(
+                "head", 0, 0, 8, "rail_l", "head",
+                PartKind.DETAIL, new Vec3(0.1, 0.1, 0.1), VolumeType.PHYSICAL,
+                new Vec3(2.0, 0.0, 0.0), new Vec3(0.4, 0.4, 0.4), new Quaternionf()
+        );
         if (shouldSkipSelfPair(first, adjacentBody)
                 || shouldSkipSelfPair(feelerMid, otherFeeler)
                 || !shouldSkipSelfPair(feelerMid, feelerTip)
                 || shouldSkipSelfPair(feelerMid, first)
-                || shouldSkipSelfPair(feelerMid, overlapping)) {
-            throw new IllegalStateException("Self-collision joint exclusions or flexible-part collision rules are invalid");
+                || shouldSkipSelfPair(feelerMid, overlapping)
+                || shouldSkipSelfPair(first, detailOnAnotherSection)
+                || !shouldSkipSelfPair(first, detailOnSameSection)) {
+            throw new IllegalStateException(
+                    "Shell OBBs must repel hitboxes on other articulated sections without fighting their own attached geometry"
+            );
         }
     }
 
@@ -207,6 +242,10 @@ public final class WormHitboxRig {
 
     public static int physicalPartCount() {
         return interactionPartCount();
+    }
+
+    public static int shellPartCount() {
+        return GROUPS.stream().mapToInt(group -> countCubesNamed(group.bone(), "shell")).sum();
     }
 
     public static List<WorldHitbox> transform(BobbitWormEntity entity, float partialTick) {
@@ -302,6 +341,16 @@ public final class WormHitboxRig {
                 contactCount,
                 deepestPenetration
         ));
+    }
+
+    public static Optional<ExternalRepulsion> calculateShellRepulsion(
+            List<WorldHitbox> hitboxes,
+            AABB targetBounds
+    ) {
+        List<WorldHitbox> shellHitboxes = hitboxes.stream()
+                .filter(WorldHitbox::isShellCollider)
+                .toList();
+        return calculateExternalRepulsion(shellHitboxes, targetBounds);
     }
 
     public static Optional<RayHit> raycastInteraction(
@@ -555,7 +604,11 @@ public final class WormHitboxRig {
                     continue;
                 }
 
-                if (first.kind() == PartKind.BODY && second.kind() == PartKind.BODY) {
+                if (first.isShellCollider() && !second.isShellCollider() && !second.isFlexible()) {
+                    pushOtherSectionFromShell(entity, motion, second, overlap.normal(), overlap.depth());
+                } else if (second.isShellCollider() && !first.isShellCollider() && !first.isFlexible()) {
+                    pushOtherSectionFromShell(entity, motion, first, overlap.normal().scale(-1.0), overlap.depth());
+                } else if (first.kind() == PartKind.BODY && second.kind() == PartKind.BODY) {
                     double firstCompliance = first.directionalCompliance(overlap.normal());
                     double secondCompliance = second.directionalCompliance(overlap.normal().scale(-1.0));
                     double firstMobility = first.isRigidShell() ? 0.0 : firstCompliance;
@@ -613,7 +666,30 @@ public final class WormHitboxRig {
         }
     }
 
+    private static void pushOtherSectionFromShell(
+            BobbitWormEntity entity,
+            WormMotion motion,
+            WorldHitbox other,
+            Vec3 outward,
+            double penetrationDepth
+    ) {
+        double correction = Math.min(0.24, penetrationDepth + CONTACT_EPSILON);
+        motion.applyContact(
+                entity,
+                other.contactNode(),
+                outward.normalize().scale(correction),
+                other.directionalCompliance(outward)
+        );
+    }
+
     private static boolean shouldSkipSelfPair(WorldHitbox first, WorldHitbox second) {
+        if (first.isShellCollider() || second.isShellCollider()) {
+            if (first.isFlexible() || second.isFlexible()) {
+                return false;
+            }
+            return first.segmentIndex() == second.segmentIndex();
+        }
+
         if (first.kind() == PartKind.BODY && second.kind() == PartKind.BODY) {
             if (first.isRigidShell() && second.isRigidShell()) {
                 return first.segmentIndex() == second.segmentIndex();
@@ -781,6 +857,14 @@ public final class WormHitboxRig {
         int count = bone.cubes().size();
         for (WormGeometry.Bone child : bone.children()) {
             count += countCubes(child);
+        }
+        return count;
+    }
+
+    private static int countCubesNamed(WormGeometry.Bone bone, String name) {
+        int count = (int) bone.cubes().stream().filter(cube -> name.equals(cube.name())).count();
+        for (WormGeometry.Bone child : bone.children()) {
+            count += countCubesNamed(child, name);
         }
         return count;
     }
@@ -994,6 +1078,10 @@ public final class WormHitboxRig {
 
         public boolean isFlexible() {
             return kind == PartKind.FLEXIBLE;
+        }
+
+        public boolean isShellCollider() {
+            return "shell".equals(part);
         }
 
         public boolean isRigidShell() {

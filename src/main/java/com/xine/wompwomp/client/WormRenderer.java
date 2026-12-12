@@ -62,7 +62,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
         poseStack.scale(1.0F / 16.0F, 1.0F / 16.0F, 1.0F / 16.0F);
 
         RenderType baseRenderType = RenderType.entityCutoutNoCull(BASE_TEXTURE);
-        RenderType glowRenderType = RenderType.eyes(GLOW_TEXTURE);
+        RenderType glowRenderType = RenderType.entityCutoutNoCullZOffset(GLOW_TEXTURE);
         renderBody(body, entity, partialTick, poseStack, bufferSource,
                 packedLight, inverseHead, false);
         if (bufferSource instanceof MultiBufferSource.BufferSource batchSource) {
@@ -152,7 +152,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
     ) {
         ResourceLocation texture = emissive ? GLOW_TEXTURE : BASE_TEXTURE;
         RenderType renderType = emissive
-                ? RenderType.eyes(texture)
+                ? RenderType.entityCutoutNoCullZOffset(texture)
                 : RenderType.entityCutoutNoCull(texture);
         VertexConsumer consumer = bufferSource.getBuffer(renderType);
 
@@ -318,7 +318,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
             return;
         }
         double normalDotTowardCamera = 0.0;
-        if (WormGeometry.isEmissiveFace(boneName, cubeName, faceName)) {
+        if (!emissive && WormGeometry.isEmissiveFace(boneName, cubeName, faceName)) {
             normalDotTowardCamera = cameraFacingDot(poseStack, vertices, normal);
         }
         if (!WormGeometry.shouldRenderTipSideFace(

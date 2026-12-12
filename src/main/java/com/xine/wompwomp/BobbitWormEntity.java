@@ -829,24 +829,17 @@ public final class BobbitWormEntity extends WaterAnimal {
         return false;
     }
 
+    @Override
+    public boolean isInvulnerableTo(DamageSource source) {
+        return true;
+    }
+
+    @Override
+    public boolean hurt(DamageSource source, float amount) {
+        return false;
+    }
+
     public void receivePartDamage(DamageSource source, WormHitboxRig.RayHit hit) {
-        if (this.level().isClientSide || source == null || hit == null) {
-            return;
-        }
-        if (hit.damageClass() == WormHitboxRig.DamageClass.IMMUNE) {
-            this.level().playSound(
-                    null,
-                    hit.position().x,
-                    hit.position().y,
-                    hit.position().z,
-                    SoundEvents.SHIELD_BLOCK,
-                    SoundSource.HOSTILE,
-                    0.65F,
-                    1.25F
-            );
-            return;
-        }
-        this.hurt(source, hit.damageClass().damage());
     }
 
     @Override

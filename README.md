@@ -4,9 +4,9 @@ A deep-ocean creature project for **Minecraft 1.20.1 Forge**.
 
 The creature is a large segmented marine ambush predator. The long-term design requires fully runtime-computed body movement, accurate articulated hitboxes, physical collision response, sensory feelers, burrowing and grabbing. Authored animation clips and keyframes are strictly prohibited.
 
-## Current prototype: 0.6.2 supplied feeler glow overlay
+## Current prototype: 0.6.3 adult burrow lifecycle
 
-The 0.6.2 build keeps the 0.6.1 movement, damage and collision behavior unchanged. Its only functional change is the supplied 24-pixel feeler glow overlay.
+The 0.6.3 build retains the supplied 24-pixel feeler glow overlay from 0.6.2 and adds the first adult burrow lifecycle, a persistent 3x3 shaft, tail-first entry, two resting postures, a limited burrow ambush and night emergence.
 
 - Forge 1.20.1 with no GeckoLib or other model-animation dependency
 - Registered Bobbit Worm entity and a creative-tab spawn egg
@@ -55,6 +55,13 @@ The 0.6.2 build keeps the 0.6.1 movement, damage and collision behavior unchange
 - Verified rail pivots and feeler-tip pivot continuity at startup
 - No authored animation clips, keyframes or canned movement sequences
 
+- Adult lifecycle: swim, crawl and search the seabed, excavate a burrow, rest inside, then leave and swim away when the entrance or supporting walls become unusable.
+- The burrow is a straight 3x3 vertical shaft up to 24 layers deep. It removes one 3x3 layer every four ticks from the surface downward while the articulated body turns gradually toward vertical and backs tail-first into the opening.
+- Excavation is limited to approved sediment blocks and the natural overworld base-stone tag; ores, bedrock and other block types are rejected. A placed block using one of the same whitelisted block states cannot be distinguished from natural terrain.
+- Each adult selects either a deep hidden resting posture or a head-out posture with its maxillae and mandibles spread. A filled entrance or insufficient surrounding wall support makes the burrow unusable and triggers an exit followed by swimming relocation.
+- At night, the hidden posture can slowly extend by two or three articulated sections. The full 3x3 water column must provide at least seven blocks for a two-section extension or ten for a three-section extension; when only two fit, a three-section preference falls back to two.
+- Mandibles and maxillae retract while swimming, crawling and fully hidden. They open when the head is exposed, then the mandibles snap shut during the burrow ambush. A hidden worm can attack when a player looks into the opening; this is not yet a general chase attack outside the burrow.
+
 Use the spawn egg, or run:
 
 ```mcfunction
@@ -79,7 +86,7 @@ The committed model contains **45 cubes and 23 bone groups**, including six addi
 
 ## Version numbering
 
-Use the short release sequence **0.5.1 through 0.5.9**, then move to **0.6.0** and continue with **0.6.x** patch releases such as **0.6.2**. Do not create a 0.5.10 release.
+Use the short release sequence **0.5.1 through 0.5.9**, then move to **0.6.0** and continue with **0.6.x** patch releases such as **0.6.3**. Do not create a 0.5.10 release.
 
 ## Build
 
@@ -93,9 +100,9 @@ gradle --no-daemon build
 
 The GitHub Actions workflow builds on `windows-2022` with Java 17 and uploads the resulting mod JAR as a workflow artifact.
 
-## Still planned after 0.6.2
+## Still planned after 0.6.3
 
-Burrowing, wall hiding, terrain modification, the dedicated Abyss biome, marine snow, creature AI attacks, grabbing and passenger capture remain planned work. Seafloor crawling is now implemented as a separate exposed-terrain locomotion mode; it does not yet dig into blocks or hide beneath the seabed. The current rig exposes exact OBB overlap and ray-segment queries from the same model geometry used by the renderer. Player and living-entity separation uses the immutable server snapshot. Block-contact correction uses segment-specific compliance and velocity response. Self-collision resolves non-adjacent OBB overlap, while flexible feelers and the tail tip receive spring impulses instead of pushing living entities away as rigid obstacles. Feelers expose a server-side recent-contact signal for future aggression logic, but the aggression/attack behavior is not connected yet. The terrain planner, bilateral floor settling and staged obstacle response still need live-client tuning on stepped, sloped and enclosed underwater terrain. The terrain routing, push response and body movement still need in-game and multiplayer testing and tuning.
+The first adult burrow cycle and a basic ambush from an occupied burrow are now implemented. Still planned: the dedicated Abyss biome, marine snow, broader aggression and prey pursuit outside the burrow, full grabbing/passenger capture, and live-client tuning of burrow fit, mouth articulation and terrain behavior. The current implementation does not add juvenile worms or reproduction. The terrain planner, bilateral floor settling and staged obstacle response still need live-client tuning on stepped, sloped and enclosed underwater terrain. The terrain routing, push response, burrow transitions and body movement still need in-game and multiplayer testing. General pursuit and attack behavior while swimming or crawling outside a burrow is not connected yet.
 
 ## Project specification
 
@@ -193,3 +200,12 @@ The 0.4.8 seafloor movement, floor-support math, crawl controller and crawl-time
 - Package the exact supplied `bobbit_worm_glow.webp` overlay as a valid 512×512 PNG, retaining its 24 visible pixels in the six existing feeler-tip UV regions.
 - Keep the existing full-bright renderer and model geometry unchanged.
 - All movement, damage and collision code remains identical to 0.6.1. The experimental 0.6.2 section-local collision changes were reverted.
+
+## 0.6.3: adult burrow lifecycle and mandible poses
+
+- Add a 3x3 vertical burrow up to 24 blocks deep, excavated one layer every four ticks from the surface downward.
+- Rotate the articulated body into the shaft as it is excavated, entering tail-first with the head held at the entrance.
+- Add UUID-derived deep-hidden and head-out resting variants, persistence, entrance/support validation and exit behavior when the burrow is damaged or filled.
+- Add slow night emergence of two or three sections, constrained by a full-width water-clearance check.
+- Retract jaws and maxillae during swimming, crawling and hidden rest; expose them in visible postures and close the mandibles during the burrow strike.
+- CI #224 passed on Windows 2022 with Java 17. A live Minecraft client check is still required for the exact model fit and appendage angles.

@@ -5,7 +5,8 @@ public final class WormCrawlController {
     private static final double MAX_UPWARD_SPEED = 0.055;
     private static final double MAX_DOWNWARD_SPEED = 0.040;
     private static final double VERTICAL_DEAD_ZONE = 0.001;
-    private static final double MAX_TERRAIN_PITCH = Math.toRadians(26.0);
+    private static final double MAX_TERRAIN_PITCH = Math.toRadians(45.0);
+    private static final double MAX_ANTICIPATION_PITCH = Math.toRadians(30.0);
 
     private WormCrawlController() {
     }
@@ -29,7 +30,7 @@ public final class WormCrawlController {
         if (riseAhead <= 0.0) {
             return currentAnchorY;
         }
-        double maximumLead = Math.tan(MAX_TERRAIN_PITCH) * Math.max(0.0, lookAhead);
+        double maximumLead = Math.tan(MAX_ANTICIPATION_PITCH) * Math.max(0.0, lookAhead);
         return currentAnchorY + Math.min(riseAhead, maximumLead);
     }
 

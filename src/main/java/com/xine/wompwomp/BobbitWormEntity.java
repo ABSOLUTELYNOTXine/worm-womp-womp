@@ -3,10 +3,14 @@ package com.xine.wompwomp;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobType;
 import net.minecraft.world.entity.MoverType;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.animal.WaterAnimal;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
@@ -23,6 +27,9 @@ public final class BobbitWormEntity extends WaterAnimal {
 
     private static final double SWIM_SPEED = 0.16;
     private static final double MAX_SPEED = 0.19;
+    private static final double SWIM_VERTICAL_GAIN = 0.035;
+    private static final double MAX_SWIM_VERTICAL_SPEED = 0.055;
+    private static final double SWIM_VERTICAL_ACCELERATION = 0.006;
     private static final double CRAWL_SPEED = 0.064;
     private static final double MAX_CRAWL_SPEED = 0.082;
     private final WormMotion motion = new WormMotion();
@@ -95,8 +102,14 @@ public final class BobbitWormEntity extends WaterAnimal {
         if (this.crawlRouteScanTicks > 0) this.crawlRouteScanTicks--;
         if (this.obstacleBashCooldownTicks > 0) this.obstacleBashCooldownTicks--;
         this.tickSwimBehavior();
-        float targetCrawlBlend = this.swimState == SwimState.CRAWLING ? 1.0F : 0.0F;
-        this.crawlBlend = approach(this.crawlBlend, targetCrawlBlend, 0.05F);
+        boolean crawling = this.swimState == SwimState.CRAWLING;
+        if (crawling) {
+            this.crawlBlend = approach(this.crawlBlend, 1.0F, 0.05F);
+        } else {
+            this.crawlBlend = 0.0F;
+            this.pitchVelocity = 0.0F;
+            this.setXRot(0.0F);
+        }
         this.motion.tickServer(
                 this,
                 this.swimState == SwimState.SWIMMING,
@@ -158,9 +171,22 @@ public final class BobbitWormEntity extends WaterAnimal {
             return;
         }
 
-        Vec3 desiredHeading = this.motion.avoidSelfHeading(this, toTarget.normalize());
+        Vec3 horizontalTarget = new Vec3(toTarget.x, 0.0, toTarget.z);
+        Vec3 desiredHeading;
+        if (horizontalTarget.lengthSqr() > 1.0E-8) {
+            desiredHeading = this.motion.avoidSelfHeading(this, horizontalTarget.normalize());
+        } else {
+            Vec3 currentHeading = this.getLookAngle();
+            desiredHeading = new Vec3(currentHeading.x, 0.0, currentHeading.z);
+            if (desiredHeading.lengthSqr() < 1.0E-8) {
+                desiredHeading = new Vec3(0.0, 0.0, -1.0);
+            } else {
+                desiredHeading = desiredHeading.normalize();
+            }
+        }
         this.turnToward(desiredHeading, false);
         Vec3 heading = this.getLookAngle();
+        heading = new Vec3(heading.x, 0.0, heading.z);
         if (heading.lengthSqr() < 1.0E-8) {
             heading = desiredHeading;
         } else {
@@ -168,15 +194,28 @@ public final class BobbitWormEntity extends WaterAnimal {
         }
 
         double thrustScale = SwimSteering.forwardThrustScale(heading, desiredHeading);
-        Vec3 desiredVelocity = heading.scale(
+        Vec3 desiredHorizontalVelocity = heading.scale(
                 SWIM_SPEED * this.individuality().swimSpeedScale() * thrustScale
         );
-        Vec3 velocity = WormMotion.approachVelocity(
-                this.getDeltaMovement(),
-                desiredVelocity,
+        Vec3 horizontalVelocity = WormMotion.approachVelocity(
+                new Vec3(this.getDeltaMovement().x, 0.0, this.getDeltaMovement().z),
+                desiredHorizontalVelocity,
                 thrustScale > 0.02 ? 0.009 : 0.016
         );
-        velocity = SwimSteering.constrainVelocityToForward(velocity, heading);
+        horizontalVelocity = SwimSteering.constrainVelocityToForward(horizontalVelocity, heading);
+
+        double desiredVerticalVelocity = Mth.clamp(
+                toTarget.y * SWIM_VERTICAL_GAIN,
+                -MAX_SWIM_VERTICAL_SPEED,
+                MAX_SWIM_VERTICAL_SPEED
+        );
+        double currentVerticalVelocity = this.getDeltaMovement().y;
+        double verticalVelocity = currentVerticalVelocity + Mth.clamp(
+                desiredVerticalVelocity - currentVerticalVelocity,
+                -SWIM_VERTICAL_ACCELERATION,
+                SWIM_VERTICAL_ACCELERATION
+        );
+        Vec3 velocity = new Vec3(horizontalVelocity.x, verticalVelocity, horizontalVelocity.z);
         double maximumSwimSpeed = MAX_SPEED * this.individuality().swimSpeedScale();
         if (velocity.length() > maximumSwimSpeed) velocity = velocity.normalize().scale(maximumSwimSpeed);
 
@@ -703,14 +742,8 @@ public final class BobbitWormEntity extends WaterAnimal {
         if (direction.lengthSqr() < 1.0E-8) {
             return;
         }
-        double horizontal = Math.sqrt(direction.x * direction.x + direction.z * direction.z);
         float targetYaw = (float) (Mth.atan2(direction.z, direction.x) * (180.0 / Math.PI)) - 90.0F;
-        float targetPitch = (float) (-(Mth.atan2(direction.y, horizontal) * (180.0 / Math.PI)));
-        targetPitch = crawling
-                ? Mth.clamp(targetPitch, -26.0F, 26.0F)
-                : Mth.clamp(targetPitch, -48.0F, 48.0F);
         float yawError = Mth.wrapDegrees(targetYaw - this.getYRot());
-        float pitchError = Mth.wrapDegrees(targetPitch - this.getXRot());
 
         this.yawVelocity = WormMotion.smoothTurnVelocity(
                 this.yawVelocity,
@@ -721,17 +754,35 @@ public final class BobbitWormEntity extends WaterAnimal {
                 ),
                 (crawling ? 0.22F : 0.34F) * (float) this.individuality().turnAccelerationScale()
         );
+        this.setYRot(this.getYRot() + this.yawVelocity);
+
+        if (!crawling) {
+            this.pitchVelocity = 0.0F;
+            this.setXRot(0.0F);
+            return;
+        }
+
+        double horizontal = Math.sqrt(direction.x * direction.x + direction.z * direction.z);
+        float maximumPitch = (float) Math.toDegrees(
+                WormCrawlController.maximumTerrainPitchRadians()
+        );
+        float targetPitch = Mth.clamp(
+                (float) (-(Mth.atan2(direction.y, horizontal) * (180.0 / Math.PI))),
+                -maximumPitch,
+                maximumPitch
+        );
+        float pitchError = Mth.wrapDegrees(targetPitch - this.getXRot());
         this.pitchVelocity = WormMotion.smoothTurnVelocity(
                 this.pitchVelocity,
                 pitchError,
-                (crawling ? 3.0F : 1.45F) * (float) (
-                        crawling ? this.individuality().crawlTurnRateScale()
-                                : this.individuality().swimTurnRateScale()
-                ),
-                (crawling ? 0.30F : 0.12F) * (float) this.individuality().turnAccelerationScale()
+                3.0F * (float) this.individuality().crawlTurnRateScale(),
+                0.30F * (float) this.individuality().turnAccelerationScale()
         );
-        this.setYRot(this.getYRot() + this.yawVelocity);
-        this.setXRot(Mth.clamp(this.getXRot() + this.pitchVelocity, -48.0F, 48.0F));
+        this.setXRot(Mth.clamp(
+                this.getXRot() + this.pitchVelocity,
+                -maximumPitch,
+                maximumPitch
+        ));
     }
 
     @Override
@@ -776,6 +827,19 @@ public final class BobbitWormEntity extends WaterAnimal {
     @Override
     public boolean isPickable() {
         return false;
+    }
+
+    @Override
+    public boolean isInvulnerableTo(DamageSource source) {
+        return true;
+    }
+
+    @Override
+    public boolean hurt(DamageSource source, float amount) {
+        return false;
+    }
+
+    public void receivePartDamage(DamageSource source, WormHitboxRig.RayHit hit) {
     }
 
     @Override

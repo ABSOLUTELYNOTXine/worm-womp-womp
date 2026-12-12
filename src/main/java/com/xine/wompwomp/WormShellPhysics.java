@@ -92,6 +92,10 @@ public final class WormShellPhysics {
 
         for (int i = 1; i < positions.length; i++) {
             Vec3 current = positions[i];
+            if (swimming) {
+                current = new Vec3(current.x, head.y, current.z);
+                previousPositions[i] = new Vec3(previousPositions[i].x, head.y, previousPositions[i].z);
+            }
             Vec3 tangent = normalizeOr(positions[i - 1].subtract(current), forward);
             Vec3 referenceUp = Math.abs(tangent.y) > 0.92
                     ? new Vec3(1.0, 0.0, 0.0)
@@ -111,13 +115,13 @@ public final class WormShellPhysics {
             double envelope = 0.25 + progress * 0.75;
             double phase = tick * frequency - i * phaseSpacing + phaseOffset;
             double lateralDrive = Math.sin(phase) * baseWave * envelope;
-            double swimVertical = Math.sin(phase * 0.91 + 1.15) * baseWave * 0.18;
             double crawlVertical = Math.max(0.0, Math.sin(phase * 0.78 + 1.15)) * baseWave * 0.20;
-            double verticalDrive = lerp(swimVertical, crawlVertical, crawl) * envelope;
-            positions[i] = current
+            double verticalDrive = swimming ? 0.0 : crawlVertical * envelope;
+            Vec3 next = current
                     .add(velocity)
                     .add(lateral.scale(lateralDrive))
                     .add(vertical.scale(verticalDrive));
+            positions[i] = swimming ? new Vec3(next.x, head.y, next.z) : next;
         }
 
         double blend = clamp(crawlBlend, 0.0, 1.0);

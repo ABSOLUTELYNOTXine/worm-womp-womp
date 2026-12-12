@@ -49,8 +49,8 @@ public final class WormGeometry {
             boolean emissive
     ) {
         boolean glowTipSide = isEmissiveFace(boneName, cubeName, faceName);
-        if (emissive && !glowTipSide) {
-            return false;
+        if (emissive) {
+            return glowTipSide;
         }
         return !glowTipSide || normalDotTowardCamera > 1.0E-4;
     }

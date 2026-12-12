@@ -872,3 +872,10 @@ CI validates one-block acceptance and two-block rejection, the 45-degree pitch c
 Open-water and idle movement now use a horizontal heading at the motion-controller boundary. The shell solver projects current and previous node positions onto the head's Y plane before velocity integration and applies no vertical swimming wave. Seafloor crawling keeps the three-dimensional path direction and floor-support solver, so slope pitch remains a crawling-only behavior. This is part of the integration path, not a post-solver body-straightening pass.
 
 The renderer no longer applies a root head quaternion and then compensates every segment with its inverse. Each body section is placed from its world-space segment pose directly; the hitbox rig consumes the same segment poses. The base-texture render pass passes Minecraft's living-entity hurt overlay to every model face, restoring the normal red hurt flash. The separate emissive feeler pass intentionally remains full-bright and un-tinted.
+
+
+## 0.5.3 render and dorsal-axis correction
+
+The Blockbench model's three feeler roots are mounted on its local +X side. That is the model's dorsal side; the orientation frame must align local +X with the projected world-up direction, rather than using a diagonal +X/+Z approximation. The opposite side of the shell is the belly. Validation checks this dorsal vector on horizontal and sloped headings.
+
+Restore the shared head-root render frame for Blockbench pivots. Each articulated segment is still positioned from the synchronized SegmentPose, but its transform is converted into the root-local frame before drawing. The base pass retains the standard living-entity hurt overlay. The separate bobbit_worm_glow.png pass uses the original six UV faces at full lightmap brightness, with the 24 marked pixels set to saturated opaque cyan.

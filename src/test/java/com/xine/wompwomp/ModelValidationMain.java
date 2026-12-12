@@ -105,8 +105,8 @@ public final class ModelValidationMain {
         if (WormBurrowController.SHAFT_WIDTH != 3
                 || WormBurrowController.SHAFT_DEPTH < 21
                 || WormBurrowController.SHAFT_RADIUS != 1
-                || WormBurrowController.requiredWaterHeight(2) != 6
-                || WormBurrowController.requiredWaterHeight(3) != 9) {
+                || WormBurrowController.requiredWaterHeight(2) != 7
+                || WormBurrowController.requiredWaterHeight(3) != 10) {
             throw new IllegalStateException("The burrow must use a centered 3x3 shaft deep enough for the full body");
         }
     }

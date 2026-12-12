@@ -153,7 +153,7 @@ public final class WormBurrowController {
             return 0;
         }
         return (int) Math.ceil(
-                3.6 + (visibleSegments - 1) * WormMotion.REST_LENGTH
+                4.5 + (visibleSegments - 1) * WormMotion.REST_LENGTH
         );
     }
 

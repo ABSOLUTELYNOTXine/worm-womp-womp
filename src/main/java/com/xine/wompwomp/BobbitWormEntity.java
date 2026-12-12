@@ -1426,6 +1426,13 @@ public final class BobbitWormEntity extends WaterAnimal {
         return Math.max(target, current - maximumStep);
     }
 
+    private static double approach(double current, double target, double maximumStep) {
+        if (current < target) {
+            return Math.min(target, current + maximumStep);
+        }
+        return Math.max(target, current - maximumStep);
+    }
+
     private enum BashPhase {
         NONE,
         RETREAT,

@@ -133,10 +133,8 @@ public final class BobbitWormEntity extends WaterAnimal {
             this.tickBurrowBehavior();
         }
 
-        boolean burrowedPose = this.burrowPhase != BurrowPhase.NONE
-                && this.burrowPhase != BurrowPhase.DIGGING;
-        boolean crawling = !burrowedPose
-                && (this.swimState == SwimState.CRAWLING || this.burrowPhase == BurrowPhase.DIGGING);
+        boolean burrowedPose = this.burrowPhase != BurrowPhase.NONE;
+        boolean crawling = !burrowedPose && this.swimState == SwimState.CRAWLING;
         this.crawlBlend = crawling
                 ? approach(this.crawlBlend, 1.0F, 0.05F)
                 : 0.0F;
@@ -335,6 +333,7 @@ public final class BobbitWormEntity extends WaterAnimal {
             horizontal = new Vec3(-Math.sin(yaw), 0.0, Math.cos(yaw));
         }
         this.burrowEntryHeading = horizontal.normalize();
+        this.updateBurrowPosition();
         this.burrowPhase = BurrowPhase.DIGGING;
         this.swimState = SwimState.CRAWLING;
         this.swimTarget = null;
@@ -371,6 +370,11 @@ public final class BobbitWormEntity extends WaterAnimal {
         if (!(this.level() instanceof ServerLevel serverLevel)) {
             return;
         }
+        float targetBlend = Math.min(
+                1.0F,
+                (this.burrowDigLayer + 1.0F) / WormBurrowController.SHAFT_DEPTH
+        );
+        this.burrowEntryBlend = approach(this.burrowEntryBlend, targetBlend, 0.015F);
         if (++this.burrowPhaseTicks < 4) {
             return;
         }
@@ -389,7 +393,7 @@ public final class BobbitWormEntity extends WaterAnimal {
             this.burrowPhase = BurrowPhase.ENTERING;
             this.burrowPhaseTicks = 0;
             this.burrowTargetHeadOffset = this.burrowBaseHeadOffset;
-            this.burrowEntryBlend = 0.0F;
+            this.burrowEntryBlend = 1.0F;
         }
     }
 
@@ -653,10 +657,6 @@ public final class BobbitWormEntity extends WaterAnimal {
             tuckTarget = 0.0F;
             maxillaTarget = 0.0F;
             closeTarget = this.burrowPhaseTicks >= 5 && this.burrowPhaseTicks <= 9 ? 1.0F : 0.0F;
-        } else if (this.burrowPhase == BurrowPhase.RESTING
-                && this.burrowNightExtended) {
-            tuckTarget = 0.0F;
-            maxillaTarget = 0.0F;
         }
 
         this.jawTuckBlend = approach(this.jawTuckBlend, tuckTarget, 0.12F);
@@ -665,8 +665,7 @@ public final class BobbitWormEntity extends WaterAnimal {
     }
 
     public boolean isInBurrow() {
-        return this.burrowPhase != BurrowPhase.NONE
-                && this.burrowPhase != BurrowPhase.DIGGING;
+        return this.burrowPhase != BurrowPhase.NONE;
     }
 
     private void enterCrawling() {
@@ -1417,8 +1416,7 @@ public final class BobbitWormEntity extends WaterAnimal {
     }
 
     public boolean isCrawling() {
-        return this.burrowPhase == BurrowPhase.DIGGING
-                || (this.burrowPhase == BurrowPhase.NONE && this.swimState == SwimState.CRAWLING);
+        return this.burrowPhase == BurrowPhase.NONE && this.swimState == SwimState.CRAWLING;
     }
 
     public WormIndividuality individuality() {

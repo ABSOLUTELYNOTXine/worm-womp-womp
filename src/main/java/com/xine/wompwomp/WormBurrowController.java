@@ -26,7 +26,9 @@ public final class WormBurrowController {
     }
 
     public static boolean canDigColumn(Level level, BlockPos topBlock) {
-        if (level == null || topBlock == null || !hasWallIntegrity(level, topBlock)) {
+        if (level == null || topBlock == null
+                || topBlock.getY() - (SHAFT_DEPTH - 1) < level.getMinBuildHeight()
+                || !hasWallIntegrity(level, topBlock)) {
             return false;
         }
 
@@ -72,6 +74,16 @@ public final class WormBurrowController {
             return false;
         }
 
+        BlockPos entranceLayer = topBlock.above();
+        for (int x = -SHAFT_RADIUS; x <= SHAFT_RADIUS; x++) {
+            for (int z = -SHAFT_RADIUS; z <= SHAFT_RADIUS; z++) {
+                BlockPos position = entranceLayer.offset(x, 0, z);
+                if (!isPassable(level, position, level.getBlockState(position))) {
+                    return false;
+                }
+            }
+        }
+
         for (int depth = 0; depth < SHAFT_DEPTH; depth++) {
             BlockPos layer = topBlock.below(depth);
             for (int x = -SHAFT_RADIUS; x <= SHAFT_RADIUS; x++) {
@@ -115,9 +127,7 @@ public final class WormBurrowController {
             return false;
         }
 
-        int requiredHeight = (int) Math.ceil(
-                3.6 + (visibleSegments - 1) * WormMotion.REST_LENGTH
-        );
+        int requiredHeight = requiredWaterHeight(visibleSegments);
         int firstWaterY = topBlock.getY() + 1;
         for (int y = 0; y < requiredHeight; y++) {
             for (int x = -SHAFT_RADIUS; x <= SHAFT_RADIUS; x++) {
@@ -136,6 +146,15 @@ public final class WormBurrowController {
             }
         }
         return true;
+    }
+
+    public static int requiredWaterHeight(int visibleSegments) {
+        if (visibleSegments < 1 || visibleSegments > 3) {
+            return 0;
+        }
+        return (int) Math.ceil(
+                3.6 + (visibleSegments - 1) * WormMotion.REST_LENGTH
+        );
     }
 
     public static boolean isDiggable(BlockState state) {

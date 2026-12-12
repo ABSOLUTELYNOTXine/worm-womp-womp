@@ -210,7 +210,7 @@ The contact system should therefore use a lower repulsion response for the appro
 
 The exact resistance values and the final list of materials that use the reduced response will be tuned during implementation.
 
-### Current implemented status through 0.5.3
+### Current implemented status through 0.6.0
 
 The exposed seafloor crawler uses the movement and route behavior restored from 0.4.8. Crawl routing uses one consistent 1.05-block support-surface transition limit in both route evaluation and corridor smoothing. One-block changes remain terrain-following transitions; ledges of two blocks or more are rejected for alternate routing. The crawler does not preserve a permanent starting-height baseline and is not forced to return to its original surface after crossing terrain.
 
@@ -879,3 +879,36 @@ The renderer no longer applies a root head quaternion and then compensates every
 The Blockbench model's three feeler roots are mounted on its local +X side. That is the model's dorsal side; the orientation frame must align local +X with the projected world-up direction, rather than using a diagonal +X/+Z approximation. The opposite side of the shell is the belly. Validation checks this dorsal vector on horizontal and sloped headings.
 
 Restore the shared head-root render frame for Blockbench pivots. Each articulated segment is still positioned from the synchronized SegmentPose, but its transform is converted into the root-local frame before drawing. The base pass retains the standard living-entity hurt overlay. The separate bobbit_worm_glow.png pass uses the original six UV faces at full lightmap brightness, with the 24 marked pixels set to saturated opaque cyan.
+
+
+## 0.5.4 implementation record: exact model-part interaction
+
+The client attack path was connected to the 45 individual model-derived interaction OBBs. The client selects the nearest intersected part, while the server independently repeats the ray test, validates block occlusion and reach, and applies only that part's damage class. The parent entity remains a compact tracking anchor rather than a model-sized target.
+
+## 0.5.5 implementation record: preserve separate interaction and physical geometry
+
+The temporary player combat hook was removed so exact part selection would not be coupled to a global living-entity damage hook. The per-part interaction model, physical collision volumes and compact parent tracking bounds remain separate systems.
+
+## 0.5.6 implementation record: level swimming and articulated hitboxes
+
+Open-water movement uses a horizontal heading and keeps the root plus current and previous shell-node positions on the same Y plane during integration. The seafloor controller retains its full three-dimensional direction and terrain-support behavior. Precise part volumes remain model-derived and independent from the entity's parent AABB.
+
+## 0.5.7 implementation record: OBB targeting and terrain audit
+
+The model's physical and interaction OBBs remain per-cube volumes rather than a single merged entity box. Terrain pitch remains bounded, turn banking is constrained, and validation covers the 45 model-derived parts. The client and server use ray tests against individual OBBs rather than selecting an oversized combined target.
+
+## 0.5.8 implementation record: server-authoritative part targeting
+
+The client sends the selected model part through the registered interaction channel. The server validates the exact ray intersection, reach and block occlusion against its own current geometry before applying damage. Client selection alone cannot produce a hit. The crawl planner also prefers a straight 28-block floor route and considers detours only after the direct route is obstructed.
+
+## 0.5.9 implementation record: swimming pose and renderer refactor
+
+The shell simulation and rendered pose were refactored around synchronized motion snapshots. An intermediate renderer experiment switched to direct world-space segment transforms and added a dynamic living-entity hurt overlay. That rendering path was superseded after it produced unstable visuals and unwanted flashing. Neither the direct transform path nor the dynamic overlay is part of the 0.6.0 renderer.
+
+## 0.6.0 implementation record: stable render frame and visible emissive faces
+
+The renderer keeps the shared head-root frame and converts each synchronized segment pose into that root-local frame before drawing, preserving the Blockbench pivot hierarchy. The base-texture pass always uses `OverlayTexture.NO_OVERLAY`; it does not apply a dynamic living-entity hurt overlay to the custom model faces.
+
+The separate `bobbit_worm_glow.png` pass uses `RenderType.eyes`, `LightTexture.FULL_BRIGHT` and no overlay. Its opaque cyan mask fills the full UV area of all six north/south faces on the three feeler-tip cubes, for 292 luminous pixels instead of four tiny pixels per face. The generator and model validation enforce exact six-face coverage and reject lit pixels elsewhere.
+
+The packaged JAR version is `0.6.0`. CI validates compilation, model geometry, the full-face glow mask and resource packaging. It does not replace final visual validation in a live Minecraft client.

@@ -1086,66 +1086,13 @@ public final class ModelValidationMain {
     }
 
     private static void validateTipGlowMask(BufferedImage image) {
-        int[][] expectedPixels = {
-                {138,230, 0, 255, 255},
-                {139,230, 0, 255, 255},
-                {138,231, 0, 255, 255},
-                {139,231, 0, 255, 255},
-                {68,238, 0, 255, 255},
-                {69,238, 0, 255, 255},
-                {68,239, 0, 255, 255},
-                {69,239, 0, 255, 255},
-                {62,246, 0, 255, 255},
-                {63,246, 0, 255, 255},
-                {62,247, 0, 255, 255},
-                {63,247, 0, 255, 255},
-                {244,248, 0, 255, 255},
-                {245,248, 0, 255, 255},
-                {244,249, 0, 255, 255},
-                {245,249, 0, 255, 255},
-                {98,250, 0, 255, 255},
-                {99,250, 0, 255, 255},
-                {100,250, 0, 255, 255},
-                {101,250, 0, 255, 255},
-                {98,251, 0, 255, 255},
-                {99,251, 0, 255, 255},
-                {100,251, 0, 255, 255},
-                {101,251, 0, 255, 255}
-        };
-        int[][] expectedTipFaces = {
-                {138, 230, 140, 259}, {68, 238, 70, 267},
-                {62, 246, 64, 268}, {244, 248, 246, 270},
-                {98, 250, 100, 272}, {100, 250, 102, 272}
-        };
-        int totalLitPixels = 0;
-
-        for (int[] pixel : expectedPixels) {
-            int actual = image.getRGB(pixel[0], pixel[1]);
-            int expected = (255 << 24) | (pixel[2] << 16) | (pixel[3] << 8) | pixel[4];
-            if (actual != expected) {
-                throw new IllegalStateException(
-                        "Full-bright cyan feeler glow pixel is missing at " + pixel[0] + "," + pixel[1]
-                );
-            }
+        if (image.getWidth() != 512 || image.getHeight() != 512) {
+            throw new IllegalStateException("The feeler glow mask must remain a 512x512 texture");
         }
 
-        for (int[] face : expectedTipFaces) {
-            int count = 0;
-            for (int y = face[1]; y < face[3]; y++) {
-                for (int x = face[0]; x < face[2]; x++) {
-                    if (((image.getRGB(x, y) >>> 24) & 0xFF) > 0) {
-                        count++;
-                    }
-                }
-            }
-            if (count != 4) {
-                throw new IllegalStateException(
-                        "Each original tip UV face must contain exactly four luminous pixels; found " + count
-                );
-            }
-        }
-
+        boolean[][] expectedMask = new boolean[image.getHeight()][image.getWidth()];
         String[] tipBones = {"feel_1_tip", "feel_2_tip", "feel_3_tip"};
+        int expectedPixelCount = 0;
 
         for (String boneName : tipBones) {
             WormGeometry.Bone tip = WormGeometry.findBone(boneName);
@@ -1164,38 +1111,47 @@ public final class ModelValidationMain {
                 int maxU = (int) Math.ceil(Math.max(face.u1(), face.u2()));
                 int minV = (int) Math.floor(Math.min(face.v1(), face.v2()));
                 int maxV = (int) Math.ceil(Math.max(face.v1(), face.v2()));
-                int faceLitPixels = 0;
+
+                if (minU < 0 || minV < 0 || maxU > image.getWidth() || maxV > image.getHeight()) {
+                    throw new IllegalStateException("Glow UV face exceeds the texture bounds");
+                }
 
                 for (int y = minV; y < maxV; y++) {
                     for (int x = minU; x < maxU; x++) {
-                        if (((image.getRGB(x, y) >>> 24) & 0xFF) > 0) {
-                            faceLitPixels++;
+                        if (!expectedMask[y][x]) {
+                            expectedMask[y][x] = true;
+                            expectedPixelCount++;
+                        }
+                        if (image.getRGB(x, y) != 0xFF00FFFF) {
+                            throw new IllegalStateException(
+                                    boneName + " " + faceName
+                                            + " is missing full-bright cyan glow at " + x + "," + y
+                            );
                         }
                     }
                 }
-
-                if (faceLitPixels != 4) {
-                    throw new IllegalStateException(
-                            boneName + " " + faceName + " must contain exactly four luminous pixels, found "
-                                    + faceLitPixels
-                    );
-                }
-                totalLitPixels += faceLitPixels;
             }
         }
 
         int imageLitPixels = 0;
         for (int y = 0; y < image.getHeight(); y++) {
             for (int x = 0; x < image.getWidth(); x++) {
-                if (((image.getRGB(x, y) >>> 24) & 0xFF) > 0) {
+                int pixel = image.getRGB(x, y);
+                if (expectedMask[y][x]) {
+                    if (pixel != 0xFF00FFFF) {
+                        throw new IllegalStateException("A selected feeler UV pixel is not opaque cyan");
+                    }
                     imageLitPixels++;
+                } else if ((pixel >>> 24) != 0) {
+                    throw new IllegalStateException("The glow mask contains light outside the six feeler-tip faces");
                 }
             }
         }
-        if (imageLitPixels != 24 || totalLitPixels != 24) {
+
+        if (expectedPixelCount != 292 || imageLitPixels != 292) {
             throw new IllegalStateException(
-                    "Glow mask must contain only the four-pixel marks on each side of all three tips; found "
-                            + imageLitPixels + " luminous pixels"
+                    "Glow mask must fully cover the six feeler-tip UV faces; found "
+                            + imageLitPixels + " lit pixels"
             );
         }
     }

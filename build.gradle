@@ -52,8 +52,8 @@ tasks.register("generateFeelerGlowMask") {
             image.setRGB(x, y, (255 << 24) | (red << 16) | (green << 8) | blue)
             count++
         }
-        if (count != 24) {
-            throw new GradleException("Expected 24 feeler glow pixels, found " + count)
+        if (count != 292) {
+            throw new GradleException("Expected 292 full-face feeler glow pixels, found " + count)
         }
 
         def output = generatedGlowMaskFile.get().asFile

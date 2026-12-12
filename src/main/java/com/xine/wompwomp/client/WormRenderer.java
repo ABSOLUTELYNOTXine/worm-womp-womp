@@ -13,7 +13,6 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
-import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
@@ -62,16 +61,15 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
         poseStack.mulPose(headRotation);
         poseStack.scale(1.0F / 16.0F, 1.0F / 16.0F, 1.0F / 16.0F);
 
-        int hurtOverlay = LivingEntityRenderer.getOverlayCoords(entity, partialTick);
         RenderType baseRenderType = RenderType.entityCutoutNoCull(BASE_TEXTURE);
         RenderType glowRenderType = RenderType.eyes(GLOW_TEXTURE);
         renderBody(body, entity, partialTick, poseStack, bufferSource,
-                packedLight, hurtOverlay, inverseHead, false);
+                packedLight, inverseHead, false);
         if (bufferSource instanceof MultiBufferSource.BufferSource batchSource) {
             batchSource.endBatch(baseRenderType);
         }
         renderBody(body, entity, partialTick, poseStack, bufferSource,
-                LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, inverseHead, true);
+                LightTexture.FULL_BRIGHT, inverseHead, true);
         if (bufferSource instanceof MultiBufferSource.BufferSource batchSource) {
             batchSource.endBatch(glowRenderType);
         }
@@ -149,7 +147,6 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
             PoseStack poseStack,
             MultiBufferSource bufferSource,
             int packedLight,
-            int packedOverlay,
             Quaternionf inverseHead,
             boolean emissive
     ) {
@@ -174,7 +171,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
                 poseStack.mulPose(localRotation);
                 renderBoneContents(
                         child, entity, partialTick, poseStack, consumer,
-                        packedLight, packedOverlay, emissive
+                        packedLight, emissive
                 );
                 poseStack.popPose();
             } else {
@@ -183,7 +180,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
                 applyRotation(poseStack, child.rotation());
                 renderBoneContents(
                         child, entity, partialTick, poseStack, consumer,
-                        packedLight, packedOverlay, emissive
+                        packedLight, emissive
                 );
                 poseStack.popPose();
             }
@@ -197,7 +194,6 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
             PoseStack poseStack,
             VertexConsumer consumer,
             int packedLight,
-            int packedOverlay,
             boolean emissive
     ) {
         for (WormGeometry.Cube cube : bone.cubes()) {
@@ -206,7 +202,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
             translatePivot(poseStack, cubePivot);
             applyRotation(poseStack, cube.rotation());
             translatePivot(poseStack, cubePivot.scale(-1.0));
-            renderCube(cube, bone.origin(), bone.name(), poseStack, consumer, packedLight, packedOverlay, emissive);
+            renderCube(cube, bone.origin(), bone.name(), poseStack, consumer, packedLight, emissive);
             poseStack.popPose();
         }
 
@@ -224,7 +220,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
                 ));
             }
 
-            renderBoneContents(child, entity, partialTick, poseStack, consumer, packedLight, packedOverlay, emissive);
+            renderBoneContents(child, entity, partialTick, poseStack, consumer, packedLight, emissive);
             poseStack.popPose();
         }
     }
@@ -236,7 +232,6 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
             PoseStack poseStack,
             VertexConsumer consumer,
             int packedLight,
-            int packedOverlay,
             boolean emissive
     ) {
         Vec3 from = cube.from().subtract(boneOrigin);
@@ -253,7 +248,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
         }, new Vec3(0.0, 0.0, -1.0),
                 emissive ? WormGeometry.EMISSIVE_FACE_OFFSET_PIXELS
                         : flatZ ? WormGeometry.BASE_FLAT_FACE_OFFSET_PIXELS : 0.0,
-                poseStack, consumer, packedLight, packedOverlay, emissive);
+                poseStack, consumer, packedLight, emissive);
 
         renderFace(boneName, cube.name(), "east", cube.faces().get("east"), new Vec3[]{
                 new Vec3(to.x, to.y, from.z),
@@ -263,7 +258,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
         }, new Vec3(1.0, 0.0, 0.0),
                 emissive ? WormGeometry.EMISSIVE_FACE_OFFSET_PIXELS
                         : flatX ? WormGeometry.BASE_FLAT_FACE_OFFSET_PIXELS : 0.0,
-                poseStack, consumer, packedLight, packedOverlay, emissive);
+                poseStack, consumer, packedLight, emissive);
 
         renderFace(boneName, cube.name(), "south", cube.faces().get("south"), new Vec3[]{
                 new Vec3(from.x, to.y, to.z),
@@ -273,7 +268,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
         }, new Vec3(0.0, 0.0, 1.0),
                 emissive ? WormGeometry.EMISSIVE_FACE_OFFSET_PIXELS
                         : flatZ ? WormGeometry.BASE_FLAT_FACE_OFFSET_PIXELS : 0.0,
-                poseStack, consumer, packedLight, packedOverlay, emissive);
+                poseStack, consumer, packedLight, emissive);
 
         renderFace(boneName, cube.name(), "west", cube.faces().get("west"), new Vec3[]{
                 new Vec3(from.x, to.y, to.z),
@@ -283,7 +278,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
         }, new Vec3(-1.0, 0.0, 0.0),
                 emissive ? WormGeometry.EMISSIVE_FACE_OFFSET_PIXELS
                         : flatX ? WormGeometry.BASE_FLAT_FACE_OFFSET_PIXELS : 0.0,
-                poseStack, consumer, packedLight, packedOverlay, emissive);
+                poseStack, consumer, packedLight, emissive);
 
         renderFace(boneName, cube.name(), "up", cube.faces().get("up"), new Vec3[]{
                 new Vec3(from.x, to.y, from.z),
@@ -293,7 +288,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
         }, new Vec3(0.0, 1.0, 0.0),
                 emissive ? WormGeometry.EMISSIVE_FACE_OFFSET_PIXELS
                         : flatY ? WormGeometry.BASE_FLAT_FACE_OFFSET_PIXELS : 0.0,
-                poseStack, consumer, packedLight, packedOverlay, emissive);
+                poseStack, consumer, packedLight, emissive);
 
         renderFace(boneName, cube.name(), "down", cube.faces().get("down"), new Vec3[]{
                 new Vec3(from.x, from.y, to.z),
@@ -303,7 +298,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
         }, new Vec3(0.0, -1.0, 0.0),
                 emissive ? WormGeometry.EMISSIVE_FACE_OFFSET_PIXELS
                         : flatY ? WormGeometry.BASE_FLAT_FACE_OFFSET_PIXELS : 0.0,
-                poseStack, consumer, packedLight, packedOverlay, emissive);
+                poseStack, consumer, packedLight, emissive);
     }
 
     private void renderFace(
@@ -317,7 +312,6 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
             PoseStack poseStack,
             VertexConsumer consumer,
             int packedLight,
-            int packedOverlay,
             boolean emissive
     ) {
         if (face == null) {
@@ -364,7 +358,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
                     )
                     .color(255, 255, 255, 255)
                     .uv(uv[i][0], uv[i][1])
-                    .overlayCoords(emissive ? OverlayTexture.NO_OVERLAY : packedOverlay)
+                    .overlayCoords(OverlayTexture.NO_OVERLAY)
                     .uv2(packedLight)
                     .normal(
                             pose.normal(),

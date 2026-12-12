@@ -4,9 +4,9 @@ A deep-ocean creature project for **Minecraft 1.20.1 Forge**.
 
 The creature is a large segmented marine ambush predator. The long-term design requires fully runtime-computed body movement, accurate articulated hitboxes, physical collision response, sensory feelers, burrowing and grabbing. Authored animation clips and keyframes are strictly prohibited.
 
-## Current prototype: 0.5.3 terrain traversal, body banking and per-part damage
+## Current prototype: 0.6.0 integrated movement, per-part damage and native rendering
 
-The first prototype establishes the creature in the world as a swimming entity.
+The 0.6.0 build consolidates procedural swimming, seafloor crawling, per-part interaction and native rendering.
 
 - Forge 1.20.1 with no GeckoLib or other model-animation dependency
 - Registered Bobbit Worm entity and a creative-tab spawn egg
@@ -39,7 +39,7 @@ The first prototype establishes the creature in the world as a swimming entity.
 - The head orientation and spring angles are interpolated from server motion snapshots on clients
 - One immutable model-derived server collision snapshot per tick is reused for living-entity contacts; block and self-contact use the same OBB/SAT transforms
 - F3+B draws exact oriented model-part hitboxes: green for main body, amber for details and orange for flexible appendages
-- The supplied base texture replaces the previous entity texture. The supplied `bobbit_worm_glow.png` is generated from the exact 24 visible pixel coordinates in `src/main/glow/bobbit_worm_glowmask.pixels`; every marked pixel is opaque, saturated cyan. Its full-bright pass is restricted to the six marked north/south faces on the three feeler tips and places the glow outside each matching base face
+- The supplied base texture replaces the previous entity texture. The supplied `bobbit_worm_glow.png` is generated from the complete UV areas of all six selected feeler-tip faces in `src/main/glow/bobbit_worm_glowmask.pixels`; all 292 marked pixels are opaque, saturated cyan. Its full-bright pass is restricted to the six marked north/south faces on the three feeler tips and places the glow outside each matching base face
 - No child PartEntity objects or per-part entity IDs
 - A 0.01×0.01 no-physics parent tracking anchor; model OBBs are the custom collision geometry
 - A dedicated 64-block render-distance check, independent of the tiny tracking AABB
@@ -67,7 +67,7 @@ All creature movement must be calculated live at runtime. No authored animation 
 
 The finished creature must have accurate per-part interaction hitboxes **and** separate physical collision volumes that follow the procedural body. One large entity AABB is not sufficient.
 
-The model loader, renderer, procedural transform system and collision rig are project-owned. No external model-animation or rendering library is used. Segment transforms are rendered relative to the shared head-root frame, preserving the model's Blockbench pivot hierarchy. The base-texture pass uses Minecraft's living-entity hurt overlay for the normal red damage flash; the separate bobbit_worm_glow.png pass uses the six tip faces, full-bright light and saturated cyan pixels. The entity keeps its compact 0.01×0.01 tracking anchor and is not exposed as one oversized target box. The client checks attack input against the 45 individual oriented model hitboxes; if one exact OBB is intersected, the server repeats that ray test, checks block occlusion and reach, and applies only the struck part's damage class. Physical collision continues to use the separate per-cube volumes, grouped by their owning articulated section. F3+B shows the exact model-derived OBBs. Every model cube has an explicit damage class. The model collision rig retains exact per-cube OBB ray and overlap queries; these are separate from the parent's compact tracking bounds. Main shell sections take 3.0 damage, vulnerable details and appendages take 1.0, and jaw/maxilla groups are protected from ordinary impacts.
+The model loader, renderer, procedural transform system and collision rig are project-owned. No external model-animation or rendering library is used. Segment transforms are rendered relative to the shared head-root frame, preserving the model's Blockbench pivot hierarchy. The base-texture pass uses no dynamic living-entity overlay on the custom geometry, avoiding the unwanted white flashing; the separate bobbit_worm_glow.png pass covers all six feeler-tip UV faces with full-bright saturated cyan. The entity keeps its compact 0.01×0.01 tracking anchor and is not exposed as one oversized target box. The client checks attack input against the 45 individual oriented model hitboxes; if one exact OBB is intersected, the server repeats that ray test, checks block occlusion and reach, and applies only the struck part's damage class. Physical collision continues to use the separate per-cube volumes, grouped by their owning articulated section. F3+B shows the exact model-derived OBBs. Every model cube has an explicit damage class. The model collision rig retains exact per-cube OBB ray and overlap queries; these are separate from the parent's compact tracking bounds. Main shell sections take 3.0 damage, vulnerable details and appendages take 1.0, and jaw/maxilla groups are protected from ordinary impacts.
 
 ## Model and textures
 
@@ -93,7 +93,7 @@ gradle --no-daemon build
 
 The GitHub Actions workflow builds on `windows-2022` with Java 17 and uploads the resulting mod JAR as a workflow artifact.
 
-## Still planned after 0.5.3
+## Still planned after 0.6.0
 
 Burrowing, wall hiding, terrain modification, the dedicated Abyss biome, marine snow, creature AI attacks, grabbing and passenger capture remain planned work. Seafloor crawling is now implemented as a separate exposed-terrain locomotion mode; it does not yet dig into blocks or hide beneath the seabed. The current rig exposes exact OBB overlap and ray-segment queries from the same model geometry used by the renderer. Player and living-entity separation uses the immutable server snapshot. Block-contact correction uses segment-specific compliance and velocity response. Self-collision resolves non-adjacent OBB overlap, while flexible feelers and the tail tip receive spring impulses instead of pushing living entities away as rigid obstacles. Feelers expose a server-side recent-contact signal for future aggression logic, but the aggression/attack behavior is not connected yet. The terrain planner, bilateral floor settling and staged obstacle response still need live-client tuning on stepped, sloped and enclosed underwater terrain. The terrain routing, push response and body movement still need in-game and multiplayer testing and tuning.
 

@@ -12,6 +12,7 @@ public final class WormMotion {
     private static final double CONTACT_RESTITUTION = 0.025;
     private static final double MAX_TURN_BANK_ANGLE = Math.toRadians(42.0);
     private static final double TURN_BANK_GAIN = 1.10;
+    private static final Vec3 MODEL_DORSAL_AXIS = new Vec3(1.0, 0.0, 0.0);
 
     private final Vec3[] positions = new Vec3[NODE_COUNT];
     private final Vec3[] previousPositions = new Vec3[NODE_COUNT];
@@ -712,7 +713,7 @@ public final class WormMotion {
     }
 
     public static Vec3 dorsalDirection(Vec3 forward, double blend) {
-        return rotate(new Vec3(0.84654718, 0.00000000, 0.53231370), bellyUpRotation(forward, blend));
+        return rotate(MODEL_DORSAL_AXIS, bellyUpRotation(forward, blend));
     }
 
     public static Quaternionf rotationFromForward(Vec3 forward) {
@@ -732,8 +733,7 @@ public final class WormMotion {
         }
         desiredUp = desiredUp.normalize();
 
-        Vec3 modelDorsalAxis = new Vec3(0.84654718, 0.0, 0.53231370);
-        Vec3 currentUp = rotate(modelDorsalAxis, alignment);
+        Vec3 currentUp = rotate(MODEL_DORSAL_AXIS, alignment);
         currentUp = currentUp.subtract(safe.scale(currentUp.dot(safe)));
         if (currentUp.lengthSqr() < 1.0E-8) {
             return alignment;

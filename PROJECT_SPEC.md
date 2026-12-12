@@ -2,7 +2,7 @@
 
 > This document records the project concept, intended behavior and implementation status. Current-status sections and versioned implementation records distinguish implemented systems from planned behavior.
 
-Version numbering follows the release sequence 0.5.1 through 0.5.9, then 0.6.0. Do not create version 0.5.10.
+Version numbering follows the release sequence 0.5.1 through 0.5.9, then 0.6.0 and subsequent 0.6.x patch releases. Never create version 0.5.10.
 
 ## 1. Project Overview
 
@@ -210,15 +210,15 @@ The contact system should therefore use a lower repulsion response for the appro
 
 The exact resistance values and the final list of materials that use the reduced response will be tuned during implementation.
 
-### Current implemented status through 0.5.2
+### Current implemented status through 0.6.2
 
-The exposed seafloor crawler uses the movement and route behavior restored from 0.4.8. Crawl routing evaluates the local change between adjacent sampled support surfaces: normal one-block changes remain traversable, while a direct two-block ledge is rejected and the route planner searches for another path. The crawler does not preserve a permanent starting-height baseline and is not forced to return to its original surface after crossing terrain.
+The exposed seafloor crawler uses the movement and route behavior restored from 0.4.8. Crawl routing uses one consistent 1.05-block support-surface transition limit in both route evaluation and corridor smoothing. One-block changes remain terrain-following transitions; ledges of two blocks or more are rejected for alternate routing. The crawler does not preserve a permanent starting-height baseline and is not forced to return to its original surface after crossing terrain.
 
 During crawling, model OBB block-contact solving remains disabled, matching 0.4.8. Floor following is handled by the original crawl controller and articulated shell support solver. Swimming retains model-derived block contacts, and living-entity collision handling continues to use the model-derived physical collision snapshot.
 
-The creature's maximum-health attribute remains set to 80 HP. Player attack targeting and per-part damage routing remain separate future gameplay work.
+The creature retains 80 HP. Every model cube has an explicit damage class stored on its OBB. The parent entity keeps its compact 0.01×0.01 tracking anchor and is not exposed as one merged target box. The client tests the attack ray against the 45 individual interaction OBBs; the server repeats the exact ray test, checks block occlusion and reach, and applies only the struck part's damage class. Physical OBBs remain separate from interaction OBBs.
 
-Custom server simulation now exits when the entity is no longer alive, and failed open-water route searches advance their deterministic candidate sequence and preferred direction. Living-entity collision processing first checks each worm's immutable union hitbox bounds before examining individual OBBs. These changes do not alter the restored 0.4.8 seafloor controller or terrain-support behavior.
+Custom server simulation now exits when the entity is no longer alive, and failed open-water route searches advance their deterministic candidate sequence and preferred direction. Living-entity collision processing first checks each worm's immutable union hitbox bounds as a broadphase only. Actual overlap and repulsion vectors are calculated from OBB-versus-entity-hitbox SAT contacts. A bounded outward velocity impulse accompanies a block-safe positional correction. The crawler also derives segment yaw from local path tangents, banks into turns by up to 42 degrees and can pitch along terrain up to 45 degrees while keeping its feeler-bearing dorsal side toward the upper side of the terrain frame. Open-water swimming keeps the long body axis horizontal, handles waypoint-height differences through a separate vertical velocity controller, and keeps the dorsal side upright instead of pitching the whole body toward every vertical waypoint.
 
 ## 8. Leaving an Unusable Burrow and Searching Again
 
@@ -312,18 +312,17 @@ The intended result is similar in principle to the passenger handling used by Cr
 The exact handling of mob capture is not yet specified to the same level as player capture.
 
 
-### Body-part damage proposal
+### Body-part damage profile
 
-The intended future damage model is recorded here for later gameplay work. Damage should be routed through model-derived per-part hitboxes, with one confirmed hit resolving to one part rather than multiplying damage across neighbouring OBBs.
+0.5.3 assigns an explicit damage class to every model-derived OBB. The parent entity retains its compact tracking anchor rather than an oversized merged target box. Per-cube OBB definitions remain separate model-space interaction and physical volumes.
 
-The initial proposal remains:
-- 80 health points (40 hearts) as the creature's maximum health. This health value is already implemented.
-- Jaw and maxilla parts `jaw_l`, `jaw_r`, `max_l` and `max_r` are intended to be immune to ordinary damage and play a distinct impact sound.
-- Main `shell` hitboxes on the head and articulated body sections are intended to take fixed 3.0 damage points per accepted hit.
-- Vulnerable non-shell details, sensory feelers and tail parts are intended to take fixed 1.0 damage point.
-- Every model cube should eventually receive an explicit damage classification, with no implicit damage fallback.
-- Player attack targeting and damage routing through exact OBBs remain unimplemented gameplay work.
+- Maximum health is 80 health points (40 hearts).
+- Jaw and maxilla parts `jaw_l`, `jaw_r`, `max_l` and `max_r` are protected from ordinary impacts and play a distinct impact sound.
+- Main `shell` hitboxes on the head and articulated body sections have a fixed 3.0 damage value.
+- Vulnerable non-shell details, sensory feelers and tail parts have a fixed 1.0 damage value.
+- Missing damage classifications fail model validation, so new model cubes cannot silently inherit a default value.
 
+The precise vanilla impact sound for jaw/maxilla hits and final damage tuning remain subject to live gameplay review.
 ### Breaking free by stunning the creature
 
 A successful grab must be interruptible. The player cannot dismount by pressing Shift, but the creature can be forced to release its captive when it receives enough qualifying damage during the grab / hauling state.
@@ -616,7 +615,7 @@ These are genuine unresolved implementation details. They should remain open unt
 
 ---
 
-**Current implementation status (0.3.14 native procedural prototype):** GeckoLib has been removed from the build, runtime metadata and source tree. The creature is rendered directly from the packaged Blockbench source by a project-owned renderer, including a selective full-bright emissive pass that does not write to the depth buffer and draws only the camera-facing side of the six intended feeler-tip faces, with matching back-side suppression in the base pass. Flat Blockbench planes are rendered as separated two-sided surfaces, and zero-area faces are skipped. The root Entity remains a 0.01×0.01, no-physics tracking anchor. The previous 45 child PartEntity approach has been removed. A server-safe, model-derived collision rig now groups the 45 Blockbench cubes into seven articulated section groups. Each group obtains one shared SegmentPose (start, end and rotation) from the procedural node simulation. The renderer, hitbox transform and client debug overlay all consume that same pose. The rig computes world-space OBBs per model cube, uses their enclosing AABBs only for broad-phase candidate search, and uses OBB-vs-AABB SAT for narrow-phase contact. The server produces one immutable collision snapshot after each simulation tick; entity collision queries reuse that snapshot rather than recomputing hitbox positions during each correction pass. F3+B displays the custom OBBs in green for body pieces and amber for detail pieces. The head turns toward its navigation target before forward translation, so the head leads movement and the body trails through its existing inertial pose simulation. The 0.3.12 search controller uses chunk coordinates as geometric world-space information, including at negative coordinates, but does not constrain the head to a single chunk. Long cubic courses can cross multiple chunk borders, and the local A* fallback searches a bounded movement window that is independent of chunk boundaries. When the seafloor comes within reach, a dedicated terrain planner samples block collision-shape surfaces, rejects routes without water and body clearance, and follows floor contours with slope-aware A* fallback. Crawl speed is reduced, the head tracks the local floor height, and each articulated shell node receives a gradual support correction toward its sampled floor anchor. A synchronized crawl blend progressively rotates the dorsal side toward world-up so the three feeler groups face the water surface; the shell wave and feeler spring targets use a distinct procedural crawl gait. The crawl mode returns to swimming after losing the floor instead of remaining in a stale grounded state. Ordinary open-water courses now turn roughly 36–52 degrees along 18–26 block-radius arcs. This makes turns more decisive while keeping the course continuous across chunk borders. Chunk position contributes to deterministic route variation, while water and head-clearance checks remain the actual movement constraints. Course direction and route sequence are saved in NBT, with compatibility for older patrol-direction data. The separate 95-degree physical anti-fold guard remains independent of navigation. The first head-shell link retains a separate 95-degree physical anti-fold safety limit rather than using it to choose the navigation direction. The 0.3.4 shell motion is handled by a dedicated position-based solver. It integrates node inertia and a progressive swimming wave, then iteratively projects link lengths and a soft anti-fold bend constraint. It has no global heading-aligned force that pulls the shell into a straight line. This solver is limited to the six shell nodes; the independent feeler and tail spring joints remain separate and unchanged. Node state is synchronized every tick. Living-entity collision treats each `shell` OBB as a block-like rigid surface: the target receives the full separation correction and the worm does not receive the previous counter-displacement from that shell contact. Feelers are no longer exempt from contact against the shell on their owning section. The feeler spring constants and impulse transfer were softened so mid and tip joints yield more readily and propagate deflection down the appendage. Swimming plans local 3D A* routes through water cells with head-volume clearance checks and smoothed waypoints; the bounded horizontal search window crosses chunk borders instead of being tied to the head's current chunk. Vanilla crosshair selection and damage routing through individual OBBs are not yet connected. Burrowing, wall attachment, attacks, grabbing, passenger capture, multiplayer stability and visual correctness in a live client remain unverified or not yet implemented. CI success and in-game testing must be recorded separately.
+**Current implementation status (0.3.14 native procedural prototype):** GeckoLib has been removed from the build, runtime metadata and source tree. The creature is rendered directly from the packaged Blockbench source by a project-owned renderer, including a selective full-bright emissive pass that does not write to the depth buffer and draws only the camera-facing side of the six intended feeler-tip faces, with matching back-side suppression in the base pass. Flat Blockbench planes are rendered as separated two-sided surfaces, and zero-area faces are skipped. The root Entity remains a 0.01×0.01, no-physics tracking anchor. The previous 45 child PartEntity approach has been removed. A server-safe, model-derived collision rig now groups the 45 Blockbench cubes into seven articulated section groups. Each group obtains one shared SegmentPose (start, end and rotation) from the procedural node simulation. The renderer, hitbox transform and client debug overlay all consume that same pose. The rig computes world-space OBBs per model cube, uses their enclosing AABBs only for broad-phase candidate search, and uses OBB-vs-AABB SAT for narrow-phase contact. The server produces one immutable collision snapshot after each simulation tick; entity collision queries reuse that snapshot rather than recomputing hitbox positions during each correction pass. F3+B displays the custom OBBs in green for body pieces and amber for detail pieces. The head turns toward its navigation target before forward translation, so the head leads movement and the body trails through its existing inertial pose simulation. The 0.3.12 search controller uses chunk coordinates as geometric world-space information, including at negative coordinates, but does not constrain the head to a single chunk. Long cubic courses can cross multiple chunk borders, and the local A* fallback searches a bounded movement window that is independent of chunk boundaries. When the seafloor comes within reach, a dedicated terrain planner samples block collision-shape surfaces, rejects routes without water and body clearance, and follows floor contours with slope-aware A* fallback. Crawl speed is reduced, the head tracks the local floor height, and each articulated shell node receives a gradual support correction toward its sampled floor anchor. A synchronized crawl blend progressively rotates the dorsal side toward world-up so the three feeler groups face the water surface; the shell wave and feeler spring targets use a distinct procedural crawl gait. The crawl mode returns to swimming after losing the floor instead of remaining in a stale grounded state. Ordinary open-water courses now turn roughly 36–52 degrees along 18–26 block-radius arcs. This makes turns more decisive while keeping the course continuous across chunk borders. Chunk position contributes to deterministic route variation, while water and head-clearance checks remain the actual movement constraints. Course direction and route sequence are saved in NBT, with compatibility for older patrol-direction data. The separate 95-degree physical anti-fold guard remains independent of navigation. The first head-shell link retains a separate 95-degree physical anti-fold safety limit rather than using it to choose the navigation direction. The 0.3.4 shell motion is handled by a dedicated position-based solver. It integrates node inertia and a progressive swimming wave, then iteratively projects link lengths and a soft anti-fold bend constraint. It has no global heading-aligned force that pulls the shell into a straight line. This solver is limited to the six shell nodes; the independent feeler and tail spring joints remain separate and unchanged. Node state is synchronized every tick. Living-entity collision treats each `shell` OBB as a block-like rigid surface: the target receives the full separation correction and the worm does not receive the previous counter-displacement from that shell contact. Feelers are no longer exempt from contact against the shell on their owning section. The feeler spring constants and impulse transfer were softened so mid and tip joints yield more readily and propagate deflection down the appendage. Swimming plans local 3D A* routes through water cells with head-volume clearance checks and smoothed waypoints; the bounded horizontal search window crosses chunk borders instead of being tied to the head's current chunk. The parent entity remains outside vanilla crosshair selection. A client input handler checks attack rays against the individual model OBBs and sends a request only after an exact part intersection; the server repeats the OBB ray test, block-occlusion and reach checks before applying the selected part's damage class. Burrowing, wall attachment, attacks, grabbing, passenger capture, multiplayer stability and visual correctness in a live client remain unverified or not yet implemented. CI success and in-game testing must be recorded separately.
 
 
 
@@ -659,7 +658,7 @@ The logical server captures one immutable collision snapshot after the body simu
 
 Swimming uses head-led steering: the head rotates toward its current navigation target, and translation follows the head's look direction with velocity damping. The existing inertial body follow and non-straight idle poses remain intact. No global straightening force or new bend constraint was added.
 
-The rig exposes OBB intersection and ray-segment query helpers. Vanilla crosshair selection and damage routing through individual OBBs remain separate gameplay work. The 0.01×0.01 parent AABB remains the tracking anchor, not the model's custom collision shape..
+The rig exposes separate OBB intersection and ray-segment queries for every model cube. Player attack input uses those ray queries directly, while the 0.01×0.01 parent AABB remains only a tracking anchor and is never enlarged to the model bounds.
 
 ### 0.3.2: compliant feelers, straightened body follow and water navigation
 
@@ -853,3 +852,84 @@ The crawl movement, seafloor route checks, and crawl-time block-contact policy a
 The custom server tick now stops after vanilla death handling marks the entity as no longer alive. Failed open-water route searches advance the saved route sequence and reverse the preferred course direction, ensuring that subsequent attempts use a different deterministic candidate set.
 
 Living-entity collision processing rejects worm snapshots whose union bounds do not intersect the target before iterating individual model hitboxes. The detailed per-OBB SAT tests and correction behavior are unchanged. The seafloor movement, floor-support solver, and crawl-time block-contact policy remain the 0.4.8 implementation restored in 0.5.1.
+
+
+## 0.5.3 implementation record: terrain, banking, external repulsion and part damage
+
+The crawl planner now tests a straight 28-block horizontal course first and only considers turning alternatives when the direct floor path is obstructed. The crawl path smoother samples support floors across the same 2.5-block search range used by the route planner and validates adjacent surfaces with the shared 1.05-block transition threshold. This closes the previous mismatch where A* and natural-route checks allowed a one-block rise but the final corridor simplifier rejected changes above 0.85 blocks. Two-block ledges remain non-traversable and therefore use an alternate route.
+
+The crawl pitch limit is raised to 45 degrees. Head and body segment rotations are computed from the articulated path, and each local turn contributes a bounded banking angle of up to 42 degrees. The dorsal frame is checked on horizontal and 45-degree sloped headings so the three feelers stay oriented toward the upper side while the belly faces the ground.
+
+External living-entity collision aggregates per-cube OBB-versus-entity-hitbox SAT contacts into a weighted outward vector. The union model bounds are used only to skip distant pairs. Each response has a bounded position correction checked against world collision and a single bounded outward velocity impulse per target tick.
+
+The 80 HP entity retains explicit per-cube damage classifications: 3.0 for non-tail shell cubes, 1.0 for vulnerable details/appendages/tail, and immunity for jaw/maxilla groups. The model validation pass visits all cubes and fails if a damage class is missing. These classifications remain separate from the entity's compact tracking bounds.
+
+CI validates one-block acceptance and two-block rejection, the 45-degree pitch cap, belly-down alignment on slopes, bounded turn banking, exact OBB repulsion math and complete damage classification. This does not replace live Minecraft checks for climbing real block shapes, player crosshair selection, multiplayer combat or the feel of body banking.
+
+
+## 0.5.3 rendering and swimming pose refactor
+
+Open-water and idle movement now use a horizontal heading at the motion-controller boundary. The shell solver projects current and previous node positions onto the head's Y plane before velocity integration and applies no vertical swimming wave. Seafloor crawling keeps the three-dimensional path direction and floor-support solver, so slope pitch remains a crawling-only behavior. This is part of the integration path, not a post-solver body-straightening pass.
+
+The renderer no longer applies a root head quaternion and then compensates every segment with its inverse. Each body section is placed from its world-space segment pose directly; the hitbox rig consumes the same segment poses. The base-texture render pass passes Minecraft's living-entity hurt overlay to every model face, restoring the normal red hurt flash. The separate emissive feeler pass intentionally remains full-bright and un-tinted.
+
+
+## 0.5.3 render and dorsal-axis correction
+
+The Blockbench model's three feeler roots are mounted on its local +X side. That is the model's dorsal side; the orientation frame must align local +X with the projected world-up direction, rather than using a diagonal +X/+Z approximation. The opposite side of the shell is the belly. Validation checks this dorsal vector on horizontal and sloped headings.
+
+Restore the shared head-root render frame for Blockbench pivots. Each articulated segment is still positioned from the synchronized SegmentPose, but its transform is converted into the root-local frame before drawing. The base pass retains the standard living-entity hurt overlay. The separate bobbit_worm_glow.png pass uses the original six UV faces at full lightmap brightness, with the 24 marked pixels set to saturated opaque cyan.
+
+
+## 0.5.4 implementation record: exact model-part interaction
+
+The client attack path was connected to the 45 individual model-derived interaction OBBs. The client selects the nearest intersected part, while the server independently repeats the ray test, validates block occlusion and reach, and applies only that part's damage class. The parent entity remains a compact tracking anchor rather than a model-sized target.
+
+## 0.5.5 implementation record: preserve separate interaction and physical geometry
+
+The temporary player combat hook was removed so exact part selection would not be coupled to a global living-entity damage hook. The per-part interaction model, physical collision volumes and compact parent tracking bounds remain separate systems.
+
+## 0.5.6 implementation record: level swimming and articulated hitboxes
+
+Open-water movement uses a horizontal heading and keeps the root plus current and previous shell-node positions on the same Y plane during integration. The seafloor controller retains its full three-dimensional direction and terrain-support behavior. Precise part volumes remain model-derived and independent from the entity's parent AABB.
+
+## 0.5.7 implementation record: OBB targeting and terrain audit
+
+The model's physical and interaction OBBs remain per-cube volumes rather than a single merged entity box. Terrain pitch remains bounded, turn banking is constrained, and validation covers the 45 model-derived parts. The client and server use ray tests against individual OBBs rather than selecting an oversized combined target.
+
+## 0.5.8 implementation record: server-authoritative part targeting
+
+The client sends the selected model part through the registered interaction channel. The server validates the exact ray intersection, reach and block occlusion against its own current geometry before applying damage. Client selection alone cannot produce a hit. The crawl planner also prefers a straight 28-block floor route and considers detours only after the direct route is obstructed.
+
+## 0.5.9 implementation record: swimming pose and renderer refactor
+
+The shell simulation and rendered pose were refactored around synchronized motion snapshots. An intermediate renderer experiment switched to direct world-space segment transforms and added a dynamic living-entity hurt overlay. That rendering path was superseded after it produced unstable visuals and unwanted flashing. Neither the direct transform path nor the dynamic overlay is part of the 0.6.0 renderer.
+
+## 0.6.0 implementation record: stable render frame and visible emissive faces
+
+The renderer keeps the shared head-root frame and converts each synchronized segment pose into that root-local frame before drawing, preserving the Blockbench pivot hierarchy. The base-texture pass always uses `OverlayTexture.NO_OVERLAY`; it does not apply a dynamic living-entity hurt overlay to the custom model faces.
+
+The separate `bobbit_worm_glow.png` pass uses `RenderType.eyes`, `LightTexture.FULL_BRIGHT` and no overlay. Its opaque cyan mask fills the full UV area of all six north/south faces on the three feeler-tip cubes, for 292 luminous pixels instead of four tiny pixels per face. The generator and model validation enforce exact six-face coverage and reject lit pixels elsewhere.
+
+The packaged JAR version is `0.6.0`. CI validates compilation, model geometry, the full-face glow mask and resource packaging. It does not replace final visual validation in a live Minecraft client.
+
+
+## 0.6.1 implementation record: temporary invulnerability and shell collision
+
+The Bobbit Worm rejects damage from every source. Both the entity-level damage gate and the per-part damage handler are disabled, so the retained OBB ray selection cannot reduce its health or play per-part damage responses. The 80 HP attribute remains for compatibility but does not currently represent a vulnerable health pool.
+
+The six model cubes named `shell` (head and five articulated body sections) are explicit rigid collision surfaces. External living-entity collision first evaluates these six shell OBBs as a dedicated surface and uses them to displace overlapping targets. Existing non-shell and flexible collision remains available as a fallback.
+
+The self-contact solver tests individual per-cube OBB pairs and applies spring-returning translation offsets to the owning articulated sections. These section-local offsets are bounded, synchronized in motion snapshots and interpolated on clients. They remain independent even where two bones share the same shell simulation node. The attached non-flexible hitboxes on the same segment are excluded because they share the segment transform and cannot be separated independently. Flexible appendages continue to deflect through their spring joints when touching the shell.
+
+The feeler glow pass now uses `RenderType.entityCutoutNoCullZOffset`, with `LightTexture.FULL_BRIGHT` and no overlay. It uses the same entity cutout shader family as the visible base model, and submits both sides of each thin feeler-tip face instead of filtering one side using the camera direction. The exact supplied glow texture remains limited to the six UV regions and retains its 24 opaque cyan pixels.
+
+The packaged mod version is `0.6.1`. CI checks renderer compilation, two-sided emissive-face routing, all six shell colliders, shell-to-OBB collision selection, invulnerability code and model validation. A live-client visual check is still needed to confirm the glow is visible in-game and to tune contact strength.
+
+
+## 0.6.2 implementation record: supplied texture overlay and section-local OBB response
+
+The glow resource is the exact supplied 512×512 transparent overlay, not a generated mask. Its 24 opaque cyan pixels are rendered only on the six existing north/south feeler-tip UV faces. The original base texture and Blockbench geometry remain unchanged; no new model geometry is added.
+
+The articulated self-contact solver now processes individual OBB pairs rather than reducing each pair of body sections to one deepest contact. Contacts are re-evaluated after each correction. Rigid section contacts use independent per-section translation offsets with a bounded displacement, server synchronization, client interpolation and gradual return. This keeps seg_06 and tail independently movable even though both are attached to motion node 5. Flexible appendages retain spring-based contact response.
+

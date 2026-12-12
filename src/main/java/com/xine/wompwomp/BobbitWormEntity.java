@@ -168,7 +168,9 @@ public final class BobbitWormEntity extends WaterAnimal {
                     this.crawlBlend
             );
         }
-        WormHitboxRig.resolveSelfContacts(this, this.motion);
+        if (!this.isInBurrow()) {
+            WormHitboxRig.resolveSelfContacts(this, this.motion);
+        }
         WormHitboxRig.resolveBlockContacts(this, this.motion);
         this.collisionSnapshot = WormHitboxRig.scan(this);
         this.entityData.set(MOTION_SYNC, this.motion.writeSyncData(this));
@@ -307,8 +309,7 @@ public final class BobbitWormEntity extends WaterAnimal {
                 Mth.floor(floor.surfaceY() - 1.0E-3),
                 Mth.floor(floor.anchor().z)
         );
-        if (!WormBurrowController.canDigColumn(serverLevel, topBlock)
-                || !WormBurrowController.hasWaterClearance(serverLevel, topBlock, 1)) {
+        if (!WormBurrowController.canDigColumn(serverLevel, topBlock)) {
             return false;
         }
 
@@ -370,6 +371,10 @@ public final class BobbitWormEntity extends WaterAnimal {
         if (!(this.level() instanceof ServerLevel serverLevel)) {
             return;
         }
+        if (++this.burrowPhaseTicks < 4) {
+            return;
+        }
+        this.burrowPhaseTicks = 0;
         int depth = this.burrowDigLayer;
         if (!WormBurrowController.digLayer(serverLevel, this.burrowCenter, depth)) {
             this.burrowPhase = BurrowPhase.NONE;
@@ -445,15 +450,23 @@ public final class BobbitWormEntity extends WaterAnimal {
         long dayTime = this.level().getDayTime() % 24000L;
         boolean night = dayTime >= 13000L && dayTime < 23000L;
         if (night && !this.burrowNightExtended) {
-            if (WormBurrowController.hasWaterClearance(
-                    this.level(),
-                    this.burrowCenter,
-                    this.burrowNightSegments
-            )) {
+            int segments = this.burrowNightSegments;
+            if (!WormBurrowController.hasWaterClearance(this.level(), this.burrowCenter, segments)
+                    && segments == 3
+                    && WormBurrowController.hasWaterClearance(this.level(), this.burrowCenter, 2)) {
+                segments = 2;
+            }
+            if (WormBurrowController.hasWaterClearance(this.level(), this.burrowCenter, segments)) {
+                this.burrowNightSegments = segments;
                 this.burrowTargetHeadOffset = 1.2
-                        + (this.burrowNightSegments - 1) * WormMotion.REST_LENGTH;
+                        + (segments - 1) * WormMotion.REST_LENGTH;
                 this.burrowNightExtended = true;
             }
+        } else if (night && this.burrowNightExtended
+                && !WormBurrowController.hasWaterClearance(
+                        this.level(), this.burrowCenter, this.burrowNightSegments)) {
+            this.burrowTargetHeadOffset = this.burrowBaseHeadOffset;
+            this.burrowNightExtended = false;
         } else if (!night && this.burrowNightExtended) {
             this.burrowTargetHeadOffset = this.burrowBaseHeadOffset;
             this.burrowNightExtended = false;
@@ -461,7 +474,8 @@ public final class BobbitWormEntity extends WaterAnimal {
     }
 
     private LivingEntity findBurrowTarget() {
-        Vec3 mouth = this.burrowMouthPosition();
+        Vec3 mouth = this.burrowJawPosition();
+        Vec3 opening = this.burrowMouthPosition();
         AABB searchBounds = new AABB(
                 mouth.x - 4.0, mouth.y - 2.5, mouth.z - 4.0,
                 mouth.x + 4.0, mouth.y + 4.0, mouth.z + 4.0
@@ -478,10 +492,10 @@ public final class BobbitWormEntity extends WaterAnimal {
             if (distance > 20.25 || distance >= nearestDistance) {
                 continue;
             }
-            if (candidate instanceof Player player && !this.isPlayerLookingIntoBurrow(player, mouth)) {
+            if (candidate instanceof Player player && !this.isPlayerLookingIntoBurrow(player, opening)) {
                 continue;
             }
-            if (!this.hasClearViewToBurrow(candidate, mouth)) {
+            if (!this.hasClearViewToBurrow(candidate, opening)) {
                 continue;
             }
             nearest = candidate;
@@ -551,11 +565,12 @@ public final class BobbitWormEntity extends WaterAnimal {
         if (target == null || !target.isAlive()) {
             return;
         }
-        Vec3 mouth = this.burrowMouthPosition();
-        if (target.position().distanceToSqr(mouth) > 16.0) {
+        Vec3 jawPosition = this.burrowJawPosition();
+        if (target.position().distanceToSqr(jawPosition) > 16.0) {
             return;
         }
         target.hurt(this.damageSources().mobAttack(this), 6.0F);
+        Vec3 mouth = this.burrowMouthPosition();
         Vec3 pull = mouth.subtract(target.position());
         if (pull.lengthSqr() > 1.0E-6) {
             target.setDeltaMovement(target.getDeltaMovement().add(pull.normalize().scale(0.30)));
@@ -610,6 +625,10 @@ public final class BobbitWormEntity extends WaterAnimal {
                         this.burrowCenter.getY() + 1.25,
                         this.burrowCenter.getZ() + 0.5
                 );
+    }
+
+    private Vec3 burrowJawPosition() {
+        return this.position().add(this.burrowHeading().scale(3.05));
     }
 
     private Vec3 burrowHeading() {
@@ -1314,6 +1333,7 @@ public final class BobbitWormEntity extends WaterAnimal {
         tag.putBoolean("BurrowNightExtended", this.burrowNightExtended);
         tag.putDouble("BurrowHeadOffset", this.burrowHeadOffset);
         tag.putDouble("BurrowBaseHeadOffset", this.burrowBaseHeadOffset);
+        tag.putDouble("BurrowTargetHeadOffset", this.burrowTargetHeadOffset);
         tag.putFloat("BurrowEntryBlend", this.burrowEntryBlend);
         tag.putDouble("BurrowHeadingX", this.burrowEntryHeading.x);
         tag.putDouble("BurrowHeadingY", this.burrowEntryHeading.y);
@@ -1368,7 +1388,9 @@ public final class BobbitWormEntity extends WaterAnimal {
         this.burrowNightExtended = tag.getBoolean("BurrowNightExtended");
         this.burrowHeadOffset = tag.getDouble("BurrowHeadOffset");
         this.burrowBaseHeadOffset = tag.getDouble("BurrowBaseHeadOffset");
-        this.burrowTargetHeadOffset = this.burrowBaseHeadOffset;
+        this.burrowTargetHeadOffset = tag.contains("BurrowTargetHeadOffset")
+                ? tag.getDouble("BurrowTargetHeadOffset")
+                : this.burrowBaseHeadOffset;
         this.burrowEntryBlend = Math.max(0.0F, Math.min(1.0F, tag.getFloat("BurrowEntryBlend")));
         this.burrowEntryHeading = new Vec3(
                 tag.getDouble("BurrowHeadingX"),

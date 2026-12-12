@@ -2,6 +2,7 @@ package com.xine.wompwomp;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.Level;
@@ -115,7 +116,7 @@ public final class WormBurrowController {
         }
 
         int requiredHeight = (int) Math.ceil(
-                2.4 + (visibleSegments - 1) * WormMotion.REST_LENGTH
+                3.6 + (visibleSegments - 1) * WormMotion.REST_LENGTH
         );
         int firstWaterY = topBlock.getY() + 1;
         for (int y = 0; y < requiredHeight; y++) {
@@ -138,7 +139,8 @@ public final class WormBurrowController {
     }
 
     public static boolean isDiggable(BlockState state) {
-        return state.is(Blocks.SAND)
+        return state.is(BlockTags.BASE_STONE_OVERWORLD)
+                || state.is(Blocks.SAND)
                 || state.is(Blocks.RED_SAND)
                 || state.is(Blocks.GRAVEL)
                 || state.is(Blocks.CLAY)

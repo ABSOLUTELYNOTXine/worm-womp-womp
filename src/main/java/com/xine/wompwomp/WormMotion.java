@@ -112,7 +112,7 @@ public final class WormMotion {
     }
 
     public static double mandibleTuckAngle(String name, double tuckBlend, double closeBlend) {
-        double side = "jaw_l".equals(name) ? -1.0 : "jaw_r".equals(name) ? 1.0 : 0.0;
+        double side = "jaw_l".equals(name) ? 1.0 : "jaw_r".equals(name) ? -1.0 : 0.0;
         if (side == 0.0) {
             return 0.0;
         }
@@ -122,7 +122,7 @@ public final class WormMotion {
     }
 
     public static double maxillaTuckAngle(String name, double tuckBlend) {
-        double side = "max_l".equals(name) ? -1.0 : "max_r".equals(name) ? 1.0 : 0.0;
+        double side = "max_l".equals(name) ? 1.0 : "max_r".equals(name) ? -1.0 : 0.0;
         return side * Math.toRadians(52.0) * clampBlend((float) tuckBlend);
     }
 

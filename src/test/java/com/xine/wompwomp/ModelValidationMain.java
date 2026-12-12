@@ -117,11 +117,11 @@ public final class ModelValidationMain {
         double maxillaLeft = WormMotion.maxillaTuckAngle("max_l", 1.0);
         double maxillaRight = WormMotion.maxillaTuckAngle("max_r", 1.0);
 
-        if (leftTucked >= 0.0 || rightTucked <= 0.0
+        if (leftTucked <= 0.0 || rightTucked >= 0.0
                 || Math.abs(leftTucked + rightTucked) > 1.0E-8
-                || leftBiting >= 0.0 || rightBiting <= 0.0
+                || leftBiting <= 0.0 || rightBiting >= 0.0
                 || Math.abs(leftBiting + rightBiting) > 1.0E-8
-                || maxillaLeft >= 0.0 || maxillaRight <= 0.0
+                || maxillaLeft <= 0.0 || maxillaRight >= 0.0
                 || Math.abs(maxillaLeft + maxillaRight) > 1.0E-8
                 || WormMotion.mandibleTuckAngle("jaw_l", 0.0, 0.0) != 0.0
                 || WormMotion.maxillaTuckAngle("max_l", 0.0) != 0.0) {

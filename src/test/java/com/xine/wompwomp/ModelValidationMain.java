@@ -21,7 +21,6 @@ public final class ModelValidationMain {
         validateGlowFaceRouting();
         WormHitboxRig.validate();
         WormHitboxRig.validateSelfCollisionMath();
-        validateSectionContactOffsets();
         WormHitboxRig.validateExternalRepulsionMath();
         WormHitboxRig.validateInteractionRayMath();
         validateContactResponse();
@@ -994,29 +993,6 @@ public final class ModelValidationMain {
                 || WormSeafloorPathfinder.canTraverseSurfaceChange(62.0, 64.01)
                 || WormSeafloorPathfinder.canTraverseSurfaceChange(62.0, Double.NaN)) {
             throw new IllegalStateException("Seafloor routing must allow one-block surface changes and reject two-block ledges");
-        }
-    }
-
-    private static void validateSectionContactOffsets() {
-        WormMotion motion = new WormMotion();
-        motion.applySectionContact(5, new Vec3(0.12, 0.0, 0.0));
-        motion.applySectionContact(6, new Vec3(-0.12, 0.0, 0.0));
-
-        Vec3 segmentSix = motion.sectionContactOffset(5);
-        Vec3 tail = motion.sectionContactOffset(6);
-        if (Math.abs(segmentSix.x - 0.12) > 1.0E-8
-                || Math.abs(tail.x + 0.12) > 1.0E-8
-                || segmentSix.add(tail).lengthSqr() > 1.0E-12) {
-            throw new IllegalStateException(
-                    "The final body segment and tail must accept independent contacts even though they share a motion node"
-            );
-        }
-
-        WormMotion bounded = new WormMotion();
-        bounded.applySectionContact(6, new Vec3(2.0, 0.0, 0.0));
-        if (Math.abs(bounded.sectionContactOffset(6).length() - 0.45) > 1.0E-8
-                || bounded.sectionContactOffset(-1).lengthSqr() != 0.0) {
-            throw new IllegalStateException("Section contact offsets must remain bounded and ignore invalid section indices");
         }
     }
 

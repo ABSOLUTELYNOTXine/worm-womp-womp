@@ -219,18 +219,7 @@ public final class WormHitboxRig {
                 PartKind.DETAIL, new Vec3(0.1, 0.1, 0.1), VolumeType.PHYSICAL,
                 new Vec3(2.0, 0.0, 0.0), new Vec3(0.4, 0.4, 0.4), new Quaternionf()
         );
-        WorldHitbox sharedNodeSectionShell = new WorldHitbox(
-                "seg_06", 5, 5, 9, "shell", "seg_06",
-                PartKind.BODY, Vec3.ZERO, VolumeType.PHYSICAL,
-                Vec3.ZERO, new Vec3(1.0, 1.0, 1.0), new Quaternionf()
-        );
-        WorldHitbox sharedNodeTailShell = new WorldHitbox(
-                "tail", 6, 5, 10, "shell", "tail",
-                PartKind.BODY, Vec3.ZERO, VolumeType.PHYSICAL,
-                new Vec3(0.5, 0.0, 0.0), new Vec3(1.0, 1.0, 1.0), new Quaternionf()
-        );
-        if (shouldSkipSelfPair(sharedNodeSectionShell, sharedNodeTailShell)
-                || shouldSkipSelfPair(first, adjacentBody)
+        if (shouldSkipSelfPair(first, adjacentBody)
                 || shouldSkipSelfPair(feelerMid, otherFeeler)
                 || !shouldSkipSelfPair(feelerMid, feelerTip)
                 || shouldSkipSelfPair(feelerMid, first)
@@ -573,58 +562,52 @@ public final class WormHitboxRig {
     }
 
     public static void resolveSelfContacts(BobbitWormEntity entity, WormMotion motion) {
-        for (int pass = 0; pass < 3; pass++) {
+        for (int pass = 0; pass < 2; pass++) {
             List<WorldHitbox> hitboxes = transformPhysical(entity, 1.0F);
-            List<SelfContactCandidate> candidates = new ArrayList<>();
+            Map<ContactPair, SelfContact> deepestContacts = new HashMap<>();
 
             for (int i = 0; i < hitboxes.size(); i++) {
                 WorldHitbox first = hitboxes.get(i);
                 for (int j = i + 1; j < hitboxes.size(); j++) {
                     WorldHitbox second = hitboxes.get(j);
-                    if (shouldSkipSelfPair(first, second) || !first.bounds().intersects(second.bounds())) {
+                    if (shouldSkipSelfPair(first, second)) {
                         continue;
                     }
+                    if (!first.bounds().intersects(second.bounds())) {
+                        continue;
+                    }
+
                     Optional<Penetration> penetration = first.penetration(second);
-                    penetration.ifPresent(overlap -> candidates.add(
-                            new SelfContactCandidate(first.partIndex(), second.partIndex(), overlap.depth())
-                    ));
+                    if (penetration.isEmpty()) {
+                        continue;
+                    }
+
+                    ContactPair pair = new ContactPair(
+                            first.segmentIndex(),
+                            second.segmentIndex(),
+                            first.attachment(),
+                            second.attachment()
+                    );
+                    SelfContact current = deepestContacts.get(pair);
+                    if (current == null || penetration.get().depth() > current.penetration().depth()) {
+                        deepestContacts.put(pair, new SelfContact(first, second, penetration.get()));
+                    }
                 }
             }
 
-            candidates.sort((first, second) ->
-                    Double.compare(second.initialDepth(), first.initialDepth()));
-            boolean resolvedAny = false;
+            for (SelfContact contact : deepestContacts.values()) {
+                WorldHitbox first = contact.first();
+                WorldHitbox second = contact.second();
+                Penetration overlap = contact.penetration();
 
-            for (SelfContactCandidate candidate : candidates) {
-                List<WorldHitbox> current = transformPhysical(entity, 1.0F);
-                int firstIndex = candidate.firstPartIndex();
-                int secondIndex = candidate.secondPartIndex();
-                if (firstIndex < 0 || secondIndex < 0
-                        || firstIndex >= current.size() || secondIndex >= current.size()) {
-                    continue;
-                }
-
-                WorldHitbox first = current.get(firstIndex);
-                WorldHitbox second = current.get(secondIndex);
-                if (first.partIndex() != firstIndex || second.partIndex() != secondIndex
-                        || shouldSkipSelfPair(first, second)
-                        || !first.bounds().intersects(second.bounds())) {
-                    continue;
-                }
                 if (pass > 0 && (first.isFlexible() || second.isFlexible())) {
                     continue;
                 }
 
-                Optional<Penetration> penetration = first.penetration(second);
-                if (penetration.isEmpty()) {
-                    continue;
-                }
-
-                Penetration overlap = penetration.get();
                 if (first.isShellCollider() && !second.isShellCollider() && !second.isFlexible()) {
-                    pushOtherSectionFromShell(motion, second, overlap.normal(), overlap.depth());
+                    pushOtherSectionFromShell(entity, motion, second, overlap.normal(), overlap.depth());
                 } else if (second.isShellCollider() && !first.isShellCollider() && !first.isFlexible()) {
-                    pushOtherSectionFromShell(motion, first, overlap.normal().scale(-1.0), overlap.depth());
+                    pushOtherSectionFromShell(entity, motion, first, overlap.normal().scale(-1.0), overlap.depth());
                 } else if (first.kind() == PartKind.BODY && second.kind() == PartKind.BODY) {
                     double firstCompliance = first.directionalCompliance(overlap.normal());
                     double secondCompliance = second.directionalCompliance(overlap.normal().scale(-1.0));
@@ -633,12 +616,12 @@ public final class WormHitboxRig {
                     double totalMobility = firstMobility + secondMobility;
                     double firstShare = totalMobility <= 1.0E-8 ? 0.5 : firstMobility / totalMobility;
                     double secondShare = totalMobility <= 1.0E-8 ? 0.5 : secondMobility / totalMobility;
-                    double correctionLimit = first.isShellCollider() && second.isShellCollider() ? 0.10 : 0.24;
+                    double correctionLimit = first.isRigidShell() && second.isRigidShell() ? 0.08 : 0.24;
                     double correction = Math.min(correctionLimit, overlap.depth() + CONTACT_EPSILON);
                     Vec3 firstCorrection = overlap.normal().scale(-correction * firstShare);
                     Vec3 secondCorrection = overlap.normal().scale(correction * secondShare);
-                    motion.applySectionContact(first.segmentIndex(), firstCorrection);
-                    motion.applySectionContact(second.segmentIndex(), secondCorrection);
+                    motion.applyContact(entity, first.contactNode(), firstCorrection, firstCompliance);
+                    motion.applyContact(entity, second.contactNode(), secondCorrection, secondCompliance);
                 } else if (first.isFlexible() && second.kind() == PartKind.BODY) {
                     motion.applyFlexibleContact(
                             entity,
@@ -679,35 +662,32 @@ public final class WormHitboxRig {
                             second.attachmentRotation()
                     );
                 }
-                resolvedAny = true;
-            }
-
-            if (!resolvedAny) {
-                break;
             }
         }
     }
 
     private static void pushOtherSectionFromShell(
+            BobbitWormEntity entity,
             WormMotion motion,
             WorldHitbox other,
             Vec3 outward,
             double penetrationDepth
     ) {
         double correction = Math.min(0.24, penetrationDepth + CONTACT_EPSILON);
-        motion.applySectionContact(
-                other.segmentIndex(),
-                outward.normalize().scale(correction)
+        motion.applyContact(
+                entity,
+                other.contactNode(),
+                outward.normalize().scale(correction),
+                other.directionalCompliance(outward)
         );
     }
 
     private static boolean shouldSkipSelfPair(WorldHitbox first, WorldHitbox second) {
-        if (first.segmentIndex() == second.segmentIndex()
-                && !first.isFlexible() && !second.isFlexible()) {
-            return true;
-        }
         if (first.isShellCollider() || second.isShellCollider()) {
-            return false;
+            if (first.isFlexible() || second.isFlexible()) {
+                return false;
+            }
+            return first.segmentIndex() == second.segmentIndex();
         }
 
         if (first.kind() == PartKind.BODY && second.kind() == PartKind.BODY) {
@@ -761,10 +741,18 @@ public final class WormHitboxRig {
         return 0;
     }
 
-    private record SelfContactCandidate(
-            int firstPartIndex,
-            int secondPartIndex,
-            double initialDepth
+    private record ContactPair(
+            int firstGroup,
+            int secondGroup,
+            String firstAttachment,
+            String secondAttachment
+    ) {
+    }
+
+    private record SelfContact(
+            WorldHitbox first,
+            WorldHitbox second,
+            Penetration penetration
     ) {
     }
 

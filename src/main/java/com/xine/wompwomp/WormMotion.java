@@ -450,7 +450,7 @@ public final class WormMotion {
                     tag.getDouble("y" + i),
                     tag.getDouble("z" + i)
             );
-            previousOffsets[i] = initialSync || !synchronizedCrawling
+            previousOffsets[i] = initialSync || (!synchronizedCrawling && !synchronizedBurrowed)
                     ? synchronizedOffset
                     : currentOffsets[i];
             currentOffsets[i] = synchronizedOffset;

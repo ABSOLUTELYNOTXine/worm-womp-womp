@@ -370,7 +370,7 @@ public final class BobbitWormEntity extends WaterAnimal {
         if (!(this.level() instanceof ServerLevel serverLevel)) {
             return;
         }
-        int depth = WormBurrowController.SHAFT_DEPTH - 1 - this.burrowDigLayer;
+        int depth = this.burrowDigLayer;
         if (!WormBurrowController.digLayer(serverLevel, this.burrowCenter, depth)) {
             this.burrowPhase = BurrowPhase.NONE;
             this.burrowCenter = null;
@@ -450,7 +450,7 @@ public final class BobbitWormEntity extends WaterAnimal {
                     this.burrowCenter,
                     this.burrowNightSegments
             )) {
-                this.burrowTargetHeadOffset = this.burrowBaseHeadOffset
+                this.burrowTargetHeadOffset = 1.2
                         + (this.burrowNightSegments - 1) * WormMotion.REST_LENGTH;
                 this.burrowNightExtended = true;
             }
@@ -513,7 +513,7 @@ public final class BobbitWormEntity extends WaterAnimal {
 
     private void tickBurrowStrike() {
         this.burrowPhaseTicks++;
-        if (this.deepBurrow && this.burrowPhaseTicks <= 5) {
+        if (this.deepBurrow && this.burrowPhaseTicks <= 5 && this.burrowHeadOffset < 1.2) {
             this.burrowHeadOffset = approach(this.burrowHeadOffset, 1.2, 0.95);
             this.updateBurrowPosition();
         }

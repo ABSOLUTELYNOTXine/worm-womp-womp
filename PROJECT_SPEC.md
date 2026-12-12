@@ -937,7 +937,7 @@ No movement, damage, hitbox, OBB contact, shell collision or spring physics chan
 ## 14. Burrow lifecycle and mouth articulation (0.6.3 implementation)
 
 - The adult-only lifecycle remains swim -> seafloor crawl/search -> dig -> occupy burrow -> leave a damaged/unusable burrow -> swim and relocate.
-- A burrow is a straight vertical 3x3 shaft. The first implementation supports 24 block layers and gradually excavates one 3x3 layer per tick, deepest layer first so the trailing body has room as it enters.
+- A burrow is a straight vertical 3x3 shaft. The first implementation supports 24 block layers and gradually excavates one 3x3 layer per tick, from the surface downward so each remaining sand/gravel layer stays supported until it is removed.
 - Excavation is restricted to sand, red sand, gravel, clay, mud, packed mud, dirt, coarse dirt, rooted dirt and sandstone variants. It does not mine stone. The full column is checked before digging begins.
 - Burrow validity checks that the 3x3 passage remains clear and that the four surrounding support walls remain present. Filling the passage or breaking enough wall support makes the burrow unusable and starts an exit transition.
 - Each worm selects a persistent resting posture when it creates a burrow: either fully hidden below the entrance or with the head section held at the entrance. The posture is derived from its UUID and relocation sequence.

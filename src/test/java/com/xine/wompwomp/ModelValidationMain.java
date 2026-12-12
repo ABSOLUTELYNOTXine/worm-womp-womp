@@ -104,10 +104,10 @@ public final class ModelValidationMain {
     private static void validateBurrowPlanning() {
         if (WormBurrowController.SHAFT_WIDTH != 3
                 || WormBurrowController.SHAFT_DEPTH < 21
-                || !WormBurrowController.isDiggable(net.minecraft.world.level.block.Blocks.SAND)
-                || !WormBurrowController.isDiggable(net.minecraft.world.level.block.Blocks.GRAVEL)
-                || !WormBurrowController.isDiggable(net.minecraft.world.level.block.Blocks.CLAY)
-                || WormBurrowController.isDiggable(net.minecraft.world.level.block.Blocks.STONE)) {
+                || !WormBurrowController.isDiggable(net.minecraft.world.level.block.Blocks.SAND.defaultBlockState())
+                || !WormBurrowController.isDiggable(net.minecraft.world.level.block.Blocks.GRAVEL.defaultBlockState())
+                || !WormBurrowController.isDiggable(net.minecraft.world.level.block.Blocks.CLAY.defaultBlockState())
+                || WormBurrowController.isDiggable(net.minecraft.world.level.block.Blocks.STONE.defaultBlockState())) {
             throw new IllegalStateException("The burrow must use a 3x3 shaft and only approved soft sediment blocks");
         }
     }

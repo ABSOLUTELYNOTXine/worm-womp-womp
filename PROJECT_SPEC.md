@@ -932,3 +932,16 @@ The packaged mod version is `0.6.1`. CI checks renderer compilation, two-sided e
 The supplied 512×512 transparent feeler overlay replaces the generated 292-pixel mask. Its exact 24 opaque cyan pixels remain inside the six existing feeler-tip UV faces. The overlay is packaged directly as a PNG, and model validation checks the six UV regions and exact 24-pixel count.
 
 No movement, damage, hitbox, OBB contact, shell collision or spring physics changes are included in 0.6.2. Those systems are restored to the exact 0.6.1 source state. The only functional change from 0.6.1 is the supplied glow texture resource and the corresponding resource validation.
+
+
+## 14. Burrow lifecycle and mouth articulation (0.6.3 implementation)
+
+- The adult-only lifecycle remains swim -> seafloor crawl/search -> dig -> occupy burrow -> leave a damaged/unusable burrow -> swim and relocate.
+- A burrow is a straight vertical 3x3 shaft. The first implementation supports 24 block layers and gradually excavates one 3x3 layer per tick, deepest layer first so the trailing body has room as it enters.
+- Excavation is restricted to sand, red sand, gravel, clay, mud, packed mud, dirt, coarse dirt, rooted dirt and sandstone variants. It does not mine stone. The full column is checked before digging begins.
+- Burrow validity checks that the 3x3 passage remains clear and that the four surrounding support walls remain present. Filling the passage or breaking enough wall support makes the burrow unusable and starts an exit transition.
+- Each worm selects a persistent resting posture when it creates a burrow: either fully hidden below the entrance or with the head section held at the entrance. The posture is derived from its UUID and relocation sequence.
+- Night extension is slow and only occurs if the full 3x3 water column can accommodate the chosen two- or three-section extension. Insufficient water clearance leaves the previous resting posture unchanged.
+- Swimming and seafloor crawling use retracted jaw/maxilla poses. A hidden burrow posture also keeps them retracted. A visible head posture and successful night extension expose them. The strike animation opens before snapping the jaws shut.
+- Burrow posture uses the existing articulated segment chain through a dedicated vertical pose path instead of applying the seafloor support solver while underground.
+- Current implementation is a first gameplay pass. Actual in-game checks are still required for the segment alignment, the 58/27/52-degree mandible poses, and the precise transition timing.

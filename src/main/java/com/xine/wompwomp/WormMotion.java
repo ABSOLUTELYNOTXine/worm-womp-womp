@@ -23,6 +23,12 @@ public final class WormMotion {
     private boolean headingInitialized;
     private float previousCrawlBlend;
     private float currentCrawlBlend;
+    private float previousJawTuckBlend = 1.0F;
+    private float currentJawTuckBlend = 1.0F;
+    private float previousJawCloseBlend;
+    private float currentJawCloseBlend;
+    private float previousMaxillaTuckBlend = 1.0F;
+    private float currentMaxillaTuckBlend = 1.0F;
     private static final int SPRING_JOINT_COUNT = 7;
     private final SpringJoint[] springJoints = {
             new SpringJoint(0.075, 0.42, 1.05),
@@ -65,6 +71,63 @@ public final class WormMotion {
                 !crawling, currentCrawlBlend, entity.getDeltaMovement().length(), entity.tickCount,
                 individuality.gaitPhase(), individuality.gaitFrequencyScale(), individuality.gaitAmplitudeScale()
         );
+    }
+
+    public void setMandiblePose(float jawTuckBlend, float jawCloseBlend, float maxillaTuckBlend) {
+        this.previousJawTuckBlend = this.currentJawTuckBlend;
+        this.previousJawCloseBlend = this.currentJawCloseBlend;
+        this.previousMaxillaTuckBlend = this.currentMaxillaTuckBlend;
+        this.currentJawTuckBlend = clampBlend(jawTuckBlend);
+        this.currentJawCloseBlend = clampBlend(jawCloseBlend);
+        this.currentMaxillaTuckBlend = clampBlend(maxillaTuckBlend);
+    }
+
+    public void tickBurrowServer(
+            BobbitWormEntity entity,
+            Vec3 heading,
+            float jawTuckBlend,
+            float jawCloseBlend,
+            float maxillaTuckBlend
+    ) {
+        ensureInitialized(entity);
+        Vec3 direction = normalizeDirection(heading);
+        previousHeading = currentHeading;
+        currentHeading = direction;
+        headingInitialized = true;
+        previousCrawlBlend = currentCrawlBlend;
+        currentCrawlBlend = 0.0F;
+        setMandiblePose(jawTuckBlend, jawCloseBlend, maxillaTuckBlend);
+
+        Vec3 head = entity.position();
+        for (int i = 0; i < NODE_COUNT; i++) {
+            previousPositions[i] = positions[i];
+            positions[i] = head.subtract(direction.scale(REST_LENGTH * i));
+        }
+        WormIndividuality individuality = entity.individuality();
+        tickSpringJoints(entity, false, 0.0F, individuality);
+    }
+
+    private static float clampBlend(float value) {
+        return Math.max(0.0F, Math.min(1.0F, value));
+    }
+
+    public static double mandibleTuckAngle(String name, double tuckBlend, double closeBlend) {
+        double side = "jaw_l".equals(name) ? -1.0 : "jaw_r".equals(name) ? 1.0 : 0.0;
+        if (side == 0.0) {
+            return 0.0;
+        }
+        double tuck = clampBlend((float) tuckBlend);
+        double close = clampBlend((float) closeBlend);
+        return side * (Math.toRadians(58.0) * tuck + Math.toRadians(27.0) * close);
+    }
+
+    public static double maxillaTuckAngle(String name, double tuckBlend) {
+        double side = "max_l".equals(name) ? -1.0 : "max_r".equals(name) ? 1.0 : 0.0;
+        return side * Math.toRadians(52.0) * clampBlend((float) tuckBlend);
+    }
+
+    private static double lerp(double start, double end, double amount) {
+        return start + (end - start) * Math.max(0.0, Math.min(1.0, amount));
     }
 
     public void applyContact(BobbitWormEntity entity, int nodeIndex, Vec3 correction) {
@@ -356,6 +419,10 @@ public final class WormMotion {
         tag.putDouble("hy", currentHeading.y);
         tag.putDouble("hz", currentHeading.z);
         tag.putFloat("cb", currentCrawlBlend);
+        tag.putFloat("jt", currentJawTuckBlend);
+        tag.putFloat("jc", currentJawCloseBlend);
+        tag.putFloat("mt", currentMaxillaTuckBlend);
+        tag.putBoolean("br", entity.isInBurrow());
         return tag;
     }
 
@@ -367,6 +434,16 @@ public final class WormMotion {
         boolean initialSync = lastClientTag == null;
         float synchronizedBlend = Math.max(0.0F, Math.min(1.0F, tag.getFloat("cb")));
         boolean synchronizedCrawling = synchronizedBlend > 1.0E-6F;
+        boolean synchronizedBurrowed = tag.getBoolean("br");
+        float synchronizedJawTuck = clampBlend(tag.getFloat("jt"));
+        float synchronizedJawClose = clampBlend(tag.getFloat("jc"));
+        float synchronizedMaxillaTuck = clampBlend(tag.getFloat("mt"));
+        previousJawTuckBlend = initialSync ? synchronizedJawTuck : currentJawTuckBlend;
+        previousJawCloseBlend = initialSync ? synchronizedJawClose : currentJawCloseBlend;
+        previousMaxillaTuckBlend = initialSync ? synchronizedMaxillaTuck : currentMaxillaTuckBlend;
+        currentJawTuckBlend = synchronizedJawTuck;
+        currentJawCloseBlend = synchronizedJawClose;
+        currentMaxillaTuckBlend = synchronizedMaxillaTuck;
         for (int i = 1; i < NODE_COUNT; i++) {
             Vec3 synchronizedOffset = new Vec3(
                     tag.getDouble("x" + i),
@@ -393,8 +470,8 @@ public final class WormMotion {
                 tag.getDouble("hx"),
                 tag.getDouble("hy"),
                 tag.getDouble("hz")
-        ), synchronizedCrawling);
-        previousHeading = initialSync || !synchronizedCrawling
+        ), synchronizedCrawling || synchronizedBurrowed);
+        previousHeading = initialSync || (!synchronizedCrawling && !synchronizedBurrowed)
                 ? synchronizedHeading
                 : currentHeading;
         currentHeading = synchronizedHeading;
@@ -634,33 +711,28 @@ public final class WormMotion {
                     : springJoints[6].angle;
         }
 
-        double tick = entity.tickCount + partialTick;
-        double phase = (entity.getUUID().getLeastSignificantBits() & 0xFFFFL) * 0.00011;
-        double speed = entity.getDeltaMovement().length();
-        double a;
-        double b;
+        double jawTuck = entity.level().isClientSide
+                ? lerp(previousJawTuckBlend, currentJawTuckBlend, partialTick)
+                : currentJawTuckBlend;
+        double jawClose = entity.level().isClientSide
+                ? lerp(previousJawCloseBlend, currentJawCloseBlend, partialTick)
+                : currentJawCloseBlend;
+        double maxillaTuck = entity.level().isClientSide
+                ? lerp(previousMaxillaTuckBlend, currentMaxillaTuckBlend, partialTick)
+                : currentMaxillaTuckBlend;
 
-        switch (name) {
-            case "jaw_l" -> {
-                a = smoothNoise(tick * 0.016 + phase + 43.2) * 1.4;
-                b = 0.0;
-            }
-            case "jaw_r" -> {
-                a = smoothNoise(tick * 0.016 + phase + 51.8) * 1.4;
-                b = 0.0;
-            }
-            default -> {
-                a = 0.0;
-                b = 0.0;
-            }
+        if ("jaw_l".equals(name) || "jaw_r".equals(name)) {
+            return new Vec3(
+                    mandibleTuckAngle(name, jawTuck, jawClose),
+                    0.0,
+                    0.0
+            );
+        }
+        if ("max_l".equals(name) || "max_r".equals(name)) {
+            return new Vec3(maxillaTuckAngle(name, maxillaTuck), 0.0, 0.0);
         }
 
-        double activity = Math.min(1.0, speed * 4.0);
-        return new Vec3(
-                Math.toRadians(a * (0.7 + activity * 0.3)),
-                Math.toRadians(b * (0.7 + activity * 0.3)),
-                0.0
-        );
+        return Vec3.ZERO;
     }
 
     public static double turnBankRadians(Vec3 incoming, Vec3 outgoing) {

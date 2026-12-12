@@ -17,6 +17,8 @@ public final class ModelValidationMain {
 
     public static void main(String[] args) throws IOException {
         WormGeometry.validate();
+        validateBurrowPlanning();
+        validateMandiblePose();
         validateCrawlFrameGeometry();
         validateGlowFaceRouting();
         WormHitboxRig.validate();
@@ -97,6 +99,37 @@ public final class ModelValidationMain {
                 "Worm Womp Womp model validation passed: 23 bones, 45 cubes, seven shared segment-pose groups, 45 oriented hitboxes, stable contact response, independent shell physics, articulated spring joints, OBB self-collision and immutable snapshots, "
                         + segments.length + " articulated sections, and two readable 512x512 PNG textures."
         );
+    }
+
+    private static void validateBurrowPlanning() {
+        if (WormBurrowController.SHAFT_WIDTH != 3
+                || WormBurrowController.SHAFT_DEPTH < 21
+                || !WormBurrowController.isDiggable(net.minecraft.world.level.block.Blocks.SAND)
+                || !WormBurrowController.isDiggable(net.minecraft.world.level.block.Blocks.GRAVEL)
+                || !WormBurrowController.isDiggable(net.minecraft.world.level.block.Blocks.CLAY)
+                || WormBurrowController.isDiggable(net.minecraft.world.level.block.Blocks.STONE)) {
+            throw new IllegalStateException("The burrow must use a 3x3 shaft and only approved soft sediment blocks");
+        }
+    }
+
+    private static void validateMandiblePose() {
+        double leftTucked = WormMotion.mandibleTuckAngle("jaw_l", 1.0, 0.0);
+        double rightTucked = WormMotion.mandibleTuckAngle("jaw_r", 1.0, 0.0);
+        double leftBiting = WormMotion.mandibleTuckAngle("jaw_l", 0.0, 1.0);
+        double rightBiting = WormMotion.mandibleTuckAngle("jaw_r", 0.0, 1.0);
+        double maxillaLeft = WormMotion.maxillaTuckAngle("max_l", 1.0);
+        double maxillaRight = WormMotion.maxillaTuckAngle("max_r", 1.0);
+
+        if (leftTucked >= 0.0 || rightTucked <= 0.0
+                || Math.abs(leftTucked + rightTucked) > 1.0E-8
+                || leftBiting >= 0.0 || rightBiting <= 0.0
+                || Math.abs(leftBiting + rightBiting) > 1.0E-8
+                || maxillaLeft >= 0.0 || maxillaRight <= 0.0
+                || Math.abs(maxillaLeft + maxillaRight) > 1.0E-8
+                || WormMotion.mandibleTuckAngle("jaw_l", 0.0, 0.0) != 0.0
+                || WormMotion.maxillaTuckAngle("max_l", 0.0) != 0.0) {
+            throw new IllegalStateException("Mandibles and maxillae must retract, open symmetrically and close symmetrically");
+        }
     }
 
     private static void validateContactResponse() {

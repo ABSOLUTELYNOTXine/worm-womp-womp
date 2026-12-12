@@ -24,6 +24,10 @@ public final class WormMotion {
     private float previousCrawlBlend;
     private float currentCrawlBlend;
     private static final int SPRING_JOINT_COUNT = 7;
+    private static final int SECTION_COUNT = 7;
+    private static final double MAX_SECTION_CONTACT_OFFSET = 0.45;
+    private final Vec3[] previousSectionContactOffsets = new Vec3[SECTION_COUNT];
+    private final Vec3[] currentSectionContactOffsets = new Vec3[SECTION_COUNT];
     private final SpringJoint[] springJoints = {
             new SpringJoint(0.075, 0.42, 1.05),
             new SpringJoint(0.055, 0.34, 1.25),
@@ -50,6 +54,10 @@ public final class WormMotion {
             previousSpringAngles[i] = Vec3.ZERO;
             currentSpringAngles[i] = Vec3.ZERO;
         }
+        for (int i = 0; i < SECTION_COUNT; i++) {
+            previousSectionContactOffsets[i] = Vec3.ZERO;
+            currentSectionContactOffsets[i] = Vec3.ZERO;
+        }
     }
 
     public void tickServer(BobbitWormEntity entity, boolean swimming, boolean crawling, float crawlBlend) {
@@ -58,6 +66,11 @@ public final class WormMotion {
         currentHeading = directionForMode(entity.getLookAngle(), crawling);
         previousCrawlBlend = crawling ? currentCrawlBlend : 0.0F;
         currentCrawlBlend = crawling ? Math.max(0.0F, Math.min(1.0F, crawlBlend)) : 0.0F;
+        for (int i = 0; i < SECTION_COUNT; i++) {
+            previousSectionContactOffsets[i] = currentSectionContactOffsets[i];
+            Vec3 returning = currentSectionContactOffsets[i].scale(0.76);
+            currentSectionContactOffsets[i] = returning.lengthSqr() < 1.0E-6 ? Vec3.ZERO : returning;
+        }
         WormIndividuality individuality = entity.individuality();
         tickSpringJoints(entity, swimming, currentCrawlBlend, individuality);
         WormShellPhysics.advance(
@@ -92,6 +105,25 @@ public final class WormMotion {
         previousPositions[index] = positions[index].subtract(
                 resolveContactVelocity(velocity, contactNormal, compliance)
         );
+    }
+
+    public void applySectionContact(int sectionIndex, Vec3 correction) {
+        if (sectionIndex < 0 || sectionIndex >= SECTION_COUNT || correction.lengthSqr() < 1.0E-12) {
+            return;
+        }
+        Vec3 next = currentSectionContactOffsets[sectionIndex].add(correction);
+        double length = next.length();
+        if (length > MAX_SECTION_CONTACT_OFFSET) {
+            next = next.scale(MAX_SECTION_CONTACT_OFFSET / length);
+        }
+        currentSectionContactOffsets[sectionIndex] = next;
+    }
+
+    Vec3 sectionContactOffset(int sectionIndex) {
+        if (sectionIndex < 0 || sectionIndex >= SECTION_COUNT) {
+            return Vec3.ZERO;
+        }
+        return currentSectionContactOffsets[sectionIndex];
     }
 
     static Vec3 resolveContactVelocity(Vec3 velocity, Vec3 contactNormal) {
@@ -352,6 +384,12 @@ public final class WormMotion {
             tag.putDouble("a" + i + "y", angle.y);
             tag.putDouble("a" + i + "z", angle.z);
         }
+        for (int i = 0; i < SECTION_COUNT; i++) {
+            Vec3 offset = currentSectionContactOffsets[i];
+            tag.putDouble("s" + i + "x", offset.x);
+            tag.putDouble("s" + i + "y", offset.y);
+            tag.putDouble("s" + i + "z", offset.z);
+        }
         tag.putDouble("hx", currentHeading.x);
         tag.putDouble("hy", currentHeading.y);
         tag.putDouble("hz", currentHeading.z);
@@ -388,6 +426,17 @@ public final class WormMotion {
             );
             previousSpringAngles[i] = initialSync ? synchronizedAngle : currentSpringAngles[i];
             currentSpringAngles[i] = synchronizedAngle;
+        }
+        for (int i = 0; i < SECTION_COUNT; i++) {
+            Vec3 synchronizedOffset = new Vec3(
+                    tag.getDouble("s" + i + "x"),
+                    tag.getDouble("s" + i + "y"),
+                    tag.getDouble("s" + i + "z")
+            );
+            previousSectionContactOffsets[i] = initialSync
+                    ? synchronizedOffset
+                    : currentSectionContactOffsets[i];
+            currentSectionContactOffsets[i] = synchronizedOffset;
         }
         Vec3 synchronizedHeading = directionForMode(new Vec3(
                 tag.getDouble("hx"),
@@ -564,15 +613,46 @@ public final class WormMotion {
     }
 
     public SegmentPose poseForBone(BobbitWormEntity entity, String boneName, float partialTick) {
+        int sectionIndex = sectionIndexForBone(boneName);
+        if (sectionIndex < 0) {
+            return null;
+        }
+        SegmentPose pose;
         if ("head".equals(boneName)) {
             Vec3 start = nodePosition(entity, 0, partialTick);
             Vec3 direction = entity.level().isClientSide
                     ? smoothDirection(previousHeading, currentHeading, partialTick)
                     : currentHeading;
-            return new SegmentPose(start, start.add(direction), headRotation(entity, partialTick));
+            pose = new SegmentPose(start, start.add(direction), headRotation(entity, partialTick));
+        } else {
+            int linkIndex = linkIndexForBone(boneName);
+            if (linkIndex < 0) {
+                return null;
+            }
+            pose = segmentPose(entity, linkIndex, partialTick);
         }
-        int segmentIndex = linkIndexForBone(boneName);
-        return segmentIndex < 0 ? null : segmentPose(entity, segmentIndex, partialTick);
+        Vec3 sectionOffset = entity.level().isClientSide
+                ? previousSectionContactOffsets[sectionIndex]
+                        .lerp(currentSectionContactOffsets[sectionIndex], partialTick)
+                : currentSectionContactOffsets[sectionIndex];
+        return new SegmentPose(
+                pose.start().add(sectionOffset),
+                pose.end().add(sectionOffset),
+                pose.rotation()
+        );
+    }
+
+    private static int sectionIndexForBone(String name) {
+        return switch (name) {
+            case "head" -> 0;
+            case "seg_02" -> 1;
+            case "seg_03" -> 2;
+            case "seg_4" -> 3;
+            case "seg_05" -> 4;
+            case "seg_06" -> 5;
+            case "tail" -> 6;
+            default -> -1;
+        };
     }
 
     public Quaternionf linkRotation(BobbitWormEntity entity, int linkIndex, float partialTick) {

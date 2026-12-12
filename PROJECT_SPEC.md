@@ -210,7 +210,7 @@ The contact system should therefore use a lower repulsion response for the appro
 
 The exact resistance values and the final list of materials that use the reduced response will be tuned during implementation.
 
-### Current implemented status through 0.6.1
+### Current implemented status through 0.6.2
 
 The exposed seafloor crawler uses the movement and route behavior restored from 0.4.8. Crawl routing uses one consistent 1.05-block support-surface transition limit in both route evaluation and corridor smoothing. One-block changes remain terrain-following transitions; ledges of two blocks or more are rejected for alternate routing. The crawler does not preserve a permanent starting-height baseline and is not forced to return to its original surface after crossing terrain.
 
@@ -920,8 +920,16 @@ The Bobbit Worm rejects damage from every source. Both the entity-level damage g
 
 The six model cubes named `shell` (head and five articulated body sections) are explicit rigid collision surfaces. External living-entity collision first evaluates these six shell OBBs as a dedicated surface and uses them to displace overlapping targets. Existing non-shell and flexible collision remains available as a fallback.
 
-The self-contact solver treats each named shell OBB as a one-sided solid against hitboxes belonging to other articulated sections. The attached non-flexible hitboxes on the same segment are excluded because they share the segment transform and cannot be separated independently. Flexible appendages continue to deflect through their spring joints when touching the shell.
+The self-contact solver tests individual per-cube OBB pairs and applies spring-returning translation offsets to the owning articulated sections. These section-local offsets are bounded, synchronized in motion snapshots and interpolated on clients. They remain independent even where two bones share the same shell simulation node. The attached non-flexible hitboxes on the same segment are excluded because they share the segment transform and cannot be separated independently. Flexible appendages continue to deflect through their spring joints when touching the shell.
 
-The feeler glow pass now uses `RenderType.entityCutoutNoCullZOffset`, with `LightTexture.FULL_BRIGHT` and no overlay. It uses the same entity cutout shader family as the visible base model, and submits both sides of each thin feeler-tip face instead of filtering one side using the camera direction. The texture remains limited to the six UV regions and retains all 292 opaque cyan pixels.
+The feeler glow pass now uses `RenderType.entityCutoutNoCullZOffset`, with `LightTexture.FULL_BRIGHT` and no overlay. It uses the same entity cutout shader family as the visible base model, and submits both sides of each thin feeler-tip face instead of filtering one side using the camera direction. The exact supplied glow texture remains limited to the six UV regions and retains its 24 opaque cyan pixels.
 
 The packaged mod version is `0.6.1`. CI checks renderer compilation, two-sided emissive-face routing, all six shell colliders, shell-to-OBB collision selection, invulnerability code and model validation. A live-client visual check is still needed to confirm the glow is visible in-game and to tune contact strength.
+
+
+## 0.6.2 implementation record: supplied texture overlay and section-local OBB response
+
+The glow resource is the exact supplied 512×512 transparent overlay, not a generated mask. Its 24 opaque cyan pixels are rendered only on the six existing north/south feeler-tip UV faces. The original base texture and Blockbench geometry remain unchanged; no new model geometry is added.
+
+The articulated self-contact solver now processes individual OBB pairs rather than reducing each pair of body sections to one deepest contact. Contacts are re-evaluated after each correction. Rigid section contacts use independent per-section translation offsets with a bounded displacement, server synchronization, client interpolation and gradual return. This keeps seg_06 and tail independently movable even though both are attached to motion node 5. Flexible appendages retain spring-based contact response.
+

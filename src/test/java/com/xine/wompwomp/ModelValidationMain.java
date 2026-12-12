@@ -21,6 +21,7 @@ public final class ModelValidationMain {
         validateGlowFaceRouting();
         WormHitboxRig.validate();
         WormHitboxRig.validateSelfCollisionMath();
+        validateSectionContactOffsets();
         WormHitboxRig.validateExternalRepulsionMath();
         WormHitboxRig.validateInteractionRayMath();
         validateContactResponse();
@@ -996,6 +997,29 @@ public final class ModelValidationMain {
         }
     }
 
+    private static void validateSectionContactOffsets() {
+        WormMotion motion = new WormMotion();
+        motion.applySectionContact(5, new Vec3(0.12, 0.0, 0.0));
+        motion.applySectionContact(6, new Vec3(-0.12, 0.0, 0.0));
+
+        Vec3 segmentSix = motion.sectionContactOffset(5);
+        Vec3 tail = motion.sectionContactOffset(6);
+        if (Math.abs(segmentSix.x - 0.12) > 1.0E-8
+                || Math.abs(tail.x + 0.12) > 1.0E-8
+                || segmentSix.add(tail).lengthSqr() > 1.0E-12) {
+            throw new IllegalStateException(
+                    "The final body segment and tail must accept independent contacts even though they share a motion node"
+            );
+        }
+
+        WormMotion bounded = new WormMotion();
+        bounded.applySectionContact(6, new Vec3(2.0, 0.0, 0.0));
+        if (Math.abs(bounded.sectionContactOffset(6).length() - 0.45) > 1.0E-8
+                || bounded.sectionContactOffset(-1).lengthSqr() != 0.0) {
+            throw new IllegalStateException("Section contact offsets must remain bounded and ignore invalid section indices");
+        }
+    }
+
     private static void validateCollisionSnapshot() {
         List<WormHitboxRig.WorldHitbox> backing = new ArrayList<>();
         WormHitboxRig.CollisionSnapshot snapshot = new WormHitboxRig.CollisionSnapshot(
@@ -1089,12 +1113,14 @@ public final class ModelValidationMain {
 
     private static void validateTipGlowMask(BufferedImage image) {
         if (image.getWidth() != 512 || image.getHeight() != 512) {
-            throw new IllegalStateException("The feeler glow mask must remain a 512x512 texture");
+            throw new IllegalStateException("The supplied feeler overlay must remain a 512x512 texture");
         }
 
         boolean[][] expectedMask = new boolean[image.getHeight()][image.getWidth()];
+        int[] facePixelCounts = new int[6];
         String[] tipBones = {"feel_1_tip", "feel_2_tip", "feel_3_tip"};
-        int expectedPixelCount = 0;
+        int faceIndex = 0;
+        int expectedUvPixelCount = 0;
 
         for (String boneName : tipBones) {
             WormGeometry.Bone tip = WormGeometry.findBone(boneName);
@@ -1106,7 +1132,7 @@ public final class ModelValidationMain {
             for (String faceName : new String[]{"north", "south"}) {
                 WormGeometry.Face face = cube.faces().get(faceName);
                 if (face == null) {
-                    throw new IllegalStateException("Missing " + faceName + " glow face for " + boneName);
+                    throw new IllegalStateException("Missing " + faceName + " overlay face for " + boneName);
                 }
 
                 int minU = (int) Math.floor(Math.min(face.u1(), face.u2()));
@@ -1115,46 +1141,55 @@ public final class ModelValidationMain {
                 int maxV = (int) Math.ceil(Math.max(face.v1(), face.v2()));
 
                 if (minU < 0 || minV < 0 || maxU > image.getWidth() || maxV > image.getHeight()) {
-                    throw new IllegalStateException("Glow UV face exceeds the texture bounds");
+                    throw new IllegalStateException("A feeler overlay UV face exceeds the texture bounds");
                 }
 
                 for (int y = minV; y < maxV; y++) {
                     for (int x = minU; x < maxU; x++) {
                         if (!expectedMask[y][x]) {
                             expectedMask[y][x] = true;
-                            expectedPixelCount++;
+                            expectedUvPixelCount++;
                         }
-                        if (image.getRGB(x, y) != 0xFF00FFFF) {
-                            throw new IllegalStateException(
-                                    boneName + " " + faceName
-                                            + " is missing full-bright cyan glow at " + x + "," + y
-                            );
+                        int pixel = image.getRGB(x, y);
+                        if ((pixel >>> 24) != 0) {
+                            int red = (pixel >>> 16) & 255;
+                            int green = (pixel >>> 8) & 255;
+                            int blue = pixel & 255;
+                            if (red >= 125 || green < 190 || blue < 195) {
+                                throw new IllegalStateException("The supplied feeler overlay contains a non-cyan lit pixel");
+                            }
+                            facePixelCounts[faceIndex]++;
                         }
                     }
                 }
+                faceIndex++;
             }
         }
 
         int imageLitPixels = 0;
         for (int y = 0; y < image.getHeight(); y++) {
             for (int x = 0; x < image.getWidth(); x++) {
-                int pixel = image.getRGB(x, y);
-                if (expectedMask[y][x]) {
-                    if (pixel != 0xFF00FFFF) {
-                        throw new IllegalStateException("A selected feeler UV pixel is not opaque cyan");
-                    }
-                    imageLitPixels++;
-                } else if ((pixel >>> 24) != 0) {
-                    throw new IllegalStateException("The glow mask contains light outside the six feeler-tip faces");
+                if ((image.getRGB(x, y) >>> 24) == 0) {
+                    continue;
                 }
+                if (!expectedMask[y][x]) {
+                    throw new IllegalStateException("The supplied glow overlay contains lit pixels outside the six feeler-tip UV faces");
+                }
+                imageLitPixels++;
             }
         }
 
-        if (expectedPixelCount != 292 || imageLitPixels != 292) {
+        if (expectedUvPixelCount != 292 || imageLitPixels != 24) {
             throw new IllegalStateException(
-                    "Glow mask must fully cover the six feeler-tip UV faces; found "
-                            + imageLitPixels + " lit pixels"
+                    "The supplied glow overlay must keep its 24 lit pixels inside the six original UV faces"
             );
+        }
+        for (int count : facePixelCounts) {
+            if (count != 4) {
+                throw new IllegalStateException(
+                        "Each of the six feeler-tip faces must keep exactly four supplied overlay pixels"
+                );
+            }
         }
     }
 

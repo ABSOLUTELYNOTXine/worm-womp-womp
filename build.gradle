@@ -14,59 +14,6 @@ base {
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
-def glowPixelSource = file("src/main/glow/bobbit_worm_glowmask.pixels")
-def generatedGlowMaskDir = layout.buildDirectory.dir("generated/resources/glowMask")
-def generatedGlowMaskFile = generatedGlowMaskDir.map {
-    it.file("assets/womp_womp/textures/entity/bobbit_worm_glow.png")
-}
-
-sourceSets.main.resources.srcDir(generatedGlowMaskDir)
-
-tasks.register("generateFeelerGlowMask") {
-    inputs.file(glowPixelSource)
-    outputs.file(generatedGlowMaskFile)
-
-    doLast {
-        def image = new java.awt.image.BufferedImage(
-                512,
-                512,
-                java.awt.image.BufferedImage.TYPE_INT_ARGB
-        )
-        int count = 0
-        glowPixelSource.eachLine { line ->
-            def values = line.trim().split(",")
-            if (values.length != 5) {
-                throw new GradleException("Invalid feeler glow pixel row: " + line)
-            }
-
-            int x = values[0].toInteger()
-            int y = values[1].toInteger()
-            int red = values[2].toInteger()
-            int green = values[3].toInteger()
-            int blue = values[4].toInteger()
-            if (x < 0 || x >= 512 || y < 0 || y >= 512
-                    || red < 0 || red > 255 || green < 0 || green > 255 || blue < 0 || blue > 255) {
-                throw new GradleException("Out-of-range feeler glow pixel: " + line)
-            }
-
-            image.setRGB(x, y, (255 << 24) | (red << 16) | (green << 8) | blue)
-            count++
-        }
-        if (count != 292) {
-            throw new GradleException("Expected 292 full-face feeler glow pixels, found " + count)
-        }
-
-        def output = generatedGlowMaskFile.get().asFile
-        output.parentFile.mkdirs()
-        if (!javax.imageio.ImageIO.write(image, "png", output)) {
-            throw new GradleException("Could not write the feeler glow mask PNG")
-        }
-    }
-}
-
-tasks.named("processResources").configure {
-    dependsOn("generateFeelerGlowMask")
-}
 
 minecraft {
     mappings channel: 'official', version: minecraft_version

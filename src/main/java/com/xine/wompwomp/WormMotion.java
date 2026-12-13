@@ -188,7 +188,7 @@ public final class WormMotion {
                             .add(target.subtract(current).scale(springStrength));
                 }
             }
-WormShellPhysics.solveBurrowConstraints(
+            WormShellPhysics.solveBurrowConstraints(
                     entity,
                     positions,
                     previousPositions,
@@ -197,7 +197,7 @@ WormShellPhysics.solveBurrowConstraints(
                     anchorPosition,
                     anchorTailPosition
             );
-} else {
+        } else {
             burrowAnchorInitialized = false;
             for (int i = 1; i < NODE_COUNT; i++) {
                 Vec3 current = positions[i];

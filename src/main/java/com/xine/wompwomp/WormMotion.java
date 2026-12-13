@@ -315,6 +315,7 @@ public final class WormMotion {
             );
             headingInitialized = true;
             WormShellPhysics.solveBurrowConstraints(
+                    entity,
                     positions,
                     previousPositions,
                     candidateHead,

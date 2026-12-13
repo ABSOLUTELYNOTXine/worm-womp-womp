@@ -633,6 +633,14 @@ public final class WormShellPhysics {
         );
     }
 
+    private static Vec3 clampVector(Vec3 value, double maximumLength) {
+        double length = value.length();
+        if (!Double.isFinite(length) || length < 1.0E-8) {
+            return Vec3.ZERO;
+        }
+        return length > maximumLength ? value.scale(maximumLength / length) : value;
+    }
+
     private static Vec3 normalizeOr(Vec3 value, Vec3 fallback) {
         return value.lengthSqr() < 1.0E-8 ? fallback.normalize() : value.normalize();
     }

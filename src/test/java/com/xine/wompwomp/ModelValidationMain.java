@@ -22,6 +22,9 @@ public final class ModelValidationMain {
         if (!WormShellPhysics.validateBurrowAnchorMath()) {
             throw new IllegalStateException("Pinned burrow anchor must preserve both anchor nodes and all link lengths");
         }
+        if (!WormShellPhysics.validateTailFirstEntryPath()) {
+            throw new IllegalStateException("Tail-first entry must preserve the four-link head-to-anchor span throughout the manoeuvre");
+        }
         WormHitboxRig.validateJawContactMath();
         WormHitboxRig.validateBurrowCollisionProfile();
         validateMandiblePose();

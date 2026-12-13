@@ -122,14 +122,21 @@ public final class WormMotion {
             previousPositions[4] = anchorPosition;
             previousPositions[5] = anchorTailPosition;
 
-            Vec3 control = opening.add(direction.scale(0.65)).add(0.0, 0.40, 0.0);
+            boolean entering = entity.isBurrowEntering();
+            boolean striking = entity.isBurrowStriking();
+            double controlReach = entering ? 0.45 : striking ? 1.00 : 0.65;
+            double controlHeight = entering ? 0.28 : 0.40;
+            Vec3 control = opening.add(direction.scale(controlReach)).add(0.0, controlHeight, 0.0);
             for (int i = 1; i <= 3; i++) {
                 Vec3 current = positions[i];
-                Vec3 velocity = current.subtract(previousPositions[i]).scale(0.84);
-                previousPositions[i] = current;
                 double progress = i / 4.0;
+                double velocityRetention = entering ? 0.68 : striking ? 0.70 : 0.84;
+                Vec3 velocity = current.subtract(previousPositions[i]).scale(velocityRetention);
+                previousPositions[i] = current;
                 Vec3 target = quadraticBezier(head, control, anchorPosition, progress);
-                double springStrength = 0.105 + progress * 0.035;
+                double springStrength = entering
+                        ? 0.24 + progress * 0.045
+                        : striking ? 0.34 + progress * 0.06 : 0.16;
                 positions[i] = current
                         .add(velocity)
                         .add(target.subtract(current).scale(springStrength));

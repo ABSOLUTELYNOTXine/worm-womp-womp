@@ -238,6 +238,76 @@ public final class WormShellPhysics {
         }
     }
 
+    static Vec3 tailFirstEntryHeadTarget(
+            Vec3 mouth,
+            Vec3 heading,
+            Vec3 initialHead,
+            int stage,
+            double progress
+    ) {
+        int finalStage = WormMotion.NODE_COUNT - 2;
+        int safeStage = Math.max(0, Math.min(finalStage, stage));
+        double t = clamp(progress, 0.0, 1.0);
+        Vec3 direction = normalizeOr(
+                new Vec3(heading.x, 0.0, heading.z),
+                new Vec3(0.0, 0.0, -1.0)
+        );
+        double chainLength = WormMotion.REST_LENGTH * finalStage;
+        double anchorDepth = clamp(
+                safeStage + t - 1.0,
+                0.0,
+                finalStage
+        ) * WormMotion.REST_LENGTH;
+        double horizontalDistance = Math.sqrt(Math.max(
+                0.0,
+                chainLength * chainLength - anchorDepth * anchorDepth
+        ));
+
+        if (safeStage == 0) {
+            double initialDistance = Math.max(
+                    chainLength,
+                    initialHead.subtract(mouth).dot(direction)
+            );
+            horizontalDistance = lerp(initialDistance, chainLength, t);
+        }
+
+        double verticalProgress = safeStage == finalStage ? t : 0.0;
+        return new Vec3(
+                mouth.x + direction.x * horizontalDistance,
+                lerp(initialHead.y, mouth.y, verticalProgress),
+                mouth.z + direction.z * horizontalDistance
+        );
+    }
+
+    static boolean validateTailFirstEntryPath() {
+        Vec3 mouth = Vec3.ZERO;
+        Vec3 heading = new Vec3(1.0, 0.0, 0.0);
+        double segmentLength = WormMotion.REST_LENGTH;
+        double chainLength = segmentLength * (WormMotion.NODE_COUNT - 2);
+        Vec3 initialHead = heading.scale(segmentLength * (WormMotion.NODE_COUNT - 1));
+
+        for (int stage = 0; stage < WormMotion.NODE_COUNT - 1; stage++) {
+            for (int step = 0; step <= 10; step++) {
+                double progress = step / 10.0;
+                Vec3 head = tailFirstEntryHeadTarget(mouth, heading, initialHead, stage, progress);
+                Vec3 anchor;
+                if (stage == 0) {
+                    anchor = heading.scale(segmentLength * (1.0 - progress));
+                } else {
+                    double depth = (stage + progress - 1.0) * segmentLength;
+                    anchor = mouth.add(0.0, -depth, 0.0);
+                }
+                if (Math.abs(head.distanceTo(anchor) - chainLength) > 1.0E-5) {
+                    return false;
+                }
+            }
+        }
+        Vec3 finalHead = tailFirstEntryHeadTarget(
+                mouth, heading, initialHead, WormMotion.NODE_COUNT - 2, 1.0
+        );
+        return finalHead.distanceTo(mouth) < 1.0E-6;
+    }
+
     static boolean validateBurrowAnchorMath() {
         Vec3[] positions = new Vec3[WormMotion.NODE_COUNT];
         Vec3[] previous = new Vec3[WormMotion.NODE_COUNT];

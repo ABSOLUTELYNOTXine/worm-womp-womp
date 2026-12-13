@@ -27,7 +27,7 @@ public final class WormBurrowDiagnostics {
             Vec3 heading,
             String motionSnapshot
     ) {
-        if (entity == null || entity.level().isClientSide || !entity.isInBurrow()) return;
+        if (entity == null || entity.level().isClientSide) return;
         LOGGER.info(
                 "{} TRACE stage={} uuid={} tick={} state={} head={} anchorTarget={} tailTarget={} heading={} look={} yaw={} pitch={} entityDelta={} target={} motion={}",
                 PREFIX,

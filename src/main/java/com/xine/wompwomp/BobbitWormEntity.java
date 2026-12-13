@@ -209,8 +209,6 @@ public final class BobbitWormEntity extends WaterAnimal {
         }
 
         this.updateMandiblePose();
-        if (burrowedPose && !diggingBurrow) {
-}
         if (diggingBurrow) {
             this.motion.setMandiblePose(
                     this.jawTuckBlend,
@@ -255,10 +253,10 @@ public final class BobbitWormEntity extends WaterAnimal {
                         this.burrowAnchorPosition(),
                         this.burrowAnchorTailPosition()
                 );
-}
+            }
             this.syncBurrowHeadOffsetFromPosition();
             int feelerBlockContacts = WormHitboxRig.resolveBurrowFeelerBlockContacts(this, this.motion);
-if (feelerBlockContacts > 0) {
+            if (feelerBlockContacts > 0) {
                 WormBurrowDiagnostics.event(
                         this,
                         "BobbitWormEntity.tick",
@@ -267,8 +265,6 @@ if (feelerBlockContacts > 0) {
             }
         } else if (!burrowedPose) {
             WormHitboxRig.resolveBlockContacts(this, this.motion);
-            if (this.tickCount % 5 == 0) {
-}
         }
         this.collisionSnapshot = WormHitboxRig.scan(this);
         if (this.burrowPhase == BurrowPhase.STRIKING) {
@@ -276,7 +272,7 @@ if (feelerBlockContacts > 0) {
         }
         if (burrowedPose) {
             this.updateHeldBurrowTarget();
-}
+        }
         this.entityData.set(MOTION_SYNC, this.motion.writeSyncData(this));
         if (previousBurrowPhase != this.burrowPhase || previousSwimState != this.swimState) {
             WormBurrowDiagnostics.event(

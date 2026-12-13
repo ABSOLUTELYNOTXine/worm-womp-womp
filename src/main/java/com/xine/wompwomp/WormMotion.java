@@ -8,6 +8,7 @@ import org.joml.Vector3f;
 public final class WormMotion {
     public static final int NODE_COUNT = 6;
     public static final double REST_LENGTH = 37.0 / 16.0;
+    private static final double BURROW_ATTACK_ANCHOR_RELEASE = REST_LENGTH * 1.25;
     private static final double CONTACT_FRICTION = 0.16;
     private static final double CONTACT_RESTITUTION = 0.025;
     private static final double MAX_TURN_BANK_ANGLE = Math.toRadians(42.0);
@@ -141,8 +142,11 @@ public final class WormMotion {
             previousPositions[5] = anchorTailPosition;
 
             boolean entering = entity.isBurrowEntering();
-            boolean attacking = entity.isBurrowAttackAnchorActive();
             boolean retracting = entity.isBurrowRetracting();
+            boolean attacking = entity.isBurrowAttackAnchorActive() && !retracting;
+            double attackBlend = attacking
+                    ? entity.burrowAnchorProgressForPreview()
+                    : 1.0;
             if (entity.isBurrowResting()) {
                 direction = normalizeDirection(head.subtract(anchorTailPosition));
                 previousHeading = direction;
@@ -154,21 +158,31 @@ public final class WormMotion {
                 }
             } else {
                 boolean exiting = entity.isBurrowExiting();
-                double controlReach = entering ? 0.45 : attacking ? 1.00 : exiting ? 0.32 : 0.65;
-                double controlHeight = entering ? 0.28 : exiting ? 0.18 : 0.40;
+                double controlReach = entering
+                        ? 0.45
+                        : attacking ? 0.25 + attackBlend * 0.75
+                        : exiting ? 0.32
+                        : retracting ? 0.32
+                        : 0.65;
+                double controlHeight = entering ? 0.28 : exiting ? 0.18 : retracting ? 0.18 : 0.40;
                 Vec3 control = opening.add(direction.scale(controlReach)).add(0.0, controlHeight, 0.0);
                 for (int i = 1; i <= 3; i++) {
                     Vec3 current = positions[i];
                     double progress = i / 4.0;
-                    double velocityRetention = entering ? 0.60 : attacking ? 0.64 : exiting ? 0.68 : 0.80;
+                    double velocityRetention = entering
+                            ? 0.60
+                            : attacking ? 0.32
+                            : retracting ? 0.10
+                            : exiting ? 0.35
+                            : 0.35;
                     Vec3 velocity = current.subtract(previousPositions[i]).scale(velocityRetention);
                     previousPositions[i] = current;
                     Vec3 target = quadraticBezier(head, control, anchorPosition, progress);
                     double springStrength = entering
                             ? 0.30 + progress * 0.04
-                            : attacking ? 0.36 + progress * 0.055
+                            : attacking ? (0.12 + (0.36 + progress * 0.055 - 0.12) * attackBlend)
                             : exiting ? 0.34 + progress * 0.07
-                            : retracting ? 0.28 + progress * 0.04 : 0.16;
+                            : retracting ? 0.12 + progress * 0.03 : 0.16;
                     positions[i] = current
                             .add(velocity)
                             .add(target.subtract(current).scale(springStrength));
@@ -339,6 +353,35 @@ public final class WormMotion {
         double span = startSpan + (REST_LENGTH * 4.0 - startSpan) * amount;
         Vec3 anchor = currentHead.subtract(headAxis.scale(span));
         return nodeIndex == 5 ? anchor.add(tailAxis.scale(REST_LENGTH)) : anchor;
+    }
+
+    static Vec3 burrowAttackAnchor(Vec3 initialAnchor, double progress) {
+        double amount = Math.max(0.0, Math.min(1.0, progress));
+        return initialAnchor.add(0.0, BURROW_ATTACK_ANCHOR_RELEASE * amount, 0.0);
+    }
+
+    static boolean validateBurrowAttackAnchorPath() {
+        Vec3 initialAnchor = new Vec3(0.0, 0.0, 0.0);
+        Vec3 initialTail = new Vec3(0.0, -REST_LENGTH, 0.0);
+        for (int step = 0; step <= 100; step++) {
+            double progress = step / 100.0;
+            Vec3 anchor = burrowAttackAnchor(initialAnchor, progress);
+            Vec3 tail = burrowAttackAnchor(initialTail, progress);
+            if (Math.abs(anchor.distanceTo(tail) - REST_LENGTH) > 1.0E-8
+                    || !Double.isFinite(anchor.x + anchor.y + anchor.z + tail.x + tail.y + tail.z)) {
+                return false;
+            }
+            if (step == 0 && (anchor.distanceTo(initialAnchor) > 1.0E-8
+                    || tail.distanceTo(initialTail) > 1.0E-8)) {
+                return false;
+            }
+            if (step == 100
+                    && Math.abs(anchor.y - BURROW_ATTACK_ANCHOR_RELEASE) > 1.0E-8) {
+                return false;
+            }
+        }
+        return burrowAttackAnchor(initialAnchor, -1.0).distanceTo(initialAnchor) < 1.0E-8
+                && burrowAttackAnchor(initialAnchor, 2.0).y == BURROW_ATTACK_ANCHOR_RELEASE;
     }
 
     public static boolean validateBurrowExitAnchorPath() {

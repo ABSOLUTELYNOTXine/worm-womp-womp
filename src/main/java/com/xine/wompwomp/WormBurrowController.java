@@ -420,7 +420,7 @@ public final class WormBurrowController {
                     double radiusSquared = (double) dx * dx + (double) dz * dz;
                     if (radiusSquared < innerRadiusSquared) continue;
 
-                    double nearestDistance = Double.POSITIVE_INFINITY;
+                    double nearestDistance = selected.isEmpty() ? 6.0 : Double.POSITIVE_INFINITY;
                     for (BlockPos previous : selected) {
                         nearestDistance = Math.min(
                                 nearestDistance,

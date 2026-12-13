@@ -516,6 +516,7 @@ public final class WormHitboxRig {
                     cube,
                     bone,
                     transform,
+                    entity,
                     volumeType
             ));
         }
@@ -566,6 +567,7 @@ public final class WormHitboxRig {
             WormGeometry.Cube cube,
             WormGeometry.Bone bone,
             BoneTransform transform,
+            BobbitWormEntity entity,
             VolumeType volumeType
     ) {
         Vec3 rawSize = cube.to().subtract(cube.from());

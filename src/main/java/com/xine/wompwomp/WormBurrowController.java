@@ -14,6 +14,18 @@ public final class WormBurrowController {
     public static final int SHAFT_WIDTH = 3;
     public static final int SHAFT_RADIUS = 1;
     public static final int SHAFT_DEPTH = 24;
+    public static final int BLOCKS_PER_LAYER = SHAFT_WIDTH * SHAFT_WIDTH;
+    private static final int[][] DIG_ORDER = {
+            {0, 0},
+            {0, -1},
+            {1, 0},
+            {0, 1},
+            {-1, 0},
+            {1, -1},
+            {1, 1},
+            {-1, 1},
+            {-1, -1}
+    };
 
     private static final Direction[] WALL_DIRECTIONS = {
             Direction.NORTH,
@@ -39,6 +51,53 @@ public final class WormBurrowController {
                     BlockPos position = layer.offset(x, 0, z);
                     BlockState state = level.getBlockState(position);
                     if (!isPassable(level, position, state) && !isDiggable(state)) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    public static boolean digNextBlock(
+            ServerLevel level,
+            BlockPos topBlock,
+            int depth,
+            int cursor
+    ) {
+        if (level == null || topBlock == null
+                || depth < 0 || depth >= SHAFT_DEPTH
+                || cursor < 0 || cursor >= BLOCKS_PER_LAYER) {
+            return false;
+        }
+
+        int[] offset = DIG_ORDER[cursor];
+        BlockPos position = topBlock.below(depth).offset(offset[0], 0, offset[1]);
+        BlockState state = level.getBlockState(position);
+        if (isPassable(level, position, state)) {
+            return true;
+        }
+        if (!isDiggable(state)) {
+            return false;
+        }
+        return level.setBlock(position, Blocks.WATER.defaultBlockState(), 3);
+    }
+
+    public static boolean isSand(BlockState state) {
+        return state.is(Blocks.SAND) || state.is(Blocks.RED_SAND);
+    }
+
+    public static boolean hasHeadClearance(Level level, BlockPos topBlock) {
+        if (level == null || topBlock == null) {
+            return false;
+        }
+        for (int y = 1; y <= 2; y++) {
+            for (int x = -SHAFT_RADIUS; x <= SHAFT_RADIUS; x++) {
+                for (int z = -SHAFT_RADIUS; z <= SHAFT_RADIUS; z++) {
+                    BlockPos position = topBlock.offset(x, y, z);
+                    BlockState state = level.getBlockState(position);
+                    if (!state.getFluidState().is(FluidTags.WATER)
+                            || !state.getCollisionShape(level, position).isEmpty()) {
                         return false;
                     }
                 }

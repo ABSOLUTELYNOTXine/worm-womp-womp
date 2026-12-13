@@ -757,7 +757,7 @@ public final class WormHitboxRig {
     }
 
     public static void resolveBlockContacts(BobbitWormEntity entity, WormMotion motion) {
-        if (entity.isInBurrow() || !shouldResolveBlockContacts(entity.isCrawling())) {
+        if (!shouldResolveBlockContacts(entity.isCrawling())) {
             return;
         }
         Map<Integer, BlockContact> deepestByNode = new HashMap<>();

@@ -57,6 +57,9 @@ public final class WormCollisionHandler {
 
         AABB initialBounds = target.getBoundingBox();
         for (BobbitWormEntity worm : worms) {
+            if (worm.isHoldingEntity(target)) {
+                continue;
+            }
             WormHitboxRig.CollisionSnapshot snapshot = worm.collisionSnapshot();
             if (!snapshot.bounds().intersects(initialBounds)) {
                 continue;

@@ -85,6 +85,9 @@ public final class WormMotion {
     public void tickBurrowServer(
             BobbitWormEntity entity,
             Vec3 heading,
+            Vec3 opening,
+            Vec3 tailAnchor,
+            double swayAmount,
             float jawTuckBlend,
             float jawCloseBlend,
             float maxillaTuckBlend
@@ -99,12 +102,59 @@ public final class WormMotion {
         setMandiblePose(jawTuckBlend, jawCloseBlend, maxillaTuckBlend);
 
         Vec3 head = entity.position();
-        for (int i = 0; i < NODE_COUNT; i++) {
-            previousPositions[i] = positions[i];
-            positions[i] = head.subtract(direction.scale(REST_LENGTH * i));
+        positions[0] = head;
+        previousPositions[0] = head;
+        for (int i = 1; i < NODE_COUNT; i++) {
+            Vec3 current = positions[i];
+            Vec3 velocity = current.subtract(previousPositions[i]).scale(0.80);
+            previousPositions[i] = current;
+
+            double progress = (double) i / (NODE_COUNT - 1);
+            Vec3 target = quadraticBezier(head, opening, tailAnchor, progress);
+            double phase = entity.tickCount * 0.075 + i * 0.86;
+            Vec3 sway = new Vec3(
+                    Math.sin(phase) * swayAmount * progress,
+                    Math.sin(phase * 0.63 + 0.8) * swayAmount * progress * 0.18,
+                    Math.cos(phase * 0.91) * swayAmount * progress * 0.72
+            );
+            target = target.add(sway);
+            double springStrength = i == 1 ? 0.24 : 0.19;
+            positions[i] = current
+                    .add(velocity)
+                    .add(target.subtract(current).scale(springStrength));
         }
-        WormIndividuality individuality = entity.individuality();
-        tickSpringJoints(entity, false, 0.0F, individuality);
+
+        WormShellPhysics.solveShellConstraints(
+                positions,
+                previousPositions,
+                head,
+                currentHeading,
+                null,
+                0.0
+        );
+        tickSpringJoints(entity, false, 0.0F, entity.individuality());
+    }
+
+    public void constrainBurrowChain(BobbitWormEntity entity) {
+        if (!initialized) {
+            return;
+        }
+        WormShellPhysics.solveShellConstraints(
+                positions,
+                previousPositions,
+                entity.position(),
+                currentHeading,
+                null,
+                0.0
+        );
+    }
+
+    private static Vec3 quadraticBezier(Vec3 start, Vec3 control, Vec3 end, double amount) {
+        double t = Math.max(0.0, Math.min(1.0, amount));
+        double inverse = 1.0 - t;
+        return start.scale(inverse * inverse)
+                .add(control.scale(2.0 * inverse * t))
+                .add(end.scale(t * t));
     }
 
     private static float clampBlend(float value) {

@@ -2,7 +2,7 @@
 
 > This document records the project concept, intended behavior and implementation status. Current-status sections and versioned implementation records distinguish implemented systems from planned behavior.
 
-Version numbering follows the release sequence 0.5.1 through 0.5.9, then 0.6.0 and subsequent 0.6.x patch releases. Never create version 0.5.10.
+Version numbering follows the release sequence 0.5.1 through 0.5.9, then 0.6.x and 0.7.x feature releases. Never create version 0.5.10.
 
 ## 1. Project Overview
 
@@ -945,3 +945,16 @@ No movement, damage, hitbox, OBB contact, shell collision or spring physics chan
 - Swimming and seafloor crawling use retracted jaw/maxilla poses. A hidden burrow posture also keeps them retracted, including during the first part of a night extension while the head is still below the surface. A visible head posture exposes them. The strike animation opens before snapping the jaws shut.
 - Burrow posture uses the existing articulated segment chain through a dedicated vertical pose path instead of applying the seafloor support solver or self-contact solver while underground. Jaw/maxilla retraction directions are derived from their left/right model pivots.
 - The burrow strike is the first connected attack behavior. General hunting/pursuit while swimming or crawling outside the burrow, full grabbing/passenger capture, and juvenile/reproduction systems remain out of scope. Actual in-game checks are still required for segment alignment, the 58/27/52-degree mandible poses and exact transition timing.
+
+
+## 0.7.0: procedural burrow entry, segment collision and prey retrieval
+
+- Excavation advances one block per server tick. Each 3x3 layer is opened from the center outward, and the body solver receives the currently excavated depth instead of waiting for the entire shaft to be removed.
+- Burrow movement uses the same six-node articulated chain as swimming and crawling. Each node has Verlet-style inertia, a spring target on a curved path through the opening, and fixed link/bend constraints. The old per-tick straight-line reset is removed.
+- The physical model OBBs continue resolving against actual block collision shapes while the worm is in its burrow. Block corrections are alternated with chain-length constraints so each segment is prevented from remaining inside solid terrain.
+- The night posture is a small head emergence with low-amplitude, phase-offset segment sway. It no longer raises multiple entire body sections as one rigid movement. The head extension is gated by a clear 3x3 water envelope.
+- Presence sensing uses a square 11x11 area centered on the entrance. A living target is detected when it moves over sand/red sand or remains inside the area for 40 ticks. The prey filter includes players and living mobs while excluding the Ender Dragon and Wither.
+- A detected target triggers a procedural lunge with a four-link maximum root reach. The head turns toward the target, the chain bends through the entrance control point, and block contacts constrain every body section during the extension.
+- On jaw contact, the worm applies one bite and enters a dedicated holding state. The target is pulled toward the live jaw position each tick, then follows the worm as the head returns down the shaft. The target is released only after the head has been drawn back into the entrance.
+- The held target is excluded from the normal shell repulsion system while attached. Target identity is transient and an interrupted grab returns to resting posture after entity reload.
+- Automated validation checks the 3x3 excavation cursor and compiles the full procedural solver. Real terrain contact, target attachment against moving players, and final visual tuning still require a live Minecraft client check.

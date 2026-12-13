@@ -1081,7 +1081,7 @@ public final class BobbitWormEntity extends WaterAnimal {
         if (target != null && target.isAlive()) {
             target.hurt(
                     this.damageSources().mobAttack(this),
-                    5.0F + this.random.nextInt(2)
+                    1.5F
             );
         }
     }

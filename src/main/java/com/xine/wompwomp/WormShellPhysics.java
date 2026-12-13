@@ -489,10 +489,26 @@ public final class WormShellPhysics {
                     );
                 }
 
-                if (Math.abs(anchor.distanceTo(tail) - WormMotion.REST_LENGTH) > 1.0E-6
-                        || maximumLinkError(positions) > 0.015
-                        || maximumBurrowBendError(positions) > Math.toRadians(0.15)
-                        || maximumBurrowHeadBendError(positions, forward) > Math.toRadians(0.15)) {
+                double rearLinkError = Math.abs(anchor.distanceTo(tail) - WormMotion.REST_LENGTH);
+                double linkError = maximumLinkError(positions);
+                double bendError = maximumBurrowBendError(positions);
+                double headBendError = maximumBurrowHeadBendError(positions, forward);
+                if (rearLinkError > 1.0E-6
+                        || linkError > 0.015
+                        || bendError > Math.toRadians(0.15)
+                        || headBendError > Math.toRadians(0.15)) {
+                    System.out.printf(
+                            java.util.Locale.ROOT,
+                            "BURROW_ENTRY_VALIDATION_FAIL stage=%d tick=%d progress=%.5f rear=%.6f link=%.6f bendErrorDeg=%.5f headErrorDeg=%.5f nodes=%s%n",
+                            stage,
+                            tick,
+                            progress,
+                            rearLinkError,
+                            linkError,
+                            Math.toDegrees(bendError),
+                            Math.toDegrees(headBendError),
+                            diagnosticNodeSnapshot(positions, previousPositions)
+                    );
                     return false;
                 }
             }

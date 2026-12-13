@@ -250,16 +250,14 @@ public final class WormBurrowController {
         }
 
         long seed = level.getRandom().nextLong();
-        candidates.sort(Comparator.<BlockPos>comparingDouble(position ->
-                samplePatchNoise(seed, position.getX() - center.getX(), position.getZ() - center.getZ())
-        ).reversed());
         int requested = Math.min(candidates.size(),
                 MIN_SUSPICIOUS_BLOCKS
                         + level.getRandom().nextInt(MAX_SUSPICIOUS_BLOCKS - MIN_SUSPICIOUS_BLOCKS + 1));
+        List<BlockPos> selected = selectScatteredSuspiciousCandidates(candidates, center, requested, seed);
         int convertedSand = 0;
         int convertedGravel = 0;
         int failed = 0;
-        for (BlockPos position : candidates) {
+        for (BlockPos position : selected) {
             if (convertedSand + convertedGravel >= requested) break;
             if (!level.hasChunkAt(position)) {
                 failed++;
@@ -293,7 +291,12 @@ public final class WormBurrowController {
                 convertedSand, convertedGravel, candidateSand, candidateGravel, failed
         );
         WormBurrowDiagnostics.worldEvent(level, center,
-                "path=WormBurrowController.createSuspiciousLootPatchDetailed " + result);
+                "path=WormBurrowController.createSuspiciousLootPatchDetailed " + result
+                        + " seed=" + seed
+                        + " requested=" + requested
+                        + " selectedPositions=" + selected
+                        + " minimumSpacing=" + String.format(java.util.Locale.ROOT, "%.2f",
+                                minimumSelectedSpacing(selected)));
         return result;
     }
 
@@ -351,12 +354,168 @@ public final class WormBurrowController {
         return candidates;
     }
 
+    static List<BlockPos> selectScatteredSuspiciousCandidates(
+            List<BlockPos> candidates,
+            BlockPos center,
+            int requested,
+            long seed
+    ) {
+        if (candidates == null || candidates.isEmpty() || center == null || requested <= 0) {
+            return List.of();
+        }
+
+        int sectorCount = 8;
+        double innerRadiusSquared = 4.0;
+        double minimumSpacingSquared = 4.0;
+        List<List<BlockPos>> sectors = new ArrayList<>(sectorCount);
+        for (int i = 0; i < sectorCount; i++) sectors.add(new ArrayList<>());
+
+        for (BlockPos position : candidates) {
+            int dx = position.getX() - center.getX();
+            int dz = position.getZ() - center.getZ();
+            if ((double) dx * dx + (double) dz * dz < innerRadiusSquared) continue;
+            double angle = (Math.atan2(dz, dx) + Math.PI) / (Math.PI * 2.0);
+            int sector = Math.min(sectorCount - 1, (int) Math.floor(angle * sectorCount));
+            sectors.get(sector).add(position);
+        }
+
+        List<Integer> sectorOrder = new ArrayList<>(sectorCount);
+        for (int i = 0; i < sectorCount; i++) sectorOrder.add(i);
+        sectorOrder.sort(Comparator.comparingDouble(sector -> samplePatchNoise(seed, sector, 17)));
+
+        List<BlockPos> selected = new ArrayList<>(Math.min(requested, candidates.size()));
+        for (int sector : sectorOrder) {
+            if (selected.size() >= requested) break;
+            List<BlockPos> options = sectors.get(sector);
+            options.sort(Comparator.<BlockPos>comparingDouble(position ->
+                    samplePatchNoise(
+                            seed,
+                            position.getX() - center.getX(),
+                            position.getZ() - center.getZ()
+                    )).reversed());
+            for (BlockPos candidate : options) {
+                boolean spaced = true;
+                for (BlockPos previous : selected) {
+                    if (horizontalDistanceSquared(candidate, previous) < minimumSpacingSquared) {
+                        spaced = false;
+                        break;
+                    }
+                }
+                if (spaced) {
+                    selected.add(candidate);
+                    break;
+                }
+            }
+        }
+
+        double[] spacingFallbacks = {2.0, 1.75, 1.5, 1.25, 1.0};
+        for (double minimumSpacing : spacingFallbacks) {
+            while (selected.size() < requested) {
+                BlockPos best = null;
+                double bestScore = Double.NEGATIVE_INFINITY;
+                for (BlockPos candidate : candidates) {
+                    if (containsHorizontalPosition(selected, candidate)) continue;
+                    int dx = candidate.getX() - center.getX();
+                    int dz = candidate.getZ() - center.getZ();
+                    double radiusSquared = (double) dx * dx + (double) dz * dz;
+                    if (radiusSquared < innerRadiusSquared) continue;
+
+                    double nearestDistance = Double.POSITIVE_INFINITY;
+                    for (BlockPos previous : selected) {
+                        nearestDistance = Math.min(
+                                nearestDistance,
+                                Math.sqrt(horizontalDistanceSquared(candidate, previous))
+                        );
+                    }
+                    if (!selected.isEmpty() && nearestDistance < minimumSpacing) continue;
+
+                    double noise = samplePatchNoise(seed, dx, dz);
+                    double score = nearestDistance * 0.75 + noise * 1.4 + radiusSquared * 0.002;
+                    if (score > bestScore) {
+                        bestScore = score;
+                        best = candidate;
+                    }
+                }
+                if (best == null) break;
+                selected.add(best);
+            }
+            if (selected.size() >= requested) break;
+        }
+        return selected;
+    }
+
+    private static boolean containsHorizontalPosition(List<BlockPos> positions, BlockPos candidate) {
+        for (BlockPos position : positions) {
+            if (position.getX() == candidate.getX() && position.getZ() == candidate.getZ()) return true;
+        }
+        return false;
+    }
+
+    private static double horizontalDistanceSquared(BlockPos first, BlockPos second) {
+        double dx = first.getX() - second.getX();
+        double dz = first.getZ() - second.getZ();
+        return dx * dx + dz * dz;
+    }
+
+    private static double minimumSelectedSpacing(List<BlockPos> positions) {
+        if (positions == null || positions.size() < 2) return 0.0;
+        double minimum = Double.POSITIVE_INFINITY;
+        for (int i = 0; i < positions.size(); i++) {
+            for (int j = i + 1; j < positions.size(); j++) {
+                minimum = Math.min(
+                        minimum,
+                        Math.sqrt(horizontalDistanceSquared(positions.get(i), positions.get(j)))
+                );
+            }
+        }
+        return minimum;
+    }
+
     private static double samplePatchNoise(long seed, int x, int z) {
-        double a = Math.sin(x * 0.39 + seed * 1.0E-7);
-        double b = Math.cos(z * 0.43 - seed * 1.3E-7);
-        double c = Math.sin((x + z) * 0.22 + seed * 1.7E-7);
-        double d = Math.cos((x - 2.0 * z) * 0.61 - seed * 0.9E-7);
-        return a * b + c * 0.42 + d * 0.16;
+        long value = seed
+                ^ ((long) x * 0x9E3779B97F4A7C15L)
+                ^ ((long) z * 0xC2B2AE3D27D4EB4FL);
+        value = (value ^ (value >>> 30)) * 0xBF58476D1CE4E5B9L;
+        value = (value ^ (value >>> 27)) * 0x94D049BB133111EBL;
+        value ^= value >>> 31;
+        return (value >>> 11) * 0x1.0p-53;
+    }
+
+    public static void validateSuspiciousPatchScatter() {
+        BlockPos center = BlockPos.ZERO;
+        List<BlockPos> candidates = new ArrayList<>();
+        for (int x = -LOOT_PATCH_RADIUS; x <= LOOT_PATCH_RADIUS; x++) {
+            for (int z = -LOOT_PATCH_RADIUS; z <= LOOT_PATCH_RADIUS; z++) {
+                if (x * x + z * z <= LOOT_PATCH_RADIUS * LOOT_PATCH_RADIUS) {
+                    candidates.add(center.offset(x, 0, z));
+                }
+            }
+        }
+
+        List<BlockPos> first = selectScatteredSuspiciousCandidates(candidates, center, 8, 12345L);
+        List<BlockPos> repeated = selectScatteredSuspiciousCandidates(candidates, center, 8, 12345L);
+        List<BlockPos> alternate = selectScatteredSuspiciousCandidates(candidates, center, 8, 54321L);
+        if (first.size() != 8 || !first.equals(repeated) || first.equals(alternate)) {
+            throw new IllegalStateException("Suspicious block noise must be seeded, repeatable and fill the requested scatter");
+        }
+
+        boolean[] occupiedSectors = new boolean[8];
+        for (BlockPos position : first) {
+            int dx = position.getX() - center.getX();
+            int dz = position.getZ() - center.getZ();
+            if ((double) dx * dx + (double) dz * dz < 4.0) {
+                throw new IllegalStateException("Suspicious blocks must be distributed around the burrow, not on its centre");
+            }
+            double angle = (Math.atan2(dz, dx) + Math.PI) / (Math.PI * 2.0);
+            int sector = Math.min(7, (int) Math.floor(angle * 8.0));
+            if (occupiedSectors[sector]) {
+                throw new IllegalStateException("Suspicious blocks must be spread across separate directions around the burrow");
+            }
+            occupiedSectors[sector] = true;
+        }
+        if (minimumSelectedSpacing(first) < 2.0) {
+            throw new IllegalStateException("Suspicious blocks must not form a tight cluster");
+        }
     }
 
     public static boolean isSafePenetrationStep(double currentDepth, double candidateDepth) {

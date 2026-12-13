@@ -209,6 +209,16 @@ public final class BobbitWormEntity extends WaterAnimal {
         }
 
         this.updateMandiblePose();
+        if (burrowedPose && !diggingBurrow) {
+            WormBurrowDiagnostics.trace(
+                    this,
+                    "after_behavior_before_motion",
+                    this.burrowAnchorPosition(),
+                    this.burrowAnchorTailPosition(),
+                    this.getLookAngle(),
+                    this.motion.diagnosticSnapshot(this)
+            );
+        }
         if (diggingBurrow) {
             this.motion.setMandiblePose(
                     this.jawTuckBlend,
@@ -253,9 +263,25 @@ public final class BobbitWormEntity extends WaterAnimal {
                         this.burrowAnchorPosition(),
                         this.burrowAnchorTailPosition()
                 );
+                WormBurrowDiagnostics.trace(
+                        this,
+                        "post_outer_constraint_" + pass,
+                        this.burrowAnchorPosition(),
+                        this.burrowAnchorTailPosition(),
+                        this.getLookAngle(),
+                        this.motion.diagnosticSnapshot(this)
+                );
             }
             this.syncBurrowHeadOffsetFromPosition();
             int feelerBlockContacts = WormHitboxRig.resolveBurrowFeelerBlockContacts(this, this.motion);
+            WormBurrowDiagnostics.trace(
+                    this,
+                    "post_feeler_block_contacts_" + feelerBlockContacts,
+                    this.burrowAnchorPosition(),
+                    this.burrowAnchorTailPosition(),
+                    this.getLookAngle(),
+                    this.motion.diagnosticSnapshot(this)
+            );
             if (feelerBlockContacts > 0) {
                 WormBurrowDiagnostics.event(
                         this,
@@ -272,6 +298,14 @@ public final class BobbitWormEntity extends WaterAnimal {
         }
         if (burrowedPose) {
             this.updateHeldBurrowTarget();
+            WormBurrowDiagnostics.trace(
+                    this,
+                    "post_hitbox_capture_and_tether",
+                    this.burrowAnchorPosition(),
+                    this.burrowAnchorTailPosition(),
+                    this.getLookAngle(),
+                    this.motion.diagnosticSnapshot(this)
+            );
         }
         this.entityData.set(MOTION_SYNC, this.motion.writeSyncData(this));
         if (previousBurrowPhase != this.burrowPhase || previousSwimState != this.swimState) {
@@ -1558,6 +1592,16 @@ public final class BobbitWormEntity extends WaterAnimal {
 
     boolean isBurrowDigging() {
         return this.burrowPhase == BurrowPhase.DIGGING;
+    }
+
+    String diagnosticTargetDetails() {
+        LivingEntity target = this.burrowAttackTarget;
+        if (target == null) return "none";
+        return "uuid=" + target.getUUID()
+                + ",alive=" + target.isAlive()
+                + ",pos=" + target.position()
+                + ",velocity=" + target.getDeltaMovement()
+                + ",bbox=" + target.getBoundingBox();
     }
 
     String diagnosticState() {

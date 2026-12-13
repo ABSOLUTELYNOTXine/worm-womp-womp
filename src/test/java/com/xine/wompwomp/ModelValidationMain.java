@@ -37,6 +37,9 @@ public final class ModelValidationMain {
         if (!WormMotion.validateBurrowExitAnchorPath()) {
             throw new IllegalStateException("Burrow exit anchors must pull the final body links out without opening a gap");
         }
+        if (!WormMotion.validateBurrowAttackAnchorPath()) {
+            throw new IllegalStateException("Attack anchors must release body slack without separating the rear links");
+        }
         WormHitboxRig.validateBurrowFeelerRouting();
         if (!WormShellPhysics.validateTailFirstEntryPath()) {
             throw new IllegalStateException("Tail-first entry must preserve the four-link head-to-anchor span throughout the manoeuvre");

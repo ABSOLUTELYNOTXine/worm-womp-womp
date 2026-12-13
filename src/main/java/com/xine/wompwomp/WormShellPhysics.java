@@ -438,8 +438,8 @@ public final class WormShellPhysics {
         Vec3[] previousPositions = positions.clone();
 
         for (int stage = 0; stage < WormMotion.NODE_COUNT - 1; stage++) {
-            for (int tick = 1; tick <= 20; tick++) {
-                double rawProgress = tick / 20.0;
+            for (int tick = 1; tick <= 30; tick++) {
+                double rawProgress = tick / 30.0;
                 double easedProgress = rawProgress * rawProgress * rawProgress
                         * (rawProgress * (rawProgress * 6.0 - 15.0) + 10.0);
                 double progress = (stage + easedProgress) / (WormMotion.NODE_COUNT - 1);

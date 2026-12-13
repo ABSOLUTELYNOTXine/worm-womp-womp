@@ -507,7 +507,7 @@ public final class WormShellPhysics {
                             linkError,
                             Math.toDegrees(bendError),
                             Math.toDegrees(headBendError),
-                            diagnosticNodeSnapshot(positions, previousPositions)
+                            WormMotion.diagnosticNodeSnapshot(positions, previousPositions)
                     );
                     return false;
                 }

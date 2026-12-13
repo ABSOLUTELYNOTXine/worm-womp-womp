@@ -418,7 +418,6 @@ public final class WormBurrowController {
                     int dx = candidate.getX() - center.getX();
                     int dz = candidate.getZ() - center.getZ();
                     double radiusSquared = (double) dx * dx + (double) dz * dz;
-                    if (radiusSquared < innerRadiusSquared) continue;
 
                     double nearestDistance = selected.isEmpty() ? 6.0 : Double.POSITIVE_INFINITY;
                     for (BlockPos previous : selected) {

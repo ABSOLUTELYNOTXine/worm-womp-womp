@@ -53,6 +53,9 @@ public final class BobbitWormEntity extends WaterAnimal {
     private float crawlBlend;
     private float yawVelocity;
     private float pitchVelocity;
+    /** True while body is pressed into diggable soft terrain. */
+    private boolean confined;
+    private int confinedTicks;
 
     public BobbitWormEntity(EntityType<? extends WaterAnimal> type, Level level) {
         super(type, level);
@@ -95,15 +98,20 @@ public final class BobbitWormEntity extends WaterAnimal {
         if (this.crawlRouteScanTicks > 0) this.crawlRouteScanTicks--;
         if (this.obstacleBashCooldownTicks > 0) this.obstacleBashCooldownTicks--;
         this.tickSwimBehavior();
+        this.updateConfinedState();
         float targetCrawlBlend = this.swimState == SwimState.CRAWLING ? 1.0F : 0.0F;
-        this.crawlBlend = approach(this.crawlBlend, targetCrawlBlend, 0.05F);
+        // Slightly slower blend = smoother swim↔crawl posture transition
+        this.crawlBlend = approach(this.crawlBlend, targetCrawlBlend, 0.035F);
         this.motion.tickServer(
                 this,
                 this.swimState == SwimState.SWIMMING,
                 this.swimState == SwimState.CRAWLING,
                 this.crawlBlend
         );
-        WormHitboxRig.resolveSelfContacts(this, this.motion);
+        // Self-collision against compressed dig volume causes zigzag folds.
+        if (!this.confined) {
+            WormHitboxRig.resolveSelfContacts(this, this.motion);
+        }
         WormHitboxRig.resolveBlockContacts(this, this.motion);
         this.collisionSnapshot = WormHitboxRig.scan(this);
         this.entityData.set(MOTION_SYNC, this.motion.writeSyncData(this));
@@ -860,6 +868,48 @@ public final class BobbitWormEntity extends WaterAnimal {
 
     public boolean isCrawling() {
         return this.swimState == SwimState.CRAWLING;
+    }
+
+    public boolean isConfined() {
+        return this.confined;
+    }
+
+    /**
+     * Detect when several body samples sit inside diggable soft blocks.
+     * Used to switch shell physics into a non-folding confined mode.
+     */
+    private void updateConfinedState() {
+        int softHits = 0;
+        int samples = 0;
+        Vec3 origin = this.position();
+        Vec3 back = this.getLookAngle();
+        if (back.lengthSqr() < 1.0E-8) {
+            back = new Vec3(0.0, 0.0, -1.0);
+        } else {
+            back = back.normalize().scale(-1.0);
+        }
+        double[] distances = {0.0, 1.15, 2.3, 3.45, 4.6};
+        for (double distance : distances) {
+            Vec3 sample = origin.add(back.scale(distance));
+            BlockPos pos = BlockPos.containing(sample.x, sample.y, sample.z);
+            samples++;
+            if (WormBurrowMaterials.isDiggable(this.level().getBlockState(pos))) {
+                softHits++;
+            }
+            samples++;
+            if (WormBurrowMaterials.isDiggable(this.level().getBlockState(pos.below()))) {
+                softHits++;
+            }
+        }
+        if (samples > 0 && softHits >= 3) {
+            this.confined = true;
+            this.confinedTicks = 14;
+        } else if (this.confinedTicks > 0) {
+            this.confinedTicks--;
+            this.confined = true;
+        } else {
+            this.confined = false;
+        }
     }
 
     public WormIndividuality individuality() {

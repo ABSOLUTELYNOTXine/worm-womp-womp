@@ -188,6 +188,10 @@ public final class WormShellPhysics {
             throw new IllegalArgumentException("Burrow physics requires the complete articulated chain");
         }
 
+        boolean traceEnabled = entity != null && !entity.level().isClientSide && entity.isInBurrow();
+        StringBuilder trace = traceEnabled ? new StringBuilder(12000) : null;
+        boolean anomalous = false;
+
         for (int pass = 0; pass < 20; pass++) {
             positions[0] = head;
             positions[4] = anchor;
@@ -195,9 +199,26 @@ public final class WormShellPhysics {
             previousPositions[4] = anchor;
             previousPositions[5] = tail;
 
+            Vec3[] before = traceEnabled ? positions.clone() : null;
             solveBurrowLinkDistances(positions, previousPositions, forward);
+            if (traceEnabled) {
+                appendSolverStage(trace, pass, 'D', before, positions);
+                anomalous |= maximumLinkError(positions) > 0.035;
+                before = positions.clone();
+            }
+
             solveBurrowHeadLinkLimit(positions, previousPositions, head, forward);
+            if (traceEnabled) {
+                appendSolverStage(trace, pass, 'H', before, positions);
+                anomalous |= maximumLinkError(positions) > 0.035;
+                before = positions.clone();
+            }
+
             solveBurrowBendLimits(positions, previousPositions, forward);
+            if (traceEnabled) {
+                appendSolverStage(trace, pass, 'B', before, positions);
+                anomalous |= maximumLinkError(positions) > 0.035;
+            }
 
             positions[0] = head;
             positions[4] = anchor;
@@ -205,6 +226,46 @@ public final class WormShellPhysics {
             previousPositions[4] = anchor;
             previousPositions[5] = tail;
         }
+
+        if (anomalous) {
+            WormBurrowDiagnostics.solver(entity, "BURROW", trace.toString());
+        }
+    }
+
+    private static void appendSolverStage(
+            StringBuilder trace,
+            int pass,
+            char stage,
+            Vec3[] before,
+            Vec3[] after
+    ) {
+        trace.append(pass).append(stage).append("L=");
+        for (int i = 1; i < after.length; i++) {
+            if (i > 1) trace.append(',');
+            double length = after[i].distanceTo(after[i - 1]);
+            trace.append(String.format(java.util.Locale.ROOT, "%.3f", length));
+        }
+        trace.append("C=");
+        boolean first = true;
+        for (int i = 0; i < after.length; i++) {
+            Vec3 correction = after[i].subtract(before[i]);
+            if (correction.lengthSqr() < 1.0E-8) continue;
+            if (!first) trace.append(',');
+            first = false;
+            trace.append(i).append(':')
+                    .append(String.format(java.util.Locale.ROOT, "%.3f/%.3f/%.3f",
+                            correction.x, correction.y, correction.z));
+        }
+        trace.append(';');
+    }
+
+    private static double maximumLinkError(Vec3[] positions) {
+        double maximum = 0.0;
+        for (int i = 1; i < positions.length; i++) {
+            maximum = Math.max(maximum,
+                    Math.abs(positions[i].distanceTo(positions[i - 1]) - WormMotion.REST_LENGTH));
+        }
+        return maximum;
     }
 
     private static void solveBurrowHeadLinkLimit(

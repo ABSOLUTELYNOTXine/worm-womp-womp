@@ -3,6 +3,7 @@ package com.xine.wompwomp.client;
 import com.xine.wompwomp.BobbitWormEntity;
 import com.xine.wompwomp.WormGeometry;
 import com.xine.wompwomp.WormMotion;
+import com.xine.wompwomp.WormBurrowDiagnostics;
 import com.xine.wompwomp.WormHitboxRig;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -53,6 +54,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
             return;
         }
 
+        WormBurrowDiagnostics.render(entity, partialTick);
         Quaternionf headRotation = entity.motion().headRotation(entity, partialTick);
         Quaternionf inverseHead = new Quaternionf(headRotation).conjugate();
         Vec3 bodyOffset = rotate(new Vec3(0.0, -55.5 / 16.0, 0.0), headRotation);

@@ -1572,32 +1572,100 @@ public final class BobbitWormEntity extends WaterAnimal {
     }
 
     String diagnosticState() {
-        String target = this.burrowAttackTarget == null
+        LivingEntity held = this.captureController.target();
+        String heldDetails = held == null
                 ? "none"
-                : this.burrowAttackTarget.getUUID().toString();
-        return "phase=" + this.burrowPhase
+                : held.getUUID() + "/id=" + held.getId()
+                        + "/alive=" + held.isAlive()
+                        + "/pos=" + WormBurrowDiagnostics.formatVector(held.position())
+                        + "/vel=" + WormBurrowDiagnostics.formatVector(held.getDeltaMovement())
+                        + "/box=" + WormBurrowDiagnostics.formatBounds(held.getBoundingBox());
+        WormIndividuality profile = this.individuality();
+        return "world=" + this.level().dimension().location()
+                + " pos=" + WormBurrowDiagnostics.formatVector(this.position())
+                + " vel=" + WormBurrowDiagnostics.formatVector(this.getDeltaMovement())
+                + " look=" + WormBurrowDiagnostics.formatVector(this.getLookAngle())
+                + " yawPitch=" + this.getYRot() + "," + this.getXRot()
+                + " box=" + WormBurrowDiagnostics.formatBounds(this.getBoundingBox())
+                + " water=" + this.isInWater()
                 + " swim=" + this.swimState
+                + " swimTicks=" + this.stateTicks
+                + " swimTarget=" + WormBurrowDiagnostics.formatVector(this.swimTarget)
+                + " swimPath=" + this.swimPath.size() + "/" + this.swimPathSegment
+                + " swimProgress=" + this.swimPathProgress
+                + " swimCourse=" + WormBurrowDiagnostics.formatVector(this.swimCourseHeading)
+                + " courseDirection=" + this.courseDirection
+                + " routeSequence=" + this.swimRouteSequence
+                + " blocked=" + this.blockedTicks
+                + " missingFloor=" + this.missingFloorTicks
+                + " waterEscapeCooldown=" + this.waterEscapeCooldownTicks
+                + " routeScanCooldown=" + this.crawlRouteScanTicks
+                + " crawlBlend=" + this.crawlBlend
+                + " yawVelocity=" + this.yawVelocity
+                + " pitchVelocity=" + this.pitchVelocity
+                + " bash=" + this.obstacleBashPhase + "/" + this.obstacleBashTicks
+                + "/" + this.obstacleBashHits + "/cd=" + this.obstacleBashCooldownTicks
+                + "/targets=" + this.obstacleBashTargets
+                + " burrow=" + this.burrowPhase
                 + " phaseTicks=" + this.burrowPhaseTicks
+                + " center=" + this.burrowCenter
+                + " deep=" + this.deepBurrow
+                + " lootGenerated=" + this.burrowLootGenerated
+                + " dig=" + this.burrowDigLayer + "/" + this.burrowDigBlockCursor
+                + " burrowCooldowns=" + this.burrowSearchCooldownTicks + ","
+                + this.burrowAttackCooldownTicks + "," + this.burrowEffectCooldownTicks
+                + " nightSegments=" + this.burrowNightSegments
+                + " nightExtended=" + this.burrowNightExtended
+                + " biteApplied=" + this.burrowBiteApplied
                 + " entryStage=" + this.burrowEntryStage + "/" + BURROW_ENTRY_STAGES
                 + " entryStageTicks=" + this.burrowEntryStageTicks
                 + " entryBlend=" + this.burrowEntryBlend
+                + " entryHeadStart=" + WormBurrowDiagnostics.formatVector(this.burrowEntryHeadStart)
+                + " entryAnchorStart=" + WormBurrowDiagnostics.formatVector(this.burrowEntryAnchorStart)
+                + " entryTailStart=" + WormBurrowDiagnostics.formatVector(this.burrowEntryTailStart)
+                + " entryAnchorNow=" + WormBurrowDiagnostics.formatVector(this.burrowEntryAnchorCurrent)
+                + " entryTailNow=" + WormBurrowDiagnostics.formatVector(this.burrowEntryTailCurrent)
                 + " headOffset=" + this.burrowHeadOffset
+                + "/" + WormBurrowDiagnostics.formatVector(this.burrowHeadOffsetVector)
+                + " baseOffset=" + this.burrowBaseHeadOffset
+                + " targetOffset=" + this.burrowTargetHeadOffset
                 + " exitTravel=" + this.burrowExitTravel
                 + " exitBlocked=" + this.burrowExitBlockedTicks
+                + " exitDirection=" + WormBurrowDiagnostics.formatVector(this.burrowExitDirection)
+                + " exitHeadStart=" + WormBurrowDiagnostics.formatVector(this.burrowExitHeadStart)
                 + " anchorProgress=" + this.burrowAnchorProgress
                 + " anchorBlocked=" + this.burrowAnchorBlockedTicks
+                + " anchorStart=" + WormBurrowDiagnostics.formatVector(this.burrowAnchorStart)
+                + " anchorTailStart=" + WormBurrowDiagnostics.formatVector(this.burrowAnchorTailStart)
+                + " anchorNow=" + WormBurrowDiagnostics.formatVector(this.burrowAnchorPosition())
+                + " anchorTailNow=" + WormBurrowDiagnostics.formatVector(this.burrowAnchorTailPosition())
+                + " burrowHeading=" + WormBurrowDiagnostics.formatVector(this.burrowHeading())
                 + " strikeBlocked=" + this.burrowStrikeBlockedTicks
-                + " retractProgress=" + this.burrowRetractProgress
-                + " target=" + target
-                + " center=" + this.burrowCenter
-                + " rootVelocity=" + this.burrowRootVelocity
-                + " entryHeading=" + this.burrowEntryHeading
-                + " exitDirection=" + this.burrowExitDirection
+                + " previousJawDistance=" + this.burrowPreviousJawDistance
+                + " rootVelocity=" + WormBurrowDiagnostics.formatVector(this.burrowRootVelocity)
+                + " retract=" + WormBurrowDiagnostics.formatVector(this.burrowRetractStart)
+                + "/" + WormBurrowDiagnostics.formatVector(this.burrowRetractControl)
+                + "/" + WormBurrowDiagnostics.formatVector(this.burrowRetractEnd)
+                + "/" + this.burrowRetractDuration + "@" + this.burrowRetractProgress
+                + " attackTarget={" + this.diagnosticTargetDetails() + "}"
+                + " ignoredTarget=" + this.ignoredBurrowTarget + "/" + this.ignoredBurrowTargetTicks
+                + " presenceCount=" + this.burrowPresence.size()
                 + " heldTargetId=" + this.getHeldTargetId()
+                + " heldTicks=" + this.captureController.heldTicks()
+                + " held={" + heldDetails + "}"
+                + " collisionHitboxes=" + this.collisionSnapshot.hitboxes().size()
+                + " collisionBounds=" + WormBurrowDiagnostics.formatBounds(this.collisionSnapshot.bounds())
                 + " lastFeelerContact=" + this.motion.lastFeelerContactTick()
-                + " entityVelocity=" + this.getDeltaMovement();
+                + " jawBlends=" + this.jawTuckBlend + "," + this.jawCloseBlend + "," + this.maxillaTuckBlend
+                + " individual={" + profile.swimSpeedScale() + "," + profile.crawlSpeedScale()
+                + "," + profile.swimTurnRateScale() + "," + profile.crawlTurnRateScale()
+                + "," + profile.turnAccelerationScale() + "," + profile.swimLookAhead()
+                + "," + profile.crawlLookAhead() + "," + profile.gaitFrequencyScale()
+                + "," + profile.gaitAmplitudeScale() + "," + profile.gaitPhase()
+                + "," + profile.turnBiasDegrees() + "," + profile.radiusScale()
+                + "," + profile.initialDelayTicks() + "," + profile.initialRouteSequence()
+                + "," + profile.preferredCourseDirection() + "}";
     }
-
     public boolean isHoldingEntity(LivingEntity target) {
         return this.captureController.isHolding(target);
     }

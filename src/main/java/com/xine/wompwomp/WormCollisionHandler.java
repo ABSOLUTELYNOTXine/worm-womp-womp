@@ -103,6 +103,18 @@ public final class WormCollisionHandler {
                 FlexibleEntityContact contact = entry.getValue();
                 WormHitboxRig.WorldHitbox hitbox = contact.hitbox();
                 Vec3 outward = contact.penetration().normal().scale(-1.0);
+                WormBurrowDiagnostics.contact(
+                        worm,
+                        "ENTITY_FLEXIBLE",
+                        "target=" + target.getUUID()
+                                + " targetPos=" + WormBurrowDiagnostics.formatVector(target.position())
+                                + " targetBox=" + WormBurrowDiagnostics.formatBounds(target.getBoundingBox())
+                                + " attachment=" + hitbox.attachment()
+                                + " segment=" + hitbox.segment()
+                                + " part=" + hitbox.part()
+                                + " depth=" + contact.penetration().depth()
+                                + " normal=" + WormBurrowDiagnostics.formatVector(contact.penetration().normal())
+                );
                 worm.motion().applyFlexibleContact(
                         worm,
                         entry.getKey(),
@@ -158,6 +170,18 @@ public final class WormCollisionHandler {
             }
 
             Vec3 correction = best.repulsion().vector();
+            WormBurrowDiagnostics.contact(
+                    best.worm(),
+                    "ENTITY_BODY",
+                    "target=" + target.getUUID()
+                            + " targetPos=" + WormBurrowDiagnostics.formatVector(target.position())
+                            + " targetVel=" + WormBurrowDiagnostics.formatVector(target.getDeltaMovement())
+                            + " targetBox=" + WormBurrowDiagnostics.formatBounds(target.getBoundingBox())
+                            + " pass=" + pass
+                            + " contacts=" + best.repulsion().contactCount()
+                            + " depth=" + best.repulsion().deepestPenetration()
+                            + " requestedCorrection=" + WormBurrowDiagnostics.formatVector(correction)
+            );
             double correctionLength = correction.length();
             if (correctionLength < 1.0E-8) {
                 break;

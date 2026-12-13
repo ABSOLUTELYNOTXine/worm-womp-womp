@@ -19,6 +19,15 @@ public final class WormCaptureController {
         this.target = captured;
         this.heldTicks = 0;
         worm.setHeldTargetId(captured.getId());
+        WormBurrowDiagnostics.event(
+                worm,
+                "WormCaptureController.capture",
+                "target=" + captured.getUUID()
+                        + " id=" + captured.getId()
+                        + " pos=" + WormBurrowDiagnostics.formatVector(captured.position())
+                        + " vel=" + WormBurrowDiagnostics.formatVector(captured.getDeltaMovement())
+                        + " box=" + WormBurrowDiagnostics.formatBounds(captured.getBoundingBox())
+        );
     }
 
     public boolean tick(BobbitWormEntity worm) {
@@ -54,6 +63,15 @@ public final class WormCaptureController {
             released.setDeltaMovement(direction.add(0.0, -0.06, 0.0));
             released.fallDistance = 0.0F;
         }
+        WormBurrowDiagnostics.event(
+                worm,
+                "WormCaptureController.release",
+                "target=" + releasedId
+                        + " heldTicks=" + this.heldTicks
+                        + " heading=" + WormBurrowDiagnostics.formatVector(heading)
+                        + " releasedPos=" + (released == null
+                                ? "none" : WormBurrowDiagnostics.formatVector(released.position()))
+        );
         this.target = null;
         this.heldTicks = 0;
         worm.setHeldTargetId(-1);

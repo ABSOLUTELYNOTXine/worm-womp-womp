@@ -42,6 +42,10 @@ public final class WormMotion {
     };
     private final Vec3[] previousSpringAngles = new Vec3[SPRING_JOINT_COUNT];
     private final Vec3[] currentSpringAngles = new Vec3[SPRING_JOINT_COUNT];
+    private final Vec3[] diagnosticLastVelocities = new Vec3[NODE_COUNT];
+    private final Vec3[] diagnosticLastAccelerations = new Vec3[NODE_COUNT];
+    private boolean diagnosticHistoryInitialized;
+    private int lastDiagnosticRenderTick = Integer.MIN_VALUE;
     private boolean initialized;
     private boolean burrowAnchorInitialized;
     private CompoundTag lastClientTag;
@@ -53,6 +57,8 @@ public final class WormMotion {
             previousPositions[i] = Vec3.ZERO;
             previousOffsets[i] = Vec3.ZERO;
             currentOffsets[i] = Vec3.ZERO;
+            diagnosticLastVelocities[i] = Vec3.ZERO;
+            diagnosticLastAccelerations[i] = Vec3.ZERO;
         }
         for (int i = 0; i < SPRING_JOINT_COUNT; i++) {
             previousSpringAngles[i] = Vec3.ZERO;
@@ -788,6 +794,7 @@ public final class WormMotion {
                         Math.sin(phase * 0.71 + 0.8) * 0.035
                 );
             }
+            joint.target = target;
             SpringState next = stepSpring(
                     joint.angle,
                     joint.velocity,
@@ -881,6 +888,7 @@ public final class WormMotion {
         private final double stiffness;
         private final double damping;
         private final double maximumAngle;
+        private Vec3 target = Vec3.ZERO;
         private Vec3 angle = Vec3.ZERO;
         private Vec3 velocity = Vec3.ZERO;
 
@@ -1012,16 +1020,160 @@ public final class WormMotion {
 
     public String diagnosticSnapshot(BobbitWormEntity entity) {
         ensureInitialized(entity);
-        StringBuilder joints = new StringBuilder();
-        for (int i = 0; i < SPRING_JOINT_COUNT; i++) {
-            if (i > 0) joints.append(';');
-            SpringJoint joint = springJoints[i];
-            joints.append(i).append(':')
-                    .append(formatDiagnosticVector(joint.angle))
-                    .append('@').append(formatDiagnosticVector(joint.velocity));
+        positions[0] = entity.position();
+        StringBuilder result = new StringBuilder(3600);
+        result.append("N=");
+        for (int i = 0; i < NODE_COUNT; i++) {
+            if (i > 0) result.append(';');
+            Vec3 velocity = i == 0 ? entity.getDeltaMovement()
+                    : positions[i].subtract(previousPositions[i]);
+            Vec3 acceleration = diagnosticHistoryInitialized
+                    ? velocity.subtract(diagnosticLastVelocities[i]) : Vec3.ZERO;
+            Vec3 jerk = diagnosticHistoryInitialized
+                    ? acceleration.subtract(diagnosticLastAccelerations[i]) : Vec3.ZERO;
+            result.append(i).append(':')
+                    .append(formatDiagnosticVector(positions[i])).append('@')
+                    .append(formatDiagnosticVector(velocity)).append('^')
+                    .append(formatDiagnosticVector(acceleration)).append('~')
+                    .append(formatDiagnosticVector(jerk));
+            diagnosticLastVelocities[i] = velocity;
+            diagnosticLastAccelerations[i] = acceleration;
         }
-        return diagnosticNodeSnapshot(positions, previousPositions)
-                + " feelerJoints=[angle/velocity " + joints + "]";
+        diagnosticHistoryInitialized = true;
+
+        result.append(" L=");
+        for (int i = 1; i < NODE_COUNT; i++) {
+            if (i > 1) result.append(';');
+            double length = positions[i].distanceTo(positions[i - 1]);
+            result.append(i - 1).append(':')
+                    .append(number(length)).append('/')
+                    .append(number(length - REST_LENGTH));
+        }
+
+        result.append(" B=");
+        for (int i = 1; i < NODE_COUNT - 1; i++) {
+            if (i > 1) result.append(';');
+            Vec3 incoming = positions[i].subtract(positions[i - 1]);
+            Vec3 outgoing = positions[i + 1].subtract(positions[i]);
+            double angle = incoming.lengthSqr() < 1.0E-10 || outgoing.lengthSqr() < 1.0E-10
+                    ? 0.0
+                    : Math.toDegrees(Math.acos(clampDiagnostic(
+                            incoming.normalize().dot(outgoing.normalize()), -1.0, 1.0)));
+            result.append(i).append(':').append(number(angle));
+        }
+
+        result.append(" H=").append(formatDiagnosticVector(previousHeading))
+                .append('>').append(formatDiagnosticVector(currentHeading)).append(" HQ=");
+        appendDiagnosticQuaternion(result, headRotation(entity, 1.0F));
+
+        String[] bones = {"head", "seg_02", "seg_03", "seg_4", "seg_05", "seg_06", "tail"};
+        result.append(" S=");
+        for (int i = 0; i < bones.length; i++) {
+            if (i > 0) result.append(';');
+            SegmentPose pose = poseForBone(entity, bones[i], 1.0F);
+            result.append(bones[i]).append('@')
+                    .append(formatDiagnosticVector(pose.start())).append('>')
+                    .append(formatDiagnosticVector(pose.end())).append(':');
+            appendDiagnosticQuaternion(result, pose.rotation());
+        }
+
+        result.append(" J=");
+        for (int i = 0; i < SPRING_JOINT_COUNT; i++) {
+            if (i > 0) result.append(';');
+            SpringJoint joint = springJoints[i];
+            result.append(i).append(':')
+                    .append(formatDiagnosticVector(joint.target)).append('/')
+                    .append(formatDiagnosticVector(joint.angle)).append('@')
+                    .append(formatDiagnosticVector(joint.velocity));
+        }
+
+        String[] attachments = {
+                "feel_1_mid", "feel_1_tip", "feel_2_mid", "feel_2_tip",
+                "feel_3_mid", "feel_3_tip", "tail_tip",
+                "jaw_l", "jaw_r", "max_l", "max_r"
+        };
+        result.append(" A=");
+        for (int i = 0; i < attachments.length; i++) {
+            if (i > 0) result.append(';');
+            result.append(attachments[i]).append(':')
+                    .append(formatDiagnosticVector(appendageRotation(attachments[i], entity, 1.0F)));
+        }
+
+        result.append(" M=").append(number(currentCrawlBlend)).append(',')
+                .append(number(currentJawTuckBlend)).append(',')
+                .append(number(currentJawCloseBlend)).append(',')
+                .append(number(currentMaxillaTuckBlend));
+        return result.toString();
+    }
+
+    public boolean shouldLogRenderTick(int tick) {
+        if (lastDiagnosticRenderTick == tick) return false;
+        lastDiagnosticRenderTick = tick;
+        return true;
+    }
+
+    public String renderDiagnosticSnapshot(BobbitWormEntity entity, float partialTick) {
+        StringBuilder result = new StringBuilder(3600);
+        Vec3 renderPosition = entity.getPosition(partialTick);
+        Quaternionf head = headRotation(entity, partialTick);
+        Quaternionf inverseHead = new Quaternionf(head).conjugate();
+        Vec3 bodyOrigin = renderPosition.add(rotate(new Vec3(0.0, -55.5 / 16.0, 0.0), head));
+        result.append("partial=").append(number(partialTick))
+                .append(" pos=").append(formatDiagnosticVector(renderPosition))
+                .append(" body=").append(formatDiagnosticVector(bodyOrigin)).append(" headQ=");
+        appendDiagnosticQuaternion(result, head);
+
+        result.append(" N=");
+        for (int i = 0; i < NODE_COUNT; i++) {
+            if (i > 0) result.append(';');
+            Vec3 node = nodePosition(entity, i, partialTick);
+            result.append(i).append(':').append(formatDiagnosticVector(node))
+                    .append('@').append(formatDiagnosticVector(node.subtract(renderPosition)));
+        }
+
+        String[] bones = {"head", "seg_02", "seg_03", "seg_4", "seg_05", "seg_06", "tail"};
+        result.append(" B=");
+        for (int i = 0; i < bones.length; i++) {
+            if (i > 0) result.append(';');
+            SegmentPose pose = poseForBone(entity, bones[i], partialTick);
+            Vec3 localOffset = rotate(pose.start().subtract(bodyOrigin), inverseHead).scale(16.0);
+            Quaternionf localRotation = new Quaternionf(inverseHead).mul(pose.rotation());
+            result.append(bones[i]).append('@')
+                    .append(formatDiagnosticVector(pose.start())).append('>')
+                    .append(formatDiagnosticVector(pose.end())).append("|o=")
+                    .append(formatDiagnosticVector(localOffset)).append("|w=");
+            appendDiagnosticQuaternion(result, pose.rotation());
+            result.append("|l=");
+            appendDiagnosticQuaternion(result, localRotation);
+        }
+
+        result.append(" J=");
+        for (int i = 0; i < SPRING_JOINT_COUNT; i++) {
+            if (i > 0) result.append(';');
+            Vec3 rendered = previousSpringAngles[i].lerp(currentSpringAngles[i], partialTick);
+            result.append(i).append(':')
+                    .append(formatDiagnosticVector(previousSpringAngles[i])).append('>')
+                    .append(formatDiagnosticVector(currentSpringAngles[i])).append('@')
+                    .append(formatDiagnosticVector(rendered));
+        }
+
+        String[] attachments = {
+                "feel_1_mid", "feel_1_tip", "feel_2_mid", "feel_2_tip",
+                "feel_3_mid", "feel_3_tip", "tail_tip",
+                "jaw_l", "jaw_r", "max_l", "max_r"
+        };
+        result.append(" A=");
+        for (int i = 0; i < attachments.length; i++) {
+            if (i > 0) result.append(';');
+            result.append(attachments[i]).append(':')
+                    .append(formatDiagnosticVector(appendageRotation(attachments[i], entity, partialTick)));
+        }
+
+        result.append(" HD=").append(formatDiagnosticVector(previousHeading))
+                .append('>').append(formatDiagnosticVector(currentHeading))
+                .append(" blend=").append(number(previousCrawlBlend))
+                .append('>').append(number(currentCrawlBlend));
+        return result.toString();
     }
 
     static String diagnosticNodeSnapshot(Vec3[] positions, Vec3[] previousPositions) {
@@ -1032,11 +1184,8 @@ public final class WormMotion {
                 nodes.append(';');
                 links.append(';');
                 Vec3 link = positions[i].subtract(positions[i - 1]);
-                links.append(i - 1).append(':')
-                        .append(String.format(java.util.Locale.ROOT, "%.3f", link.length()))
-                        .append('/')
-                        .append(String.format(java.util.Locale.ROOT, "%.3f",
-                                link.length() - REST_LENGTH));
+                links.append(i - 1).append(':').append(number(link.length()))
+                        .append('/').append(number(link.length() - REST_LENGTH));
             }
             nodes.append(i).append(':').append(formatDiagnosticVector(positions[i]))
                     .append('@').append(formatDiagnosticVector(positions[i].subtract(previousPositions[i])));
@@ -1044,16 +1193,23 @@ public final class WormMotion {
         return "nodes=[pos@velocity " + nodes + "] links=[length/error " + links + "]";
     }
 
-    private static String formatDiagnosticVector(Vec3 value) {
-        return String.format(
-                java.util.Locale.ROOT,
-                "(%.3f,%.3f,%.3f)",
-                value.x,
-                value.y,
-                value.z
-        );
+    private static double clampDiagnostic(double value, double minimum, double maximum) {
+        return Math.max(minimum, Math.min(maximum, value));
     }
 
+    private static String number(double value) {
+        return String.format(java.util.Locale.ROOT, "%.4f", value);
+    }
+
+    private static void appendDiagnosticQuaternion(StringBuilder output, Quaternionf value) {
+        output.append(String.format(java.util.Locale.ROOT, "%.5f,%.5f,%.5f,%.5f",
+                value.x, value.y, value.z, value.w));
+    }
+
+    private static String formatDiagnosticVector(Vec3 value) {
+        return String.format(java.util.Locale.ROOT, "%.3f,%.3f,%.3f",
+                value.x, value.y, value.z);
+    }
     public Vec3 nodePosition(BobbitWormEntity entity, int index, float partialTick) {
         int safeIndex = Math.max(0, Math.min(NODE_COUNT - 1, index));
         if (!entity.level().isClientSide) {

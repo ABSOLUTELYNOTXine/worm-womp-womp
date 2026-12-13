@@ -189,13 +189,30 @@ public final class WormMotion {
                 }
             }
 
+            WormBurrowDiagnostics.trace(
+                    entity,
+                    "pre_constraint_solve",
+                    anchorPosition,
+                    anchorTailPosition,
+                    direction,
+                    diagnosticSnapshot(entity)
+            );
             WormShellPhysics.solveBurrowConstraints(
+                    entity,
                     positions,
                     previousPositions,
                     head,
                     direction,
                     anchorPosition,
                     anchorTailPosition
+            );
+            WormBurrowDiagnostics.trace(
+                    entity,
+                    "post_constraint_solve",
+                    anchorPosition,
+                    anchorTailPosition,
+                    direction,
+                    diagnosticSnapshot(entity)
             );
         } else {
             burrowAnchorInitialized = false;
@@ -241,6 +258,7 @@ public final class WormMotion {
         }
         if (burrowAnchorInitialized) {
             WormShellPhysics.solveBurrowConstraints(
+                    entity,
                     positions,
                     previousPositions,
                     entity.position(),
@@ -319,6 +337,18 @@ public final class WormMotion {
             }
             double penetration = WormHitboxRig.burrowLeadingBodyPenetrationDepth(entity);
             finite &= Double.isFinite(penetration);
+            if (maximumLinkError > 0.05 || penetration > 0.10 || !finite) {
+                WormBurrowDiagnostics.preview(
+                        entity,
+                        candidateHead,
+                        anchorPosition,
+                        anchorTailPosition,
+                        currentHeading,
+                        penetration,
+                        maximumLinkError,
+                        diagnosticNodeSnapshot(positions, previousPositions)
+                );
+            }
             return new BurrowPreview(penetration, maximumLinkError, finite);
         } finally {
             System.arraycopy(savedPositions, 0, positions, 0, NODE_COUNT);
@@ -990,10 +1020,22 @@ public final class WormMotion {
 
     public String diagnosticSnapshot(BobbitWormEntity entity) {
         ensureInitialized(entity);
+        StringBuilder joints = new StringBuilder();
+        for (int i = 0; i < SPRING_JOINT_COUNT; i++) {
+            if (i > 0) joints.append(';');
+            SpringJoint joint = springJoints[i];
+            joints.append(i).append(':')
+                    .append(formatDiagnosticVector(joint.angle))
+                    .append('@').append(formatDiagnosticVector(joint.velocity));
+        }
+        return diagnosticNodeSnapshot(positions, previousPositions)
+                + " feelerJoints=[angle/velocity " + joints + "]";
+    }
+
+    static String diagnosticNodeSnapshot(Vec3[] positions, Vec3[] previousPositions) {
         StringBuilder nodes = new StringBuilder();
         StringBuilder links = new StringBuilder();
-        StringBuilder joints = new StringBuilder();
-        for (int i = 0; i < NODE_COUNT; i++) {
+        for (int i = 0; i < positions.length; i++) {
             if (i > 0) {
                 nodes.append(';');
                 links.append(';');
@@ -1007,14 +1049,7 @@ public final class WormMotion {
             nodes.append(i).append(':').append(formatDiagnosticVector(positions[i]))
                     .append('@').append(formatDiagnosticVector(positions[i].subtract(previousPositions[i])));
         }
-        for (int i = 0; i < SPRING_JOINT_COUNT; i++) {
-            if (i > 0) joints.append(';');
-            SpringJoint joint = springJoints[i];
-            joints.append(i).append(':')
-                    .append(formatDiagnosticVector(joint.angle))
-                    .append('@').append(formatDiagnosticVector(joint.velocity));
-        }
-        return "nodes=[" + nodes + "] links=[length/error " + links + "] feelerJoints=[angle/velocity " + joints + "]";
+        return "nodes=[pos@velocity " + nodes + "] links=[length/error " + links + "]";
     }
 
     private static String formatDiagnosticVector(Vec3 value) {

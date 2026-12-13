@@ -42,8 +42,11 @@ public final class ModelValidationMain {
             throw new IllegalStateException("Attack anchors must release body slack without separating the rear links");
         }
         WormHitboxRig.validateBurrowFeelerRouting();
-        if (!WormShellPhysics.validateTailFirstEntryPath()) {
-            throw new IllegalStateException("Tail-first entry must preserve the four-link head-to-anchor span throughout the manoeuvre");
+        if (!WormShellPhysics.validateBurrowRestingPose()) {
+            throw new IllegalStateException("Resting burrow poses must preserve every body link while the head lowers into the shaft");
+        }
+        if (!WormShellPhysics.validateBurrowEntryConstraintPath()) {
+            throw new IllegalStateException("The actual tail-first entry interpolation must preserve the pinned articulated chain");
         }
         WormHitboxRig.validateJawContactMath();
         WormHitboxRig.validateBurrowCollisionProfile();

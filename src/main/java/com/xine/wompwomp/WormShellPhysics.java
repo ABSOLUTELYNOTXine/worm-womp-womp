@@ -196,40 +196,299 @@ public final class WormShellPhysics {
             positions[0] = head;
             positions[4] = anchor;
             positions[5] = tail;
+            previousPositions[0] = head;
             previousPositions[4] = anchor;
             previousPositions[5] = tail;
 
             Vec3[] before = traceEnabled ? positions.clone() : null;
-            solveBurrowLinkDistances(positions, previousPositions, forward);
+            Vec3 previousDirection = null;
+            for (int i = 1; i <= 4; i++) {
+                Vec3 fallback = i == 1 ? forward.scale(-1.0) : previousDirection;
+                Vec3 candidate = normalizeOr(
+                        positions[i].subtract(positions[i - 1]),
+                        fallback
+                );
+                Vec3 direction = i == 1
+                        ? constrainDirectionToCone(
+                                forward.scale(-1.0),
+                                candidate,
+                                BURROW_HEAD_BEND_ANGLE
+                        )
+                        : limitBurrowBend(previousDirection, candidate);
+                Vec3 corrected = positions[i - 1].add(
+                        direction.scale(WormMotion.REST_LENGTH)
+                );
+                applyBurrowNodeCorrection(positions, previousPositions, i, corrected);
+                previousDirection = direction;
+            }
             if (traceEnabled) {
-                appendSolverStage(trace, pass, 'D', before, positions);
+                appendSolverStage(trace, pass, 'F', before, positions);
                 anomalous |= maximumLinkError(positions) > 0.035;
                 before = positions.clone();
             }
 
-            solveBurrowHeadLinkLimit(positions, previousPositions, head, forward);
-            if (traceEnabled) {
-                appendSolverStage(trace, pass, 'H', before, positions);
-                anomalous |= maximumLinkError(positions) > 0.035;
-                before = positions.clone();
-            }
-
-            solveBurrowBendLimits(positions, previousPositions, forward);
-            if (traceEnabled) {
-                appendSolverStage(trace, pass, 'B', before, positions);
-                anomalous |= maximumLinkError(positions) > 0.035;
+            positions[4] = anchor;
+            previousPositions[4] = anchor;
+            positions[5] = tail;
+            previousPositions[5] = tail;
+            Vec3 previousReverseDirection = null;
+            for (int i = 3; i >= 1; i--) {
+                Vec3 fallback = previousReverseDirection == null
+                        ? forward
+                        : previousReverseDirection;
+                Vec3 candidate = normalizeOr(
+                        positions[i].subtract(positions[i + 1]),
+                        fallback
+                );
+                Vec3 direction = previousReverseDirection == null
+                        ? candidate
+                        : limitBurrowBend(previousReverseDirection, candidate);
+                Vec3 corrected = positions[i + 1].add(
+                        direction.scale(WormMotion.REST_LENGTH)
+                );
+                applyBurrowNodeCorrection(positions, previousPositions, i, corrected);
+                previousReverseDirection = direction;
             }
 
             positions[0] = head;
+            previousPositions[0] = head;
             positions[4] = anchor;
-            positions[5] = tail;
             previousPositions[4] = anchor;
+            positions[5] = tail;
             previousPositions[5] = tail;
+
+            if (traceEnabled) {
+                appendSolverStage(trace, pass, 'R', before, positions);
+                anomalous |= maximumLinkError(positions) > 0.035;
+            }
+
+            if (maximumLinkError(positions) <= 0.004
+                    && maximumBurrowBendError(positions) <= 1.0E-5
+                    && maximumBurrowHeadBendError(positions, forward) <= 1.0E-5) {
+                break;
+            }
         }
 
         if (anomalous) {
             WormBurrowDiagnostics.solver(entity, "BURROW", trace.toString());
         }
+    }
+
+    static Vec3[] restingBurrowChain(
+            Vec3 head,
+            Vec3 anchor,
+            Vec3 tail,
+            Vec3 sideHint
+    ) {
+        Vec3[] chain = new Vec3[WormMotion.NODE_COUNT];
+        chain[0] = head;
+        chain[4] = anchor;
+        chain[5] = tail;
+
+        double linkLength = WormMotion.REST_LENGTH;
+        double totalReach = linkLength * 4.0;
+        Vec3 chord = anchor.subtract(head);
+        double chordLength = chord.length();
+        if (chordLength >= totalReach - 1.0E-7) {
+            for (int i = 1; i < 4; i++) {
+                chain[i] = head.lerp(anchor, i / 4.0);
+            }
+            return chain;
+        }
+        if (chordLength < 1.0E-7) {
+            return null;
+        }
+
+        double minimumReach = burrowArcReach(BURROW_BEND_ANGLE, linkLength);
+        if (chordLength < minimumReach - 1.0E-6) {
+            return null;
+        }
+
+        double low = 0.0;
+        double high = BURROW_BEND_ANGLE;
+        for (int iteration = 0; iteration < 64; iteration++) {
+            double angle = (low + high) * 0.5;
+            double reach = burrowArcReach(angle, linkLength);
+            if (reach > chordLength) {
+                low = angle;
+            } else {
+                high = angle;
+            }
+        }
+
+        double stepAngle = (low + high) * 0.5;
+        double radius = linkLength / (2.0 * Math.sin(stepAngle * 0.5));
+        Vec3 forward = chord.scale(1.0 / chordLength);
+        Vec3 side = sideHint.subtract(forward.scale(sideHint.dot(forward)));
+        if (side.lengthSqr() < 1.0E-8) {
+            Vec3 reference = Math.abs(forward.y) < 0.92
+                    ? new Vec3(0.0, 1.0, 0.0)
+                    : new Vec3(1.0, 0.0, 0.0);
+            side = reference.subtract(forward.scale(reference.dot(forward)));
+        }
+        side = normalizeOr(side, new Vec3(1.0, 0.0, 0.0));
+
+        Vec3 center = head.lerp(anchor, 0.5)
+                .subtract(side.scale(radius * Math.cos(stepAngle * 2.0)));
+        double startAngle = Math.PI * 0.5 + stepAngle * 2.0;
+        for (int i = 1; i < 4; i++) {
+            double angle = startAngle - stepAngle * i;
+            Vec3 offset = forward.scale(Math.cos(angle) * radius)
+                    .add(side.scale(Math.sin(angle) * radius));
+            chain[i] = center.add(offset);
+        }
+        return chain;
+    }
+
+    private static double burrowArcReach(double stepAngle, double linkLength) {
+        if (stepAngle < 1.0E-8) {
+            return linkLength * 4.0;
+        }
+        double radius = linkLength / (2.0 * Math.sin(stepAngle * 0.5));
+        return 2.0 * radius * Math.sin(stepAngle * 2.0);
+    }
+
+    private static void applyBurrowNodeCorrection(
+            Vec3[] positions,
+            Vec3[] previousPositions,
+            int index,
+            Vec3 corrected
+    ) {
+        Vec3 correction = corrected.subtract(positions[index]);
+        positions[index] = corrected;
+        previousPositions[index] = previousPositions[index].add(correction);
+    }
+
+    private static double maximumBurrowBendError(Vec3[] positions) {
+        double maximum = 0.0;
+        for (int i = 1; i <= 3; i++) {
+            Vec3 incoming = normalizeOr(
+                    positions[i].subtract(positions[i - 1]),
+                    new Vec3(0.0, 0.0, 1.0)
+            );
+            Vec3 outgoing = normalizeOr(
+                    positions[i + 1].subtract(positions[i]),
+                    incoming
+            );
+            double angle = Math.acos(clamp(incoming.dot(outgoing), -1.0, 1.0));
+            maximum = Math.max(maximum, angle - BURROW_BEND_ANGLE);
+        }
+        return Math.max(0.0, maximum);
+    }
+
+    private static double maximumBurrowHeadBendError(Vec3[] positions, Vec3 forward) {
+        Vec3 rearDirection = normalizeOr(
+                positions[1].subtract(positions[0]),
+                forward.scale(-1.0)
+        );
+        double angle = Math.acos(clamp(
+                forward.scale(-1.0).dot(rearDirection),
+                -1.0,
+                1.0
+        ));
+        return Math.max(0.0, angle - BURROW_HEAD_BEND_ANGLE);
+    }
+
+    static boolean validateBurrowRestingPose() {
+        Vec3 mouth = new Vec3(12.5, 64.0, -8.5);
+        Vec3 anchor = mouth.add(0.0, -4.0 * WormMotion.REST_LENGTH, 0.0);
+        Vec3 tail = mouth.add(0.0, -5.0 * WormMotion.REST_LENGTH, 0.0);
+        double[] headOffsets = {0.0, -1.10, -1.50};
+        Vec3 sideHint = new Vec3(1.0, 0.0, 0.0);
+
+        for (double headOffset : headOffsets) {
+            Vec3 head = mouth.add(0.0, headOffset, 0.0);
+            Vec3[] positions = restingBurrowChain(head, anchor, tail, sideHint);
+            if (positions == null) {
+                return false;
+            }
+            Vec3[] previousPositions = positions.clone();
+            Vec3 forward = normalizeOr(
+                    head.subtract(positions[1]),
+                    new Vec3(0.0, 1.0, 0.0)
+            );
+            solveBurrowConstraints(
+                    positions,
+                    previousPositions,
+                    head,
+                    forward,
+                    anchor,
+                    tail
+            );
+            if (maximumLinkError(positions) > 0.002
+                    || maximumBurrowBendError(positions) > 1.0E-5
+                    || maximumBurrowHeadBendError(positions, forward) > 1.0E-5
+                    || positions[4].distanceToSqr(anchor) > 1.0E-10
+                    || positions[5].distanceToSqr(tail) > 1.0E-10) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    static boolean validateBurrowEntryConstraintPath() {
+        Vec3 mouth = new Vec3(12.5, 64.0, -8.5);
+        Vec3 heading = new Vec3(1.0, 0.0, 0.0);
+        Vec3 initialHead = mouth.add(heading.scale(WormMotion.REST_LENGTH * 5.0));
+        Vec3 initialAnchor = mouth.add(heading.scale(WormMotion.REST_LENGTH));
+        Vec3 initialTail = mouth;
+        Vec3 targetAnchor = WormMotion.tailFirstEntryAnchor(mouth, WormMotion.NODE_COUNT - 2);
+        Vec3 targetTail = WormMotion.tailFirstEntryAnchor(mouth, WormMotion.NODE_COUNT - 1);
+        Vec3[] positions = WormMotion.straightBurrowChain(initialHead, initialTail);
+        Vec3[] previousPositions = positions.clone();
+
+        for (int stage = 0; stage < WormMotion.NODE_COUNT - 1; stage++) {
+            for (int tick = 1; tick <= 20; tick++) {
+                double rawProgress = tick / 20.0;
+                double easedProgress = rawProgress * rawProgress * rawProgress
+                        * (rawProgress * (rawProgress * 6.0 - 15.0) + 10.0);
+                double progress = (stage + easedProgress) / (WormMotion.NODE_COUNT - 1);
+                Vec3 head = initialHead.lerp(mouth, progress);
+                Vec3 anchor = initialAnchor.lerp(targetAnchor, progress);
+                Vec3 tail = initialTail.lerp(targetTail, progress);
+                Vec3 forward = normalizeOr(
+                        heading.scale(1.0 - progress).add(0.0, progress, 0.0),
+                        heading
+                );
+
+                positions[0] = head;
+                previousPositions[0] = head;
+                positions[4] = anchor;
+                previousPositions[4] = anchor;
+                positions[5] = tail;
+                previousPositions[5] = tail;
+
+                Vec3 control = mouth.add(forward.scale(0.45)).add(0.0, 0.28, 0.0);
+                for (int i = 1; i <= 3; i++) {
+                    Vec3 current = positions[i];
+                    Vec3 velocity = current.subtract(previousPositions[i]).scale(0.60);
+                    previousPositions[i] = current;
+                    double sample = i / 4.0;
+                    Vec3 target = quadraticBezier(head, control, anchor, sample);
+                    double springStrength = 0.30 + sample * 0.04;
+                    positions[i] = current.add(velocity)
+                            .add(target.subtract(current).scale(springStrength));
+                }
+
+                for (int pass = 0; pass < 4; pass++) {
+                    solveBurrowConstraints(
+                            positions,
+                            previousPositions,
+                            head,
+                            forward,
+                            anchor,
+                            tail
+                    );
+                }
+
+                if (maximumLinkError(positions) > 0.015
+                        || maximumBurrowBendError(positions) > Math.toRadians(0.15)
+                        || maximumBurrowHeadBendError(positions, forward) > Math.toRadians(0.15)) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     private static void appendSolverStage(

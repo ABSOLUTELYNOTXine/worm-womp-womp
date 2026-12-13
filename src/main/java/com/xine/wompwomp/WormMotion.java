@@ -154,10 +154,23 @@ public final class WormMotion {
                     ? entity.burrowAnchorProgressForPreview()
                     : 1.0;
             if (entity.isBurrowResting()) {
-                direction = normalizeDirection(head.subtract(anchorTailPosition));
+                Vec3 look = entity.getLookAngle();
+                Vec3 sideHint = new Vec3(-look.z, 0.0, look.x);
+                if (sideHint.lengthSqr() < 1.0E-8) {
+                    sideHint = new Vec3(1.0, 0.0, 0.0);
+                }
+                Vec3[] restingChain = WormShellPhysics.restingBurrowChain(
+                        head,
+                        anchorPosition,
+                        anchorTailPosition,
+                        sideHint
+                );
+                if (restingChain == null) {
+                    restingChain = straightBurrowChain(head, anchorTailPosition);
+                }
+                direction = normalizeDirection(head.subtract(restingChain[1]));
                 previousHeading = direction;
                 currentHeading = direction;
-                Vec3[] restingChain = straightBurrowChain(head, anchorTailPosition);
                 for (int i = 1; i < NODE_COUNT; i++) {
                     positions[i] = restingChain[i];
                     previousPositions[i] = restingChain[i];

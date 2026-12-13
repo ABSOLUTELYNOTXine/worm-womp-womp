@@ -111,7 +111,11 @@ public final class WormMotion {
             float maxillaTuckBlend
     ) {
         ensureInitialized(entity);
-        Vec3 direction = normalizeDirection(heading);
+        Vec3 direction = approachDirection(
+                currentHeading,
+                normalizeDirection(heading),
+                Math.toRadians(15.0)
+        );
         previousHeading = currentHeading;
         currentHeading = direction;
         headingInitialized = true;
@@ -232,6 +236,129 @@ public final class WormMotion {
     public void activateBurrowAnchor(BobbitWormEntity entity) {
         ensureInitialized(entity);
         burrowAnchorInitialized = true;
+    }
+
+    public double burrowAnchorPenetrationDepth(
+            BobbitWormEntity entity,
+            Vec3 anchorPosition,
+            Vec3 tailPosition,
+            double proposedProgress
+    ) {
+        ensureInitialized(entity);
+        Vec3[] savedPositions = positions.clone();
+        Vec3[] savedPreviousPositions = previousPositions.clone();
+        boolean savedAnchorState = burrowAnchorInitialized;
+        double savedProgress = entity.burrowAnchorProgressForPreview();
+        try {
+            Vec3 head = entity.position();
+            positions[0] = head;
+            previousPositions[0] = head;
+            positions[4] = anchorPosition;
+            positions[5] = tailPosition;
+            previousPositions[4] = anchorPosition;
+            previousPositions[5] = tailPosition;
+            burrowAnchorInitialized = true;
+            entity.setBurrowAnchorProgressForPreview(proposedProgress);
+            WormShellPhysics.solveBurrowConstraints(
+                    positions,
+                    previousPositions,
+                    head,
+                    currentHeading,
+                    anchorPosition,
+                    tailPosition
+            );
+            return WormHitboxRig.burrowAnchorPenetrationDepth(entity);
+        } finally {
+            System.arraycopy(savedPositions, 0, positions, 0, NODE_COUNT);
+            System.arraycopy(savedPreviousPositions, 0, previousPositions, 0, NODE_COUNT);
+            burrowAnchorInitialized = savedAnchorState;
+            entity.setBurrowAnchorProgressForPreview(savedProgress);
+        }
+    }
+
+    public double burrowEntryPenetrationDepth(
+            BobbitWormEntity entity,
+            Vec3 headPosition,
+            Vec3 anchorPosition,
+            Vec3 tailPosition
+    ) {
+        ensureInitialized(entity);
+        Vec3[] savedPositions = positions.clone();
+        Vec3[] savedPreviousPositions = previousPositions.clone();
+        boolean savedAnchorState = burrowAnchorInitialized;
+        try {
+            positions[0] = headPosition;
+            positions[4] = anchorPosition;
+            positions[5] = tailPosition;
+            previousPositions[0] = headPosition;
+            previousPositions[4] = anchorPosition;
+            previousPositions[5] = tailPosition;
+            burrowAnchorInitialized = true;
+            WormShellPhysics.solveBurrowConstraints(
+                    positions,
+                    previousPositions,
+                    headPosition,
+                    currentHeading,
+                    anchorPosition,
+                    tailPosition
+            );
+            return WormHitboxRig.burrowEntryPenetrationDepth(entity);
+        } finally {
+            System.arraycopy(savedPositions, 0, positions, 0, NODE_COUNT);
+            System.arraycopy(savedPreviousPositions, 0, previousPositions, 0, NODE_COUNT);
+            burrowAnchorInitialized = savedAnchorState;
+        }
+    }
+
+    static boolean validateBurrowHeadingSmoothing() {
+        Vec3 current = new Vec3(0.0, 0.0, -1.0);
+        Vec3 requested = new Vec3(1.0, 0.0, 0.0);
+        Vec3 advanced = approachDirection(current, requested, Math.toRadians(15.0));
+        double angle = Math.acos(Math.max(-1.0, Math.min(
+                1.0,
+                current.normalize().dot(advanced.normalize())
+        )));
+        Vec3 reversed = approachDirection(
+                new Vec3(1.0, 0.0, 0.0),
+                new Vec3(-1.0, 0.0, 0.0),
+                Math.toRadians(15.0)
+        );
+        double reverseAngle = Math.acos(Math.max(-1.0, Math.min(1.0, reversed.x)));
+        return angle > Math.toRadians(14.0)
+                && angle <= Math.toRadians(15.001)
+                && reverseAngle > Math.toRadians(14.0)
+                && reverseAngle <= Math.toRadians(15.001);
+    }
+
+    private static Vec3 approachDirection(Vec3 current, Vec3 requested, double maximumTurn) {
+        Vec3 from = normalizeDirection(current);
+        Vec3 to = normalizeDirection(requested);
+        double dot = Math.max(-1.0, Math.min(1.0, from.dot(to)));
+        double angle = Math.acos(dot);
+        if (angle <= maximumTurn || angle < 1.0E-7) {
+            return to;
+        }
+
+        Vec3 axis = from.cross(to);
+        if (axis.lengthSqr() < 1.0E-8) {
+            Vec3 reference = Math.abs(from.y) < 0.9
+                    ? new Vec3(0.0, 1.0, 0.0)
+                    : new Vec3(1.0, 0.0, 0.0);
+            axis = from.cross(reference);
+        }
+        axis = axis.normalize();
+        Quaternionf rotation = new Quaternionf().rotationAxis(
+                (float) maximumTurn,
+                (float) axis.x,
+                (float) axis.y,
+                (float) axis.z
+        );
+        Vector3f result = rotation.transform(new Vector3f(
+                (float) from.x,
+                (float) from.y,
+                (float) from.z
+        ));
+        return normalizeDirection(new Vec3(result.x, result.y, result.z));
     }
 
     public boolean canPlaceBurrowAnchor(
@@ -653,6 +780,10 @@ public final class WormMotion {
         previousCrawlBlend = initialSync || !synchronizedCrawling ? synchronizedBlend : currentCrawlBlend;
         currentCrawlBlend = synchronizedBlend;
         lastClientTag = tag.copy();
+    }
+
+    public Vec3 renderHeading(float partialTick) {
+        return smoothDirection(previousHeading, currentHeading, partialTick);
     }
 
     public Vec3 nodePosition(BobbitWormEntity entity, int index, float partialTick) {

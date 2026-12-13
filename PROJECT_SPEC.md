@@ -1001,3 +1001,16 @@ No movement, damage, hitbox, OBB contact, shell collision or spring physics chan
 - Burrow exit blends vertical rise into horizontal movement, uses a slightly less restrictive clearance profile, retries alternate directions, and can continue rising through the cleared shaft when a horizontal probe is blocked.
 - Added model checks for burrow bend limits and retained the five-stage tail-first span validation.
 - Windows CI validates compilation and model mathematics only; live player passenger visuals, terrain contact, and multiplayer behaviour still require an in-game test.
+
+
+## 0.7.6 Tremorsaurus-style prey hold and collision-safe burrow movement
+
+- Replaced passenger mounting with the Alex's Caves Tremorsaurus held-entity pattern: a synchronised held-entity ID, velocity tether to the mouth, suppression of the normal target render, and a dedicated mouth render pass.
+- The held target is drawn with its vertical origin offset by half its height, placing its model centre at the midpoint of the two mandibles.
+- The captured target takes periodic Tremorsaurus-style bite damage. The hold lasts 100 ticks (5 seconds), then the target is released and ignored for 60 ticks (3 seconds).
+- Retraction no longer steers the head toward the held target. The head and rear anchors return along one collision-checked curved path, removing the target-following feedback loop that caused rapid spinning.
+- Tail-first entry and retraction preview collision penetration for every rigid body segment against actual world VoxelShapes before accepting a movement step. Steps that worsen terrain penetration are rejected and prolonged blockage falls back to the exit routine.
+- Strike extension also checks full-body terrain penetration before committing a head step.
+- Attack brace movement advances through the largest non-worsening collision-safe increment instead of rejecting the whole movement step.
+- Burrow heading turns are limited to 15 degrees per server tick, including 180-degree reversals, with a model verification check.
+- Windows CI verifies compilation and model checks; client-side player framing and real in-world collision behaviour still require a Minecraft test.

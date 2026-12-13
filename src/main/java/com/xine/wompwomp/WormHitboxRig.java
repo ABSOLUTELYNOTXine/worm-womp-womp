@@ -879,6 +879,52 @@ public final class WormHitboxRig {
         return true;
     }
 
+    private static double maxBurrowPenetrationDepth(BobbitWormEntity entity) {
+        double maximumDepth = 0.0;
+        for (WorldHitbox hitbox : transformPhysical(entity, 1.0F)) {
+            if (hitbox.isFlexible()) {
+                continue;
+            }
+            AABB bounds = hitbox.bounds();
+            int minX = net.minecraft.util.Mth.floor(bounds.minX);
+            int minY = net.minecraft.util.Mth.floor(bounds.minY);
+            int minZ = net.minecraft.util.Mth.floor(bounds.minZ);
+            int maxX = net.minecraft.util.Mth.floor(bounds.maxX);
+            int maxY = net.minecraft.util.Mth.floor(bounds.maxY);
+            int maxZ = net.minecraft.util.Mth.floor(bounds.maxZ);
+            for (BlockPos mutable : BlockPos.betweenClosed(minX, minY, minZ, maxX, maxY, maxZ)) {
+                BlockPos position = mutable.immutable();
+                VoxelShape shape = entity.level().getBlockState(position).getCollisionShape(
+                        entity.level(),
+                        position,
+                        CollisionContext.of(entity)
+                );
+                if (shape.isEmpty()) {
+                    continue;
+                }
+                for (AABB local : shape.toAabbs()) {
+                    AABB world = local.move(position.getX(), position.getY(), position.getZ());
+                    if (!bounds.intersects(world)) {
+                        continue;
+                    }
+                    Optional<Penetration> penetration = hitbox.penetration(world);
+                    if (penetration.isPresent()) {
+                        maximumDepth = Math.max(maximumDepth, penetration.get().depth());
+                    }
+                }
+            }
+        }
+        return maximumDepth;
+    }
+
+    public static double burrowAnchorPenetrationDepth(BobbitWormEntity entity) {
+        return maxBurrowPenetrationDepth(entity);
+    }
+
+    public static double burrowEntryPenetrationDepth(BobbitWormEntity entity) {
+        return maxBurrowPenetrationDepth(entity);
+    }
+
     public static void resolveBlockContacts(BobbitWormEntity entity, WormMotion motion) {
         if (!shouldResolveBlockContacts(entity.isCrawling())) {
             return;

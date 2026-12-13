@@ -75,6 +75,7 @@ public final class WormRenderer extends EntityRenderer<BobbitWormEntity> {
         }
 
         poseStack.popPose();
+        HeldPreyRenderHandler.renderHeld(entity, partialTick, poseStack, bufferSource, packedLight);
         renderDebugHitboxes(entity, partialTick, poseStack, bufferSource);
         super.render(entity, entityYaw, partialTick, poseStack, bufferSource, packedLight);
     }

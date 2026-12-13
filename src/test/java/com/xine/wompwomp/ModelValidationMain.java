@@ -25,6 +25,9 @@ public final class ModelValidationMain {
         if (!WormShellPhysics.validateBurrowBendMath()) {
             throw new IllegalStateException("Burrow body bends must remain inside the smooth articulation limit");
         }
+        if (!WormMotion.validateBurrowHeadingSmoothing()) {
+            throw new IllegalStateException("Burrow heading must stay smooth even through a full reversal");
+        }
         if (!WormShellPhysics.validateTailFirstEntryPath()) {
             throw new IllegalStateException("Tail-first entry must preserve the four-link head-to-anchor span throughout the manoeuvre");
         }

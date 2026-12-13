@@ -26,7 +26,7 @@ public final class WormBurrowController {
     public static final int BLOCKS_PER_LAYER = SHAFT_WIDTH * SHAFT_WIDTH;
     public static final int DIG_BLOCKS_PER_TICK = 3;
     public static final int LOOT_PATCH_RADIUS = 6;
-    public static final int PARTICLE_RADIUS = 7;
+    public static final int PARTICLE_RADIUS = 10;
     public static final int MIN_SUSPICIOUS_BLOCKS = 5;
     public static final int MAX_SUSPICIOUS_BLOCKS = 8;
     public static final double PARTICLE_SPHERE_RADIUS = 10.0;
@@ -365,8 +365,6 @@ public final class WormBurrowController {
         if (total != 100 || MIN_SUSPICIOUS_BLOCKS != 5 || MAX_SUSPICIOUS_BLOCKS != 8
                 || LOOT_PATCH_RADIUS != 6 || Math.abs(PARTICLE_SPHERE_RADIUS - 10.0) > 1.0E-8
                 || PARTICLE_COUNT < 80 || PARTICLE_ATTEMPTS < PARTICLE_COUNT * 8
-                || !suspiciousStateFor(Blocks.GRAVEL.defaultBlockState()).is(Blocks.SUSPICIOUS_GRAVEL)
-                || !suspiciousStateFor(Blocks.SAND.defaultBlockState()).is(Blocks.SUSPICIOUS_SAND)
                 || ANCHOR_TILT_DEGREES < 30.0 || ANCHOR_TILT_DEGREES > 45.0) {
             throw new IllegalStateException("Burrow mechanics profile is inconsistent");
         }

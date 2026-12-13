@@ -444,6 +444,9 @@ public final class WormMotion {
         return true;
     }
 
+    record BurrowAnchorPair(Vec3 anchor, Vec3 tail) {
+    }
+
     public record BurrowPreview(double penetrationDepth, double maximumLinkError, boolean finite) {
     }
 
@@ -1003,6 +1006,51 @@ public final class WormMotion {
 
     static Vec3 tailFirstEntryAnchor(Vec3 mouth, int depth) {
         return mouth.add(0.0, -REST_LENGTH * depth, 0.0);
+    }
+
+    static BurrowAnchorPair interpolateBurrowEntryAnchors(
+            Vec3 initialAnchor,
+            Vec3 initialTail,
+            Vec3 targetAnchor,
+            Vec3 targetTail,
+            double progress
+    ) {
+        double amount = clampBlend(progress);
+        Vec3 initialAxis = normalizeDirection(initialAnchor.subtract(initialTail));
+        Vec3 targetAxis = normalizeDirection(targetAnchor.subtract(targetTail));
+        Vec3 axis = interpolateDirection(initialAxis, targetAxis, amount);
+        Vec3 initialCenter = initialAnchor.add(initialTail).scale(0.5);
+        Vec3 targetCenter = targetAnchor.add(targetTail).scale(0.5);
+        Vec3 center = initialCenter.lerp(targetCenter, amount);
+        Vec3 halfLink = axis.scale(REST_LENGTH * 0.5);
+        return new BurrowAnchorPair(center.add(halfLink), center.subtract(halfLink));
+    }
+
+    private static Vec3 interpolateDirection(Vec3 from, Vec3 to, double progress) {
+        Vec3 start = normalizeDirection(from);
+        Vec3 end = normalizeDirection(to);
+        double dot = Math.max(-1.0, Math.min(1.0, start.dot(end)));
+        if (dot > 0.9995) {
+            return normalizeDirection(start.lerp(end, progress));
+        }
+
+        Vec3 rotationAxis = start.cross(end);
+        double angle;
+        if (rotationAxis.lengthSqr() < 1.0E-8) {
+            Vec3 reference = Math.abs(start.y) < 0.9
+                    ? new Vec3(0.0, 1.0, 0.0)
+                    : new Vec3(1.0, 0.0, 0.0);
+            rotationAxis = normalizeDirection(start.cross(reference));
+            angle = Math.PI * progress;
+        } else {
+            rotationAxis = rotationAxis.normalize();
+            angle = Math.acos(dot) * progress;
+        }
+
+        return normalizeDirection(
+                start.scale(Math.cos(angle))
+                        .add(rotationAxis.cross(start).scale(Math.sin(angle)))
+        );
     }
 
     static Vec3[] straightBurrowChain(Vec3 head, Vec3 tail) {

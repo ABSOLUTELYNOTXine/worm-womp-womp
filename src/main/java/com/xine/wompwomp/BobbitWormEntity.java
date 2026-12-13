@@ -564,8 +564,15 @@ public final class BobbitWormEntity extends WaterAnimal {
         Vec3 targetTail = WormMotion.tailFirstEntryAnchor(mouth, BURROW_ENTRY_STAGES);
         Vec3 targetHead = WormMotion.tailFirstEntryHead(mouth);
 
-        this.burrowEntryAnchorCurrent = this.burrowEntryAnchorStart.lerp(targetAnchor, totalProgress);
-        this.burrowEntryTailCurrent = this.burrowEntryTailStart.lerp(targetTail, totalProgress);
+        WormMotion.BurrowAnchorPair entryAnchors = WormMotion.interpolateBurrowEntryAnchors(
+                this.burrowEntryAnchorStart,
+                this.burrowEntryTailStart,
+                targetAnchor,
+                targetTail,
+                totalProgress
+        );
+        this.burrowEntryAnchorCurrent = entryAnchors.anchor();
+        this.burrowEntryTailCurrent = entryAnchors.tail();
         Vec3 candidateHead = this.burrowEntryHeadStart.lerp(targetHead, totalProgress);
 
         this.burrowEntryStageTicks = candidateTicks;

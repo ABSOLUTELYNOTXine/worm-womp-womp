@@ -444,8 +444,16 @@ public final class WormShellPhysics {
                         * (rawProgress * (rawProgress * 6.0 - 15.0) + 10.0);
                 double progress = (stage + easedProgress) / (WormMotion.NODE_COUNT - 1);
                 Vec3 head = initialHead.lerp(mouth, progress);
-                Vec3 anchor = initialAnchor.lerp(targetAnchor, progress);
-                Vec3 tail = initialTail.lerp(targetTail, progress);
+                WormMotion.BurrowAnchorPair entryAnchors =
+                        WormMotion.interpolateBurrowEntryAnchors(
+                                initialAnchor,
+                                initialTail,
+                                targetAnchor,
+                                targetTail,
+                                progress
+                        );
+                Vec3 anchor = entryAnchors.anchor();
+                Vec3 tail = entryAnchors.tail();
                 Vec3 forward = normalizeOr(
                         heading.scale(1.0 - progress).add(0.0, progress, 0.0),
                         heading
@@ -481,7 +489,8 @@ public final class WormShellPhysics {
                     );
                 }
 
-                if (maximumLinkError(positions) > 0.015
+                if (Math.abs(anchor.distanceTo(tail) - WormMotion.REST_LENGTH) > 1.0E-6
+                        || maximumLinkError(positions) > 0.015
                         || maximumBurrowBendError(positions) > Math.toRadians(0.15)
                         || maximumBurrowHeadBendError(positions, forward) > Math.toRadians(0.15)) {
                     return false;

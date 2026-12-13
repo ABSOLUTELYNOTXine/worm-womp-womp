@@ -70,30 +70,14 @@ public final class WormMotion {
         tickSpringJoints(entity, swimming, currentCrawlBlend, individuality);
         boolean traceMotion = entity.tickCount % 5 == 0;
         if (traceMotion) {
-            WormBurrowDiagnostics.trace(
-                    entity,
-                    crawling ? "pre_crawl_physics" : "pre_swim_physics",
-                    null,
-                    null,
-                    currentHeading,
-                    diagnosticSnapshot(entity)
-            );
-        }
+}
         WormShellPhysics.advance(
                 entity, positions, previousPositions, entity.position(), currentHeading,
                 !crawling, currentCrawlBlend, entity.getDeltaMovement().length(), entity.tickCount,
                 individuality.gaitPhase(), individuality.gaitFrequencyScale(), individuality.gaitAmplitudeScale()
         );
         if (traceMotion) {
-            WormBurrowDiagnostics.trace(
-                    entity,
-                    crawling ? "post_crawl_physics" : "post_swim_physics",
-                    null,
-                    null,
-                    currentHeading,
-                    diagnosticSnapshot(entity)
-            );
-        }
+}
     }
 
     public void freezeServerPose(BobbitWormEntity entity) {
@@ -209,16 +193,7 @@ public final class WormMotion {
                             .add(target.subtract(current).scale(springStrength));
                 }
             }
-
-            WormBurrowDiagnostics.trace(
-                    entity,
-                    "pre_constraint_solve",
-                    anchorPosition,
-                    anchorTailPosition,
-                    direction,
-                    diagnosticSnapshot(entity)
-            );
-            WormShellPhysics.solveBurrowConstraints(
+WormShellPhysics.solveBurrowConstraints(
                     entity,
                     positions,
                     previousPositions,
@@ -227,15 +202,7 @@ public final class WormMotion {
                     anchorPosition,
                     anchorTailPosition
             );
-            WormBurrowDiagnostics.trace(
-                    entity,
-                    "post_constraint_solve",
-                    anchorPosition,
-                    anchorTailPosition,
-                    direction,
-                    diagnosticSnapshot(entity)
-            );
-        } else {
+} else {
             burrowAnchorInitialized = false;
             for (int i = 1; i < NODE_COUNT; i++) {
                 Vec3 current = positions[i];
@@ -360,17 +327,7 @@ public final class WormMotion {
             double penetration = WormHitboxRig.burrowLeadingBodyPenetrationDepth(entity);
             finite &= Double.isFinite(penetration);
             if (maximumLinkError > 0.05 || penetration > 0.10 || !finite) {
-                WormBurrowDiagnostics.preview(
-                        entity,
-                        candidateHead,
-                        anchorPosition,
-                        anchorTailPosition,
-                        currentHeading,
-                        penetration,
-                        maximumLinkError,
-                        diagnosticNodeSnapshot(positions, previousPositions)
-                );
-            }
+}
             return new BurrowPreview(penetration, maximumLinkError, finite);
         } finally {
             System.arraycopy(savedPositions, 0, positions, 0, NODE_COUNT);
@@ -1038,6 +995,24 @@ public final class WormMotion {
             chain[i] = head.lerp(tail, (double) i / (NODE_COUNT - 1));
         }
         return chain;
+    }
+
+    public String compactNodePositions(BobbitWormEntity entity) {
+        ensureInitialized(entity);
+        positions[0] = entity.position();
+        StringBuilder result = new StringBuilder(160);
+        for (int i = 0; i < NODE_COUNT; i++) {
+            if (i > 0) result.append(';');
+            Vec3 position = positions[i];
+            result.append(String.format(
+                    java.util.Locale.ROOT,
+                    "%.3f,%.3f,%.3f",
+                    position.x,
+                    position.y,
+                    position.z
+            ));
+        }
+        return result.toString();
     }
 
     public String diagnosticSnapshot(BobbitWormEntity entity) {

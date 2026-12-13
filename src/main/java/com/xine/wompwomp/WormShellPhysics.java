@@ -188,6 +188,46 @@ public final class WormShellPhysics {
             throw new IllegalArgumentException("Burrow physics requires the complete articulated chain");
         }
 
+        double pinnedSpan = head.distanceTo(anchor);
+        double maximumReach = WormMotion.REST_LENGTH * 4.0;
+        if (pinnedSpan >= maximumReach - 0.12
+                && pinnedSpan <= maximumReach + 1.0E-6) {
+            Vec3[] nearStraight = restingBurrowChain(
+                    head,
+                    anchor,
+                    tail,
+                    positions[1].subtract(head)
+            );
+            if (nearStraight != null) {
+                Vec3 rearDirection = normalizeOr(
+                        nearStraight[1].subtract(head),
+                        forward.scale(-1.0)
+                );
+                double headAngle = Math.acos(clamp(
+                        forward.scale(-1.0).dot(rearDirection),
+                        -1.0,
+                        1.0
+                ));
+                if (headAngle <= BURROW_HEAD_BEND_ANGLE + 1.0E-6) {
+                    positions[0] = head;
+                    previousPositions[0] = head;
+                    positions[4] = anchor;
+                    previousPositions[4] = anchor;
+                    positions[5] = tail;
+                    previousPositions[5] = tail;
+                    for (int i = 1; i <= 3; i++) {
+                        applyBurrowNodeCorrection(
+                                positions,
+                                previousPositions,
+                                i,
+                                nearStraight[i]
+                        );
+                    }
+                    return;
+                }
+            }
+        }
+
         boolean traceEnabled = entity != null && !entity.level().isClientSide && entity.isInBurrow();
         StringBuilder trace = traceEnabled ? new StringBuilder(12000) : null;
         boolean anomalous = false;

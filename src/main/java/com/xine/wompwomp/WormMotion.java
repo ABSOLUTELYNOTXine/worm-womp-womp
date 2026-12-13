@@ -1015,7 +1015,7 @@ public final class WormMotion {
             Vec3 targetTail,
             double progress
     ) {
-        double amount = clampBlend(progress);
+        double amount = Math.max(0.0, Math.min(1.0, progress));
         Vec3 initialAxis = normalizeDirection(initialAnchor.subtract(initialTail));
         Vec3 targetAxis = normalizeDirection(targetAnchor.subtract(targetTail));
         Vec3 axis = interpolateDirection(initialAxis, targetAxis, amount);

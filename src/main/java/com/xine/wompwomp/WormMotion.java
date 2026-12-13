@@ -784,7 +784,7 @@ public final class WormMotion {
                 ? currentHeading
                 : nodePosition(entity, index - 1, partialTick).subtract(start);
         rotation = applyTurnBank(rotation, forward, turnBankRadians(incoming, forward));
-        if (index == 4 && entity.isBurrowAnchorActive()) {
+        if (index == 4 && entity.isBurrowAttackAnchorActive()) {
             rotation.mul(new Quaternionf().rotationX((float) Math.toRadians(45.0)));
         }
         return new SegmentPose(start, end, rotation);

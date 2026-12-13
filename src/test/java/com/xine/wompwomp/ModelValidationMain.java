@@ -18,6 +18,7 @@ public final class ModelValidationMain {
     public static void main(String[] args) throws IOException {
         WormGeometry.validate();
         validateBurrowPlanning();
+        validateTailFirstBurrowEntry();
         if (!WormShellPhysics.validateBurrowAnchorMath()) {
             throw new IllegalStateException("Pinned burrow anchor must preserve both anchor nodes and all link lengths");
         }
@@ -104,6 +105,29 @@ public final class ModelValidationMain {
                 "Worm Womp Womp model validation passed: 23 bones, 45 cubes, seven shared segment-pose groups, 45 oriented hitboxes, stable contact response, independent shell physics, articulated spring joints, OBB self-collision and immutable snapshots, "
                         + segments.length + " articulated sections, and two readable 512x512 PNG textures."
         );
+    }
+
+    private static void validateTailFirstBurrowEntry() {
+        Vec3 mouth = new Vec3(12.5, 64.0, -8.5);
+        Vec3 previousAnchor = mouth;
+        Vec3 previousTail = mouth.add(0.0, -WormMotion.REST_LENGTH, 0.0);
+        for (int stage = 0; stage < 5; stage++) {
+            Vec3 anchor = mouth.add(0.0, -WormMotion.REST_LENGTH * stage, 0.0);
+            Vec3 tail = mouth.add(0.0, -WormMotion.REST_LENGTH * (stage + 1), 0.0);
+            if (Math.abs(anchor.distanceTo(tail) - WormMotion.REST_LENGTH) > 1.0E-8
+                    || anchor.distanceTo(previousAnchor) > WormMotion.REST_LENGTH + 1.0E-8
+                    || tail.distanceTo(previousTail) > WormMotion.REST_LENGTH + 1.0E-8) {
+                throw new IllegalStateException(
+                        "Tail-first entry must advance one connected segment at a time down the shaft"
+                );
+            }
+            previousAnchor = anchor;
+            previousTail = tail;
+        }
+        if (WormMotion.REST_LENGTH * 5.0 >= WormBurrowController.SHAFT_DEPTH
+                || previousTail.y >= mouth.y) {
+            throw new IllegalStateException("The complete six-node body must fit inside the planned 3x3 shaft");
+        }
     }
 
     private static void validateBurrowPlanning() {

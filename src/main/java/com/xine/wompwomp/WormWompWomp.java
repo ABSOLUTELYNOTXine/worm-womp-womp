@@ -1,21 +1,18 @@
 package com.xine.wompwomp;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.Registries;
-import net.minecraft.network.chat.Component;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.SpawnPlacements;
-import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraftforge.common.ForgeSpawnEggItem;
+import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
 import net.minecraftforge.event.entity.EntityAttributeCreationEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.common.Mod;
@@ -33,9 +30,9 @@ public final class WormWompWomp {
         IEventBus modBus = FMLJavaModLoadingContext.get().getModEventBus();
         ModEntities.TYPES.register(modBus);
         ModContent.ITEMS.register(modBus);
-        ModContent.TABS.register(modBus);
         modBus.addListener(this::commonSetup);
         modBus.addListener(WormWompWomp::registerAttributes);
+        modBus.addListener(WormWompWomp::addCreative);
     }
 
     private void commonSetup(FMLCommonSetupEvent event) {
@@ -53,6 +50,12 @@ public final class WormWompWomp {
 
     private static void registerAttributes(EntityAttributeCreationEvent event) {
         event.put(ModEntities.BOBBIT_WORM.get(), BobbitWormEntity.createAttributes().build());
+    }
+
+    private static void addCreative(BuildCreativeModeTabContentsEvent event) {
+        if (event.getTabKey() == CreativeModeTabs.SPAWN_EGGS) {
+            event.accept(ModContent.BOBBIT_WORM_SPAWN_EGG);
+        }
     }
 
     public static boolean checkSpawnRules(
@@ -82,21 +85,10 @@ public final class WormWompWomp {
     private static final class ModContent {
         private static final DeferredRegister<Item> ITEMS =
                 DeferredRegister.create(ForgeRegistries.ITEMS, MOD_ID);
-        private static final DeferredRegister<CreativeModeTab> TABS =
-                DeferredRegister.create(Registries.CREATIVE_MODE_TAB, MOD_ID);
 
-        private static final RegistryObject<Item> BOBBIT_WORM_SPAWN_EGG = ITEMS.register(
+        static final RegistryObject<Item> BOBBIT_WORM_SPAWN_EGG = ITEMS.register(
                 "bobbit_worm_spawn_egg",
                 () -> new ForgeSpawnEggItem(ModEntities.BOBBIT_WORM, 0x33242A, 0x12EFFF, new Item.Properties())
-        );
-
-        private static final RegistryObject<CreativeModeTab> MAIN_TAB = TABS.register(
-                "main",
-                () -> CreativeModeTab.builder()
-                        .title(Component.translatable("itemGroup.womp_womp.main"))
-                        .icon(() -> new ItemStack(BOBBIT_WORM_SPAWN_EGG.get()))
-                        .displayItems((parameters, output) -> output.accept(BOBBIT_WORM_SPAWN_EGG.get()))
-                        .build()
         );
     }
 }

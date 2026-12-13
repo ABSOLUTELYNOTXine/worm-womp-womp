@@ -847,7 +847,7 @@ public final class WormHitboxRig {
 
     public static boolean isBurrowAnchorClear(BobbitWormEntity entity) {
         for (WorldHitbox hitbox : transformPhysical(entity, 1.0F)) {
-            if (hitbox.contactNode() < 5 || hitbox.isFlexible()) {
+            if (hitbox.contactNode() < 4 || hitbox.isFlexible()) {
                 continue;
             }
             AABB bounds = hitbox.bounds();

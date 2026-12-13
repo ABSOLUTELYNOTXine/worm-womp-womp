@@ -6,6 +6,8 @@ public final class WormShellPhysics {
     private static final int CONSTRAINT_PASSES = 12;
     private static final int CRAWL_CONSTRAINT_PASSES = 24;
     private static final double MAX_BEND_ANGLE = Math.toRadians(105.0);
+    private static final double BURROW_BEND_ANGLE = Math.toRadians(55.0);
+    private static final double BURROW_HEAD_BEND_ANGLE = Math.toRadians(78.0);
     private static final double BURROW_ENTRY_CURVE_SLACK = 0.42;
     static final double MAX_HEAD_SHELL_BEND_ANGLE = Math.toRadians(95.0);
 
@@ -181,7 +183,7 @@ public final class WormShellPhysics {
             previousPositions[5] = tail;
 
             solveBurrowLinkDistances(positions, forward);
-            solveHeadLinkLimit(positions, previousPositions, head, forward);
+            solveBurrowHeadLinkLimit(positions, previousPositions, head, forward);
             solveBurrowBendLimits(positions, forward);
 
             positions[0] = head;
@@ -190,6 +192,26 @@ public final class WormShellPhysics {
             previousPositions[4] = anchor;
             previousPositions[5] = tail;
         }
+    }
+
+    private static void solveBurrowHeadLinkLimit(
+            Vec3[] positions,
+            Vec3[] previousPositions,
+            Vec3 head,
+            Vec3 forward
+    ) {
+        Vec3 rearDirection = positions[1].subtract(head);
+        Vec3 limitedRearDirection = constrainDirectionToCone(
+                forward.scale(-1.0),
+                rearDirection,
+                BURROW_HEAD_BEND_ANGLE
+        );
+        Vec3 correctedPosition = head.add(
+                limitedRearDirection.scale(WormMotion.REST_LENGTH)
+        );
+        Vec3 correction = correctedPosition.subtract(positions[1]);
+        positions[1] = correctedPosition;
+        previousPositions[1] = previousPositions[1].add(correction);
     }
 
     private static void solveBurrowLinkDistances(Vec3[] positions, Vec3 forward) {
@@ -226,7 +248,7 @@ public final class WormShellPhysics {
                     positions[i].subtract(positions[i - 1]),
                     previousDirection
             );
-            Vec3 limitedDirection = limitBend(previousDirection, direction);
+            Vec3 limitedDirection = limitBurrowBend(previousDirection, direction);
             if (i == 4) {
                 positions[i - 1] = positions[i].subtract(
                         limitedDirection.scale(WormMotion.REST_LENGTH)
@@ -312,6 +334,50 @@ public final class WormShellPhysics {
                 mouth, heading, initialHead, WormMotion.NODE_COUNT - 2, 1.0
         );
         return finalHead.distanceTo(mouth) < 1.0E-6;
+    }
+
+    private static Vec3 limitBurrowBend(Vec3 previousDirection, Vec3 candidateDirection) {
+        Vec3 previous = normalizeOr(previousDirection, new Vec3(0.0, 0.0, 1.0));
+        Vec3 candidate = normalizeOr(candidateDirection, previous);
+        double dot = clamp(previous.dot(candidate), -1.0, 1.0);
+        double minimumDot = Math.cos(BURROW_BEND_ANGLE);
+        if (dot >= minimumDot) {
+            return candidate;
+        }
+        Vec3 perpendicular = candidate.subtract(previous.scale(dot));
+        if (perpendicular.lengthSqr() < 1.0E-8) {
+            Vec3 reference = Math.abs(previous.y) < 0.9
+                    ? new Vec3(0.0, 1.0, 0.0)
+                    : new Vec3(1.0, 0.0, 0.0);
+            perpendicular = previous.cross(reference);
+        }
+        return normalizeOr(
+                previous.scale(minimumDot)
+                        .add(perpendicular.normalize().scale(Math.sin(BURROW_BEND_ANGLE))),
+                previous
+        );
+    }
+
+    static boolean validateBurrowBendMath() {
+        Vec3 previous = new Vec3(1.0, 0.0, 0.0);
+        Vec3 reversed = new Vec3(-1.0, 0.02, 0.0);
+        Vec3 limited = limitBurrowBend(previous, reversed);
+        double angle = Math.acos(clamp(previous.normalize().dot(limited.normalize()), -1.0, 1.0));
+        return Math.abs(angle - BURROW_BEND_ANGLE) < 1.0E-6
+                && Math.abs(limited.length() - 1.0) < 1.0E-6;
+    }
+
+    static Vec3 quadraticBezier(
+            Vec3 start,
+            Vec3 control,
+            Vec3 end,
+            double amount
+    ) {
+        double t = clamp(amount, 0.0, 1.0);
+        double inverse = 1.0 - t;
+        return start.scale(inverse * inverse)
+                .add(control.scale(2.0 * inverse * t))
+                .add(end.scale(t * t));
     }
 
     static boolean validateBurrowAnchorMath() {

@@ -988,3 +988,16 @@ No movement, damage, hitbox, OBB contact, shell collision or spring physics chan
 - The head-to-tail chain follows the existing curved six-node solver between the moving head and the staged tail anchors. Each stage uses eased motion instead of a straight vertical relocation.
 - The 45-degree rigid brace pose remains exclusive to prey attacks; entry uses the live segment orientation from its articulated nodes.
 - The shaft remains 3x3 and 24 blocks deep. Model validation checks the five successive link positions and available shaft depth. Actual movement, collision clearances and visual timing still require a live Minecraft test.
+
+
+## 0.7.5 burrow lifecycle and prey capture pass
+
+- The worm freezes its articulated body pose while excavating at the tail, rather than continuing to generate a crawl wave in place.
+- Excavation clears one complete 3x3 layer per server tick, then begins the tail-first entry sequence immediately after the final layer.
+- Entry uses quintic easing at each segment handoff and a dedicated tighter burrow bend constraint to prevent the middle links folding into sharp zigzags.
+- Attack extension uses damped root acceleration and a progressively rotated 45-degree brace near the entrance. Collision preview checks both pinned rear body nodes against the shaft walls and may reduce its proposed advance step instead of aborting on one blocked full step.
+- A captured living target is attached as the worm's passenger and positioned at the live jaw centre, so it remains held while the worm follows a curved return path into the shaft. A velocity tether remains as a fallback for entities that cannot board.
+- Retraction first follows a smooth curved path back to the mouth, then lowers the head and held target deeper into the shaft before releasing them.
+- Burrow exit blends vertical rise into horizontal movement, uses a slightly less restrictive clearance profile, retries alternate directions, and can continue rising through the cleared shaft when a horizontal probe is blocked.
+- Added model checks for burrow bend limits and retained the five-stage tail-first span validation.
+- Windows CI validates compilation and model mathematics only; live player passenger visuals, terrain contact, and multiplayer behaviour still require an in-game test.

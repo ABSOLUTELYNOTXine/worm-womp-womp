@@ -74,6 +74,20 @@ public final class WormMotion {
         );
     }
 
+    public void freezeServerPose(BobbitWormEntity entity) {
+        ensureInitialized(entity);
+        Vec3 head = entity.position();
+        positions[0] = head;
+        previousPositions[0] = head;
+        for (int i = 1; i < NODE_COUNT; i++) {
+            previousPositions[i] = positions[i];
+        }
+        previousHeading = currentHeading;
+        headingInitialized = true;
+        previousCrawlBlend = 0.0F;
+        currentCrawlBlend = 0.0F;
+    }
+
     public void setMandiblePose(float jawTuckBlend, float jawCloseBlend, float maxillaTuckBlend) {
         this.previousJawTuckBlend = this.currentJawTuckBlend;
         this.previousJawCloseBlend = this.currentJawCloseBlend;
@@ -123,20 +137,22 @@ public final class WormMotion {
             previousPositions[5] = anchorTailPosition;
 
             boolean entering = entity.isBurrowEntering();
-            boolean striking = entity.isBurrowStriking();
-            double controlReach = entering ? 0.45 : striking ? 1.00 : 0.65;
+            boolean attacking = entity.isBurrowAttackAnchorActive();
+            boolean retracting = entity.isBurrowRetracting();
+            double controlReach = entering ? 0.45 : attacking ? 1.00 : 0.65;
             double controlHeight = entering ? 0.28 : 0.40;
             Vec3 control = opening.add(direction.scale(controlReach)).add(0.0, controlHeight, 0.0);
             for (int i = 1; i <= 3; i++) {
                 Vec3 current = positions[i];
                 double progress = i / 4.0;
-                double velocityRetention = entering ? 0.68 : striking ? 0.70 : 0.84;
+                double velocityRetention = entering ? 0.60 : attacking ? 0.64 : 0.80;
                 Vec3 velocity = current.subtract(previousPositions[i]).scale(velocityRetention);
                 previousPositions[i] = current;
                 Vec3 target = quadraticBezier(head, control, anchorPosition, progress);
                 double springStrength = entering
-                        ? 0.24 + progress * 0.045
-                        : striking ? 0.34 + progress * 0.06 : 0.16;
+                        ? 0.30 + progress * 0.04
+                        : attacking ? 0.36 + progress * 0.055
+                        : retracting ? 0.28 + progress * 0.04 : 0.16;
                 positions[i] = current
                         .add(velocity)
                         .add(target.subtract(current).scale(springStrength));
@@ -221,7 +237,8 @@ public final class WormMotion {
     public boolean canPlaceBurrowAnchor(
             BobbitWormEntity entity,
             Vec3 anchorPosition,
-            Vec3 tailPosition
+            Vec3 tailPosition,
+            double proposedProgress
     ) {
         ensureInitialized(entity);
         Vec3 oldAnchor = positions[4];
@@ -229,21 +246,24 @@ public final class WormMotion {
         Vec3 oldPreviousAnchor = previousPositions[4];
         Vec3 oldPreviousTail = previousPositions[5];
         boolean oldAnchorState = burrowAnchorInitialized;
+        double oldProgress = entity.burrowAnchorProgressForPreview();
 
-        positions[4] = anchorPosition;
-        positions[5] = tailPosition;
-        previousPositions[4] = anchorPosition;
-        previousPositions[5] = tailPosition;
-        burrowAnchorInitialized = true;
-
-        boolean clear = WormHitboxRig.isBurrowAnchorClear(entity);
-
-        positions[4] = oldAnchor;
-        positions[5] = oldTail;
-        previousPositions[4] = oldPreviousAnchor;
-        previousPositions[5] = oldPreviousTail;
-        burrowAnchorInitialized = oldAnchorState;
-        return clear;
+        try {
+            positions[4] = anchorPosition;
+            positions[5] = tailPosition;
+            previousPositions[4] = anchorPosition;
+            previousPositions[5] = tailPosition;
+            burrowAnchorInitialized = true;
+            entity.setBurrowAnchorProgressForPreview(proposedProgress);
+            return WormHitboxRig.isBurrowAnchorClear(entity);
+        } finally {
+            positions[4] = oldAnchor;
+            positions[5] = oldTail;
+            previousPositions[4] = oldPreviousAnchor;
+            previousPositions[5] = oldPreviousTail;
+            burrowAnchorInitialized = oldAnchorState;
+            entity.setBurrowAnchorProgressForPreview(oldProgress);
+        }
     }
 
     public boolean isBurrowAnchorActive() {
@@ -791,8 +811,11 @@ public final class WormMotion {
                 ? currentHeading
                 : nodePosition(entity, index - 1, partialTick).subtract(start);
         rotation = applyTurnBank(rotation, forward, turnBankRadians(incoming, forward));
-        if (index == 4 && entity.isBurrowAttackAnchorActive()) {
-            rotation.mul(new Quaternionf().rotationX((float) Math.toRadians(45.0)));
+        if (index == 4) {
+            double braceAngle = Math.toRadians(45.0) * entity.burrowAttackAnchorBlend();
+            if (braceAngle > 1.0E-5) {
+                rotation.mul(new Quaternionf().rotationX((float) braceAngle));
+            }
         }
         return new SegmentPose(start, end, rotation);
     }

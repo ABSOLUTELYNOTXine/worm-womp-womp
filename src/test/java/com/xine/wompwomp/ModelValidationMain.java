@@ -22,6 +22,7 @@ public final class ModelValidationMain {
             throw new IllegalStateException("Pinned burrow anchor must preserve both anchor nodes and all link lengths");
         }
         WormHitboxRig.validateJawContactMath();
+        WormHitboxRig.validateBurrowCollisionProfile();
         validateMandiblePose();
         validateCrawlFrameGeometry();
         validateGlowFaceRouting();

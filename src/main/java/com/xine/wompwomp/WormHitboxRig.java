@@ -28,6 +28,7 @@ public final class WormHitboxRig {
     };
     private static final double CONTACT_EPSILON = 0.002;
     private static final double MAX_BLOCK_CORRECTION = 0.35;
+    private static final double BURROW_BODY_COLLISION_SCALE = 0.68;
 
     private WormHitboxRig() {
     }
@@ -536,6 +537,29 @@ public final class WormHitboxRig {
         }
     }
 
+    private static Vec3 scaleBurrowCrossSection(Vec3 value) {
+        return new Vec3(
+                value.x * BURROW_BODY_COLLISION_SCALE,
+                value.y,
+                value.z * BURROW_BODY_COLLISION_SCALE
+        );
+    }
+
+    public static void validateBurrowCollisionProfile() {
+        double modelHalfWidthX = 35.0 / 32.0;
+        double modelHalfWidthZWithRails = 61.0 / 32.0;
+        double originalDiagonal = Math.sqrt(2.0) * (modelHalfWidthX + modelHalfWidthZWithRails);
+        double burrowDiagonal = originalDiagonal * BURROW_BODY_COLLISION_SCALE;
+        Vec3 scaled = scaleBurrowCrossSection(new Vec3(1.0, 2.0, 3.0));
+        if (originalDiagonal <= 3.0
+                || burrowDiagonal >= 3.0
+                || Math.abs(scaled.x - BURROW_BODY_COLLISION_SCALE) > 1.0E-7
+                || Math.abs(scaled.y - 2.0) > 1.0E-7
+                || Math.abs(scaled.z - 3.0 * BURROW_BODY_COLLISION_SCALE) > 1.0E-7) {
+            throw new IllegalStateException("Burrow collision proxy must fit a 3x3 shaft without shortening the body axis");
+        }
+    }
+
     private static WorldHitbox createHitbox(
             SegmentHitboxGroup group,
             int partIndex,
@@ -551,6 +575,13 @@ public final class WormHitboxRig {
         Vec3 pivotOffset = cube.origin().subtract(bone.origin()).scale(1.0 / 16.0);
         Vec3 localCubeCenter = cubeCenter.subtract(cube.origin()).scale(1.0 / 16.0);
         Vec3 localCenter = pivotOffset.add(rotate(localCubeCenter, cubeRotation));
+        boolean useBurrowCollisionProfile = volumeType == VolumeType.PHYSICAL
+                && entity.isInBurrow()
+                && bone.name().equals(group.name());
+        if (useBurrowCollisionProfile) {
+            localCenter = scaleBurrowCrossSection(localCenter);
+            size = scaleBurrowCrossSection(size);
+        }
         Vec3 worldCenter = transform.position().add(rotate(localCenter, transform.rotation()));
         Quaternionf worldRotation = new Quaternionf(transform.rotation()).mul(cubeRotation);
         String attachment = bone.name();

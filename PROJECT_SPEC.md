@@ -971,3 +971,11 @@ No movement, damage, hitbox, OBB contact, shell collision or spring physics chan
 - Block contacts are resolved repeatedly while burrowed. The section just before the fixed brace is corrected through its free node; the bracing segment itself is only allowed to advance to positions with clear block collision volumes.
 - Burrow exit now raises the head, checks nearby water corridors, and moves the full body out before switching back to swimming. The transition completes only after the tail node has actually cleared the entrance. A blocked route waits or selects another clear direction rather than widening the hole.
 - Windows CI validates the anchor link geometry and jaw-OBB contact math. Real terrain fit, the 45-degree segment pose, multiplayer target tethering, and the full enter/exit cycle still require a live Minecraft client check.
+
+## 0.7.2: burrow-only collision profile
+
+- Physical hitboxes for each body section now use a dedicated compact collision proxy during every burrow phase. The local cross-section is scaled to 68% while the body-axis length remains unchanged.
+- The profile contracts both the shell and its attached side rails around the segment pivot. It is used only for physical collision; rendered geometry and interaction hitboxes retain their original dimensions.
+- Child attachments such as jaws, maxillae and feelers are not scaled with the segment shell, so jaw contact remains based on the real model geometry.
+- The current 61-pixel outer rail span would exceed a 3-block shaft even at a 45-degree horizontal projection. The reduced profile brings the calculated projection below 3 blocks without changing shaft dimensions.
+- Model validation checks the compact profile and confirms that it does not shorten the body axis. Actual in-game block contact and transitions still require a live client test.

@@ -221,7 +221,7 @@ public final class WormBurrowController {
         if (candidates.size() < MIN_SUSPICIOUS_BLOCKS) return 0;
 
         long seed = level.getRandom().nextLong();
-        candidates.sort(Comparator.comparingDouble(position ->
+        candidates.sort(Comparator.<BlockPos>comparingDouble(position ->
                 samplePatchNoise(seed, position.getX() - center.getX(), position.getZ() - center.getZ())
         ).reversed());
         int requested = MIN_SUSPICIOUS_BLOCKS

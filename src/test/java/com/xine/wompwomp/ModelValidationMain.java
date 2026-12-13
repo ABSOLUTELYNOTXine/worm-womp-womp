@@ -147,13 +147,13 @@ public final class ModelValidationMain {
 
     private static void validateTailFirstBurrowEntry() {
         Vec3 mouth = new Vec3(12.5, 64.0, -8.5);
-        Vec3 targetHead = BobbitWormEntity.tailFirstEntryHead(mouth);
-        Vec3 previousAnchor = BobbitWormEntity.tailFirstEntryAnchor(mouth, 0);
-        Vec3 previousTail = BobbitWormEntity.tailFirstEntryAnchor(mouth, 1);
+        Vec3 targetHead = WormMotion.tailFirstEntryHead(mouth);
+        Vec3 previousAnchor = WormMotion.tailFirstEntryAnchor(mouth, 0);
+        Vec3 previousTail = WormMotion.tailFirstEntryAnchor(mouth, 1);
         double previousHeadProgress = 0.0;
         for (int stage = 0; stage < WormMotion.NODE_COUNT - 1; stage++) {
-            Vec3 anchor = BobbitWormEntity.tailFirstEntryAnchor(mouth, stage);
-            Vec3 tail = BobbitWormEntity.tailFirstEntryAnchor(mouth, stage + 1);
+            Vec3 anchor = WormMotion.tailFirstEntryAnchor(mouth, stage);
+            Vec3 tail = WormMotion.tailFirstEntryAnchor(mouth, stage + 1);
             if (Math.abs(anchor.distanceTo(tail) - WormMotion.REST_LENGTH) > 1.0E-8
                     || anchor.distanceTo(previousAnchor) > WormMotion.REST_LENGTH + 1.0E-8
                     || tail.distanceTo(previousTail) > WormMotion.REST_LENGTH + 1.0E-8) {

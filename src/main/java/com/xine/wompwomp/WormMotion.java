@@ -797,6 +797,14 @@ public final class WormMotion {
         return smoothDirection(previousHeading, currentHeading, partialTick);
     }
 
+    static Vec3 tailFirstEntryHead(Vec3 mouth) {
+        return mouth;
+    }
+
+    static Vec3 tailFirstEntryAnchor(Vec3 mouth, int depth) {
+        return mouth.add(0.0, -REST_LENGTH * depth, 0.0);
+    }
+
     static Vec3[] straightBurrowChain(Vec3 head, Vec3 tail) {
         Vec3[] chain = new Vec3[NODE_COUNT];
         for (int i = 0; i < NODE_COUNT; i++) {

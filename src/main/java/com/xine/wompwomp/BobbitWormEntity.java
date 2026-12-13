@@ -513,9 +513,9 @@ public final class BobbitWormEntity extends WaterAnimal {
         );
 
         Vec3 mouth = this.burrowMouthPosition();
-        Vec3 targetAnchor = tailFirstEntryAnchor(mouth, BURROW_ENTRY_STAGES - 1);
-        Vec3 targetTail = tailFirstEntryAnchor(mouth, BURROW_ENTRY_STAGES);
-        Vec3 targetHead = tailFirstEntryHead(mouth);
+        Vec3 targetAnchor = WormMotion.tailFirstEntryAnchor(mouth, BURROW_ENTRY_STAGES - 1);
+        Vec3 targetTail = WormMotion.tailFirstEntryAnchor(mouth, BURROW_ENTRY_STAGES);
+        Vec3 targetHead = WormMotion.tailFirstEntryHead(mouth);
 
         this.burrowEntryAnchorCurrent = this.burrowEntryAnchorStart.lerp(targetAnchor, totalProgress);
         this.burrowEntryTailCurrent = this.burrowEntryTailStart.lerp(targetTail, totalProgress);
@@ -553,8 +553,8 @@ public final class BobbitWormEntity extends WaterAnimal {
 
     private void completeTailFirstBurrowEntry() {
         Vec3 mouth = this.burrowMouthPosition();
-        this.burrowEntryAnchorCurrent = tailFirstEntryAnchor(mouth, BURROW_ENTRY_STAGES - 1);
-        this.burrowEntryTailCurrent = tailFirstEntryAnchor(mouth, BURROW_ENTRY_STAGES);
+        this.burrowEntryAnchorCurrent = WormMotion.tailFirstEntryAnchor(mouth, BURROW_ENTRY_STAGES - 1);
+        this.burrowEntryTailCurrent = WormMotion.tailFirstEntryAnchor(mouth, BURROW_ENTRY_STAGES);
         this.burrowAnchorStart = this.burrowEntryAnchorCurrent;
         this.burrowAnchorTailStart = this.burrowEntryTailCurrent;
         this.burrowAnchorProgress = 1.0;
@@ -578,14 +578,6 @@ public final class BobbitWormEntity extends WaterAnimal {
                 WormBurrowController.playBurrowCompleteSound(serverLevel, this.burrowCenter);
             }
         }
-    }
-
-    static Vec3 tailFirstEntryHead(Vec3 mouth) {
-        return mouth;
-    }
-
-    static Vec3 tailFirstEntryAnchor(Vec3 mouth, int depth) {
-        return mouth.add(0.0, -WormMotion.REST_LENGTH * depth, 0.0);
     }
 
     private static double smoothEntryProgress(double value) {

@@ -171,11 +171,27 @@ public final class WormShellPhysics {
             Vec3 anchor,
             Vec3 tail
     ) {
+        solveBurrowConstraints(null, positions, previousPositions, head, forward, anchor, tail);
+    }
+
+    static void solveBurrowConstraints(
+            BobbitWormEntity entity,
+            Vec3[] positions,
+            Vec3[] previousPositions,
+            Vec3 head,
+            Vec3 forward,
+            Vec3 anchor,
+            Vec3 tail
+    ) {
         if (positions.length != WormMotion.NODE_COUNT
                 || previousPositions.length != WormMotion.NODE_COUNT) {
             throw new IllegalArgumentException("Burrow physics requires the complete articulated chain");
         }
 
+        double peakError = -1.0;
+        int peakPass = -1;
+        Vec3[] peakPositions = new Vec3[WormMotion.NODE_COUNT];
+        Vec3[] peakPreviousPositions = new Vec3[WormMotion.NODE_COUNT];
         for (int pass = 0; pass < 20; pass++) {
             positions[0] = head;
             positions[4] = anchor;
@@ -192,7 +208,36 @@ public final class WormShellPhysics {
             positions[5] = tail;
             previousPositions[4] = anchor;
             previousPositions[5] = tail;
+
+            double maximumError = maximumBurrowLinkError(positions);
+            if (maximumError > peakError) {
+                peakError = maximumError;
+                peakPass = pass;
+                System.arraycopy(positions, 0, peakPositions, 0, positions.length);
+                System.arraycopy(previousPositions, 0, peakPreviousPositions, 0, previousPositions.length);
+            }
         }
+        WormBurrowDiagnostics.solverPeak(
+                entity,
+                peakPass,
+                peakError,
+                peakPositions,
+                peakPreviousPositions,
+                anchor,
+                tail,
+                forward
+        );
+    }
+
+    private static double maximumBurrowLinkError(Vec3[] positions) {
+        double maximumError = 0.0;
+        for (int i = 1; i < positions.length; i++) {
+            maximumError = Math.max(
+                    maximumError,
+                    Math.abs(positions[i].distanceTo(positions[i - 1]) - WormMotion.REST_LENGTH)
+            );
+        }
+        return maximumError;
     }
 
     private static void solveBurrowHeadLinkLimit(

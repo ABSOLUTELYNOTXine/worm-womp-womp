@@ -69,6 +69,26 @@ public final class WormShellPhysics {
             double gaitFrequencyScale,
             double gaitAmplitudeScale
     ) {
+        boolean confined = entity != null && entity.isConfined();
+        advance(entity, positions, previousPositions, head, heading, swimming, crawlBlend,
+                speed, tick, phaseOffset, gaitFrequencyScale, gaitAmplitudeScale, confined);
+    }
+
+    public static void advance(
+            BobbitWormEntity entity,
+            Vec3[] positions,
+            Vec3[] previousPositions,
+            Vec3 head,
+            Vec3 heading,
+            boolean swimming,
+            double crawlBlend,
+            double speed,
+            long tick,
+            double phaseOffset,
+            double gaitFrequencyScale,
+            double gaitAmplitudeScale,
+            boolean confined
+    ) {
         if (positions == null || previousPositions == null
                 || positions.length != WormMotion.NODE_COUNT
                 || previousPositions.length != WormMotion.NODE_COUNT) {
@@ -82,46 +102,63 @@ public final class WormShellPhysics {
         double activity = clamp(speed / 0.105, 0.0, 1.0);
         double crawl = clamp(crawlBlend, 0.0, 1.0);
         double damping = lerp(swimming ? 0.91 : 0.82, 0.86, crawl);
+        if (confined) {
+            damping = 0.55;
+        }
         double swimmingWave = swimming ? 0.0045 + activity * 0.0065 : 0.00012;
         double crawlingWave = 0.018 + activity * 0.014;
         double baseWave = lerp(swimmingWave, crawlingWave, crawl)
                 * clamp(gaitAmplitudeScale, 0.80, 1.20);
+        if (confined) {
+            baseWave *= 0.08;
+        }
         double frequency = lerp(0.105, 0.19, crawl)
                 * clamp(gaitFrequencyScale, 0.80, 1.20);
         double phaseSpacing = lerp(0.74, 1.06, crawl);
 
-        for (int i = 1; i < positions.length; i++) {
-            Vec3 current = positions[i];
-            Vec3 tangent = normalizeOr(positions[i - 1].subtract(current), forward);
-            Vec3 referenceUp = Math.abs(tangent.y) > 0.92
-                    ? new Vec3(1.0, 0.0, 0.0)
-                    : new Vec3(0.0, 1.0, 0.0);
-            Vec3 lateral = tangent.cross(referenceUp);
-            if (lateral.lengthSqr() < 1.0E-8) {
-                lateral = new Vec3(1.0, 0.0, 0.0);
-            } else {
-                lateral = lateral.normalize();
+        if (confined) {
+            for (int i = 1; i < positions.length; i++) {
+                Vec3 previous = positions[i - 1];
+                Vec3 current = positions[i];
+                Vec3 desired = previous.subtract(forward.scale(WormMotion.REST_LENGTH));
+                Vec3 blended = current.lerp(desired, 0.55);
+                previousPositions[i] = current;
+                positions[i] = blended;
             }
-            Vec3 vertical = normalizeOr(lateral.cross(tangent), new Vec3(0.0, 1.0, 0.0));
+        } else {
+            for (int i = 1; i < positions.length; i++) {
+                Vec3 current = positions[i];
+                Vec3 tangent = normalizeOr(positions[i - 1].subtract(current), forward);
+                Vec3 referenceUp = Math.abs(tangent.y) > 0.92
+                        ? new Vec3(1.0, 0.0, 0.0)
+                        : new Vec3(0.0, 1.0, 0.0);
+                Vec3 lateral = tangent.cross(referenceUp);
+                if (lateral.lengthSqr() < 1.0E-8) {
+                    lateral = new Vec3(1.0, 0.0, 0.0);
+                } else {
+                    lateral = lateral.normalize();
+                }
+                Vec3 vertical = normalizeOr(lateral.cross(tangent), new Vec3(0.0, 1.0, 0.0));
 
-            Vec3 velocity = current.subtract(previousPositions[i]).scale(damping);
-            previousPositions[i] = current;
+                Vec3 velocity = current.subtract(previousPositions[i]).scale(damping);
+                previousPositions[i] = current;
 
-            double progress = (double) i / (positions.length - 1);
-            double envelope = 0.25 + progress * 0.75;
-            double phase = tick * frequency - i * phaseSpacing + phaseOffset;
-            double lateralDrive = Math.sin(phase) * baseWave * envelope;
-            double swimVertical = Math.sin(phase * 0.91 + 1.15) * baseWave * 0.18;
-            double crawlVertical = Math.max(0.0, Math.sin(phase * 0.78 + 1.15)) * baseWave * 0.20;
-            double verticalDrive = lerp(swimVertical, crawlVertical, crawl) * envelope;
-            positions[i] = current
-                    .add(velocity)
-                    .add(lateral.scale(lateralDrive))
-                    .add(vertical.scale(verticalDrive));
+                double progress = (double) i / (positions.length - 1);
+                double envelope = 0.25 + progress * 0.75;
+                double phase = tick * frequency - i * phaseSpacing + phaseOffset;
+                double lateralDrive = Math.sin(phase) * baseWave * envelope;
+                double swimVertical = Math.sin(phase * 0.91 + 1.15) * baseWave * 0.18;
+                double crawlVertical = Math.max(0.0, Math.sin(phase * 0.78 + 1.15)) * baseWave * 0.20;
+                double verticalDrive = lerp(swimVertical, crawlVertical, crawl) * envelope;
+                positions[i] = current
+                        .add(velocity)
+                        .add(lateral.scale(lateralDrive))
+                        .add(vertical.scale(verticalDrive));
+            }
         }
 
         double blend = clamp(crawlBlend, 0.0, 1.0);
-        double[] floorTargets = blend > 1.0E-6 && entity != null
+        double[] floorTargets = (!confined && blend > 1.0E-6 && entity != null)
                 ? sampleSeafloorSupport(entity, positions)
                 : null;
         solveShellConstraints(
@@ -130,7 +167,8 @@ public final class WormShellPhysics {
                 head,
                 forward,
                 floorTargets,
-                blend
+                blend,
+                confined
         );
     }
 
@@ -142,17 +180,47 @@ public final class WormShellPhysics {
             double[] floorTargets,
             double crawlBlend
     ) {
-        int passes = floorTargets == null ? CONSTRAINT_PASSES : CRAWL_CONSTRAINT_PASSES;
+        solveShellConstraints(positions, previousPositions, head, forward, floorTargets, crawlBlend, false);
+    }
+
+    static void solveShellConstraints(
+            Vec3[] positions,
+            Vec3[] previousPositions,
+            Vec3 head,
+            Vec3 forward,
+            double[] floorTargets,
+            double crawlBlend,
+            boolean confined
+    ) {
+        int passes = confined
+                ? 8
+                : (floorTargets == null ? CONSTRAINT_PASSES : CRAWL_CONSTRAINT_PASSES);
         for (int pass = 0; pass < passes; pass++) {
             positions[0] = head;
             solveLinkDistances(positions, forward);
-            solveHeadLinkLimit(positions, previousPositions, head, forward);
-            solveBendLimits(positions, forward);
+            if (!confined) {
+                solveHeadLinkLimit(positions, previousPositions, head, forward);
+                solveBendLimits(positions, forward);
+            } else {
+                solveConfinedChain(positions, forward);
+            }
             if (floorTargets != null) {
                 applySeafloorSupport(positions, previousPositions, floorTargets, crawlBlend);
             }
         }
         positions[0] = head;
+    }
+
+    private static void solveConfinedChain(Vec3[] positions, Vec3 forward) {
+        for (int i = 1; i < positions.length; i++) {
+            Vec3 prev = positions[i - 1];
+            Vec3 delta = positions[i].subtract(prev);
+            Vec3 direction = normalizeOr(
+                    delta,
+                    i == 1 ? forward.scale(-1.0) : positions[i - 1].subtract(positions[i - 2])
+            );
+            positions[i] = prev.add(direction.scale(WormMotion.REST_LENGTH));
+        }
     }
 
     private static double[] sampleSeafloorSupport(

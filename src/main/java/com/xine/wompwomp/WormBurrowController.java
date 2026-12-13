@@ -26,13 +26,13 @@ public final class WormBurrowController {
     public static final int BLOCKS_PER_LAYER = SHAFT_WIDTH * SHAFT_WIDTH;
     public static final int DIG_BLOCKS_PER_TICK = 3;
     public static final int LOOT_PATCH_RADIUS = 6;
-    public static final int PARTICLE_RADIUS = 10;
+    public static final int PARTICLE_RADIUS = 11;
     public static final int MIN_SUSPICIOUS_BLOCKS = 5;
     public static final int MAX_SUSPICIOUS_BLOCKS = 8;
-    public static final double PARTICLE_SPHERE_RADIUS = 10.0;
+    public static final double PARTICLE_SPHERE_RADIUS = 11.0;
     public static final double ANCHOR_TILT_DEGREES = 37.5;
-    private static final int PARTICLE_COUNT = 96;
-    private static final int PARTICLE_ATTEMPTS = 1536;
+    private static final int PARTICLE_COUNT = 160;
+    private static final int PARTICLE_ATTEMPTS = 4096;
     private static final double PENETRATION_EPSILON = 0.002;
     private static final double PENETRATION_PROGRESS_EPSILON = 1.0E-4;
     private static final ResourceLocation BURIED_REMAINS_LOOT =
@@ -200,6 +200,14 @@ public final class WormBurrowController {
                     x, y, z, 1, 0.055, 0.055, 0.055, 0.015);
             spawned++;
         }
+        level.playSound(
+                null,
+                center,
+                gravel ? SoundEvents.GRAVEL_BREAK : SoundEvents.SAND_BREAK,
+                SoundSource.BLOCKS,
+                1.65F,
+                0.76F + level.getRandom().nextFloat() * 0.18F
+        );
     }
 
     public static void playBurrowCompleteSound(
@@ -363,8 +371,8 @@ public final class WormBurrowController {
         int total = 0;
         for (int weight : lootWeights) total += weight;
         if (total != 100 || MIN_SUSPICIOUS_BLOCKS != 5 || MAX_SUSPICIOUS_BLOCKS != 8
-                || LOOT_PATCH_RADIUS != 6 || Math.abs(PARTICLE_SPHERE_RADIUS - 10.0) > 1.0E-8
-                || PARTICLE_COUNT < 80 || PARTICLE_ATTEMPTS < PARTICLE_COUNT * 8
+                || LOOT_PATCH_RADIUS != 6 || Math.abs(PARTICLE_SPHERE_RADIUS - 11.0) > 1.0E-8
+                || PARTICLE_COUNT < 150 || PARTICLE_ATTEMPTS < PARTICLE_COUNT * 20
                 || ANCHOR_TILT_DEGREES < 30.0 || ANCHOR_TILT_DEGREES > 45.0) {
             throw new IllegalStateException("Burrow mechanics profile is inconsistent");
         }

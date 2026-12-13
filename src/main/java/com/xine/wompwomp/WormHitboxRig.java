@@ -880,9 +880,13 @@ public final class WormHitboxRig {
     }
 
     private static double maxBurrowPenetrationDepth(BobbitWormEntity entity) {
+        return maxBurrowPenetrationDepth(entity, Integer.MAX_VALUE);
+    }
+
+    private static double maxBurrowPenetrationDepth(BobbitWormEntity entity, int maximumContactNode) {
         double maximumDepth = 0.0;
         for (WorldHitbox hitbox : transformPhysical(entity, 1.0F)) {
-            if (hitbox.isFlexible()) {
+            if (hitbox.isFlexible() || hitbox.contactNode() > maximumContactNode) {
                 continue;
             }
             AABB bounds = hitbox.bounds();
@@ -923,6 +927,90 @@ public final class WormHitboxRig {
 
     public static double burrowEntryPenetrationDepth(BobbitWormEntity entity) {
         return maxBurrowPenetrationDepth(entity);
+    }
+
+    public static double burrowLeadingBodyPenetrationDepth(BobbitWormEntity entity) {
+        return maxBurrowPenetrationDepth(entity, 3);
+    }
+
+    public static boolean isBurrowFeelerAttachment(String attachment) {
+        return attachment != null && attachment.startsWith("feel_");
+    }
+
+    public static void validateBurrowFeelerRouting() {
+        if (!isBurrowFeelerAttachment("feel_1")
+                || !isBurrowFeelerAttachment("feel_2_mid")
+                || !isBurrowFeelerAttachment("feel_3_tip")
+                || isBurrowFeelerAttachment("tail_tip")
+                || isBurrowFeelerAttachment("head")) {
+            throw new IllegalStateException("Burrow contact routing must keep only the three feeler chains interactive");
+        }
+    }
+
+    public static int resolveBurrowFeelerBlockContacts(BobbitWormEntity entity, WormMotion motion) {
+        if (!entity.isInBurrow() || entity.isBurrowDigging()) {
+            return 0;
+        }
+
+        Map<String, BlockContact> deepestByFeeler = new HashMap<>();
+        for (WorldHitbox hitbox : transformPhysical(entity, 1.0F)) {
+            if (!hitbox.isFlexible() || !isBurrowFeelerAttachment(hitbox.attachment())) {
+                continue;
+            }
+
+            AABB bounds = hitbox.bounds();
+            int minX = net.minecraft.util.Mth.floor(bounds.minX);
+            int minY = net.minecraft.util.Mth.floor(bounds.minY);
+            int minZ = net.minecraft.util.Mth.floor(bounds.minZ);
+            int maxX = net.minecraft.util.Mth.floor(bounds.maxX);
+            int maxY = net.minecraft.util.Mth.floor(bounds.maxY);
+            int maxZ = net.minecraft.util.Mth.floor(bounds.maxZ);
+            for (BlockPos mutable : BlockPos.betweenClosed(minX, minY, minZ, maxX, maxY, maxZ)) {
+                BlockPos blockPos = mutable.immutable();
+                VoxelShape shape = entity.level().getBlockState(blockPos).getCollisionShape(
+                        entity.level(), blockPos, CollisionContext.of(entity)
+                );
+                if (shape.isEmpty()) continue;
+
+                for (AABB localShape : shape.toAabbs()) {
+                    AABB worldShape = localShape.move(
+                            blockPos.getX(), blockPos.getY(), blockPos.getZ()
+                    );
+                    if (!bounds.intersects(worldShape)) continue;
+                    Optional<Penetration> penetration = hitbox.penetration(worldShape);
+                    if (penetration.isEmpty()) continue;
+                    BlockContact current = deepestByFeeler.get(hitbox.attachment());
+                    if (current == null || penetration.get().depth() > current.penetration().depth()) {
+                        deepestByFeeler.put(
+                                hitbox.attachment(),
+                                new BlockContact(hitbox, penetration.get())
+                        );
+                    }
+                }
+            }
+        }
+
+        for (BlockContact contact : deepestByFeeler.values()) {
+            Penetration penetration = contact.penetration();
+            motion.applyFlexibleContact(
+                    entity,
+                    contact.hitbox().attachment(),
+                    penetration.normal().scale(-1.0),
+                    penetration.depth(),
+                    contact.hitbox().supportPoint(penetration.normal()),
+                    contact.hitbox().attachmentPivot(),
+                    contact.hitbox().attachmentRotation()
+            );
+        }
+        if (!deepestByFeeler.isEmpty()) {
+            WormBurrowDiagnostics.event(
+                    entity,
+                    "WormHitboxRig.resolveBurrowFeelerBlockContacts",
+                    "contactCount=" + deepestByFeeler.size()
+                            + " feelers=" + deepestByFeeler.keySet()
+            );
+        }
+        return deepestByFeeler.size();
     }
 
     public static void resolveBlockContacts(BobbitWormEntity entity, WormMotion motion) {

@@ -68,16 +68,19 @@ public final class WormCollisionHandler {
 
         AABB initialBounds = target.getBoundingBox();
         for (BobbitWormEntity worm : worms) {
-            if (worm.isInBurrow() || worm.isHoldingEntity(target)) {
+            if (worm.isHoldingEntity(target)) {
                 continue;
             }
+            boolean burrowed = worm.isInBurrow();
             WormHitboxRig.CollisionSnapshot snapshot = worm.collisionSnapshot();
             if (!snapshot.bounds().intersects(initialBounds)) {
                 continue;
             }
             Map<String, FlexibleEntityContact> flexibleContacts = new HashMap<>();
             for (WormHitboxRig.WorldHitbox hitbox : snapshot.hitboxes()) {
-                if (!hitbox.isFlexible() || !hitbox.bounds().intersects(initialBounds)) {
+                if (!hitbox.isFlexible()
+                        || burrowed && !WormHitboxRig.isBurrowFeelerAttachment(hitbox.attachment())
+                        || !hitbox.bounds().intersects(initialBounds)) {
                     continue;
                 }
 
@@ -112,6 +115,14 @@ public final class WormCollisionHandler {
                 if (entry.getKey().startsWith("feel_")) {
                     worm.recordFeelerEntityContact();
                 }
+            }
+            if (burrowed && !flexibleContacts.isEmpty()) {
+                WormBurrowDiagnostics.event(
+                        worm,
+                        "WormCollisionHandler.resolveLivingEntity",
+                        "target=" + target.getUUID()
+                                + " feelerContacts=" + flexibleContacts.keySet()
+                );
             }
         }
 

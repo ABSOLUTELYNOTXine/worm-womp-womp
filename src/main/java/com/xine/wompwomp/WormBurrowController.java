@@ -29,10 +29,10 @@ public final class WormBurrowController {
     public static final int PARTICLE_RADIUS = 7;
     public static final int MIN_SUSPICIOUS_BLOCKS = 5;
     public static final int MAX_SUSPICIOUS_BLOCKS = 8;
-    public static final double PARTICLE_SPHERE_RADIUS = 7.5;
+    public static final double PARTICLE_SPHERE_RADIUS = 10.0;
     public static final double ANCHOR_TILT_DEGREES = 37.5;
-    private static final int PARTICLE_COUNT = 12;
-    private static final int PARTICLE_ATTEMPTS = 120;
+    private static final int PARTICLE_COUNT = 96;
+    private static final int PARTICLE_ATTEMPTS = 1536;
     private static final double PENETRATION_EPSILON = 0.002;
     private static final double PENETRATION_PROGRESS_EPSILON = 1.0E-4;
     private static final ResourceLocation BURIED_REMAINS_LOOT =
@@ -202,47 +202,122 @@ public final class WormBurrowController {
         }
     }
 
-    public static void playBurrowCompleteSound(ServerLevel level, BlockPos center) {
-        if (level == null || center == null || !level.hasChunkAt(center)) return;
-        BlockState substrate = level.getBlockState(center);
-        boolean gravel = substrate.is(Blocks.GRAVEL) || substrate.is(Blocks.SUSPICIOUS_GRAVEL);
-        level.playSound(null, center,
-                gravel ? SoundEvents.BRUSH_GRAVEL_COMPLETED : SoundEvents.BRUSH_SAND_COMPLETED,
-                SoundSource.BLOCKS, 0.78F, 0.92F + level.getRandom().nextFloat() * 0.16F);
+    public static void playBurrowCompleteSound(
+            ServerLevel level,
+            BlockPos center,
+            SuspiciousPatchResult result
+    ) {
+        if (level == null || center == null || result == null || !level.hasChunkAt(center)) return;
+        if (result.convertedGravel() > 0) {
+            level.playSound(null, center, SoundEvents.BRUSH_GRAVEL_COMPLETED,
+                    SoundSource.BLOCKS, 1.45F, 0.94F + level.getRandom().nextFloat() * 0.12F);
+        }
+        if (result.convertedSand() > 0) {
+            level.playSound(null, center, SoundEvents.BRUSH_SAND_COMPLETED,
+                    SoundSource.BLOCKS, 1.45F, 0.94F + level.getRandom().nextFloat() * 0.12F);
+        }
     }
 
     public static int createSuspiciousLootPatch(ServerLevel level, BlockPos center) {
-        if (level == null || center == null || !level.hasChunkAt(center)) return 0;
+        return createSuspiciousLootPatchDetailed(level, center).totalConverted();
+    }
+
+    public static SuspiciousPatchResult createSuspiciousLootPatchDetailed(ServerLevel level, BlockPos center) {
+        if (level == null || center == null || !level.hasChunkAt(center)) {
+            return SuspiciousPatchResult.empty();
+        }
+
         List<BlockPos> candidates = collectSuspiciousCandidates(level, center);
-        if (candidates.size() < MIN_SUSPICIOUS_BLOCKS) return 0;
+        if (candidates.isEmpty()) {
+            WormBurrowDiagnostics.worldEvent(level, center,
+                    "path=WormBurrowController.createSuspiciousLootPatchDetailed result=no_candidates");
+            return SuspiciousPatchResult.empty();
+        }
+
+        int candidateSand = 0;
+        int candidateGravel = 0;
+        for (BlockPos position : candidates) {
+            if (level.getBlockState(position).is(Blocks.GRAVEL)) candidateGravel++;
+            else candidateSand++;
+        }
 
         long seed = level.getRandom().nextLong();
         candidates.sort(Comparator.<BlockPos>comparingDouble(position ->
                 samplePatchNoise(seed, position.getX() - center.getX(), position.getZ() - center.getZ())
         ).reversed());
-        int requested = MIN_SUSPICIOUS_BLOCKS
-                + level.getRandom().nextInt(MAX_SUSPICIOUS_BLOCKS - MIN_SUSPICIOUS_BLOCKS + 1);
-        int converted = 0;
+        int requested = Math.min(candidates.size(),
+                MIN_SUSPICIOUS_BLOCKS
+                        + level.getRandom().nextInt(MAX_SUSPICIOUS_BLOCKS - MIN_SUSPICIOUS_BLOCKS + 1));
+        int convertedSand = 0;
+        int convertedGravel = 0;
+        int failed = 0;
         for (BlockPos position : candidates) {
-            if (converted >= requested) break;
-            if (!level.hasChunkAt(position)) continue;
+            if (convertedSand + convertedGravel >= requested) break;
+            if (!level.hasChunkAt(position)) {
+                failed++;
+                continue;
+            }
             BlockState original = level.getBlockState(position);
-            if (!isLootSubstrate(original) || level.getBlockEntity(position) != null) continue;
+            if (!isLootSubstrate(original) || level.getBlockEntity(position) != null) {
+                failed++;
+                continue;
+            }
 
-            BlockState suspicious = original.is(Blocks.GRAVEL)
-                    ? Blocks.SUSPICIOUS_GRAVEL.defaultBlockState()
-                    : Blocks.SUSPICIOUS_SAND.defaultBlockState();
-            if (!level.setBlock(position, suspicious, 3)) continue;
+            boolean gravel = original.is(Blocks.GRAVEL);
+            BlockState suspicious = suspiciousStateFor(original);
+            if (!level.setBlock(position, suspicious, 3)) {
+                failed++;
+                continue;
+            }
             if (!(level.getBlockEntity(position) instanceof BrushableBlockEntity brushable)) {
                 level.setBlock(position, original, 3);
+                failed++;
                 continue;
             }
             brushable.setLootTable(BURIED_REMAINS_LOOT, level.getRandom().nextLong());
             brushable.setChanged();
             level.sendBlockUpdated(position, suspicious, suspicious, 3);
-            converted++;
+            if (gravel) convertedGravel++;
+            else convertedSand++;
         }
-        return converted;
+
+        SuspiciousPatchResult result = new SuspiciousPatchResult(
+                convertedSand, convertedGravel, candidateSand, candidateGravel, failed
+        );
+        WormBurrowDiagnostics.worldEvent(level, center,
+                "path=WormBurrowController.createSuspiciousLootPatchDetailed " + result);
+        return result;
+    }
+
+    static BlockState suspiciousStateFor(BlockState substrate) {
+        if (substrate != null && substrate.is(Blocks.GRAVEL)) {
+            return Blocks.SUSPICIOUS_GRAVEL.defaultBlockState();
+        }
+        if (substrate != null && (substrate.is(Blocks.SAND) || substrate.is(Blocks.RED_SAND))) {
+            return Blocks.SUSPICIOUS_SAND.defaultBlockState();
+        }
+        throw new IllegalArgumentException("Unsupported suspicious-block substrate: " + substrate);
+    }
+
+    public record SuspiciousPatchResult(
+            int convertedSand,
+            int convertedGravel,
+            int candidateSand,
+            int candidateGravel,
+            int failed
+    ) {
+        public int totalConverted() {
+            return convertedSand + convertedGravel;
+        }
+
+        static SuspiciousPatchResult empty() {
+            return new SuspiciousPatchResult(0, 0, 0, 0, 0);
+        }
+    }
+
+    public static int suspiciousCandidateCount(Level level, BlockPos center) {
+        if (level == null || center == null || !level.hasChunkAt(center)) return 0;
+        return collectSuspiciousCandidates(level, center).size();
     }
 
     private static List<BlockPos> collectSuspiciousCandidates(Level level, BlockPos center) {
@@ -279,9 +354,8 @@ public final class WormBurrowController {
     public static boolean isSafePenetrationStep(double currentDepth, double candidateDepth) {
         if (!Double.isFinite(currentDepth) || !Double.isFinite(candidateDepth)
                 || currentDepth < 0.0 || candidateDepth < 0.0) return false;
-        if (candidateDepth <= PENETRATION_EPSILON) return true;
-        return currentDepth > PENETRATION_EPSILON
-                && candidateDepth < currentDepth - PENETRATION_PROGRESS_EPSILON;
+        return candidateDepth <= Math.max(PENETRATION_EPSILON, currentDepth)
+                + PENETRATION_PROGRESS_EPSILON;
     }
 
     public static void validateBurrowProfile() {
@@ -289,7 +363,10 @@ public final class WormBurrowController {
         int total = 0;
         for (int weight : lootWeights) total += weight;
         if (total != 100 || MIN_SUSPICIOUS_BLOCKS != 5 || MAX_SUSPICIOUS_BLOCKS != 8
-                || LOOT_PATCH_RADIUS != 6 || Math.abs(PARTICLE_SPHERE_RADIUS - 7.5) > 1.0E-8
+                || LOOT_PATCH_RADIUS != 6 || Math.abs(PARTICLE_SPHERE_RADIUS - 10.0) > 1.0E-8
+                || PARTICLE_COUNT < 80 || PARTICLE_ATTEMPTS < PARTICLE_COUNT * 8
+                || !suspiciousStateFor(Blocks.GRAVEL.defaultBlockState()).is(Blocks.SUSPICIOUS_GRAVEL)
+                || !suspiciousStateFor(Blocks.SAND.defaultBlockState()).is(Blocks.SUSPICIOUS_SAND)
                 || ANCHOR_TILT_DEGREES < 30.0 || ANCHOR_TILT_DEGREES > 45.0) {
             throw new IllegalStateException("Burrow mechanics profile is inconsistent");
         }

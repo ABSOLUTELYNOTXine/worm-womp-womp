@@ -34,6 +34,10 @@ public final class ModelValidationMain {
         if (!WormMotion.validateBurrowHeadingSmoothing()) {
             throw new IllegalStateException("Burrow heading must stay smooth even through a full reversal");
         }
+        if (!WormMotion.validateBurrowExitAnchorPath()) {
+            throw new IllegalStateException("Burrow exit anchors must pull the final body links out without opening a gap");
+        }
+        WormHitboxRig.validateBurrowFeelerRouting();
         if (!WormShellPhysics.validateTailFirstEntryPath()) {
             throw new IllegalStateException("Tail-first entry must preserve the four-link head-to-anchor span throughout the manoeuvre");
         }
@@ -140,6 +144,7 @@ public final class ModelValidationMain {
         if (!WormBurrowController.isSafePenetrationStep(0.0, 0.001)
                 || WormBurrowController.isSafePenetrationStep(0.0, 0.003)
                 || !WormBurrowController.isSafePenetrationStep(0.08, 0.07)
+                || !WormBurrowController.isSafePenetrationStep(0.08, 0.08)
                 || WormBurrowController.isSafePenetrationStep(0.08, 0.081)) {
             throw new IllegalStateException("Burrow moves must not create or deepen block penetration");
         }

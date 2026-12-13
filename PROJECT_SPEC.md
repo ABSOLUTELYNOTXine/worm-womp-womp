@@ -958,3 +958,16 @@ No movement, damage, hitbox, OBB contact, shell collision or spring physics chan
 - On jaw contact, the worm applies one bite and enters a dedicated holding state. The target is pulled toward the live jaw position each tick, then follows the worm as the head returns down the shaft. The target is released only after the head has been drawn back into the entrance.
 - The held target is excluded from the normal shell repulsion system while attached. Target identity is transient and an interrupted grab returns to resting posture after entity reload.
 - Automated validation checks the 3x3 excavation cursor and compiles the full procedural solver. Real terrain contact, target attachment against moving players, and final visual tuning still require a live Minecraft client check.
+
+
+## 0.7.1: braced burrow segment, sequential emergence and jaw-contact capture
+
+- The segment chain is no longer relocated to its fully extended burrow pose on the first attack tick. The last bracing section starts from its actual resting nodes and travels toward the entrance over multiple ticks.
+- The bracing section is held by two anchored nodes and retains a 45-degree local X rotation. Its link length remains constrained while the other articulated sections follow the moving anchor with inertia and curved spring targets.
+- Anchor progress is collision-gated. Before advancing, the server previews the actual oriented physical hitboxes of the bracing segment against block collision shapes. It pauses instead of pushing the segment through a wall. The 3x3 tunnel is not enlarged.
+- The main lunge uses a four-link reach limit. A successful jaw contact transitions into a single full-extension peak. The peak timer starts only after the anchor reaches its maximum extension and remains there for 30 ticks, then the head and anchor retract progressively back into the same shaft.
+- Capture is checked against the two actual jaw OBBs intersecting the prey hitbox. The former estimated point in front of the head is removed from the capture decision. The bite is non-lethal so small mobs are not killed before they can be hauled.
+- The prey remains attached to the live jaw center while the head returns and the bracing section travels back into the burrow. It is released only when the head and anchor reach their resting positions.
+- Block contacts are resolved repeatedly while burrowed. The section just before the fixed brace is corrected through its free node; the bracing segment itself is only allowed to advance to positions with clear block collision volumes.
+- Burrow exit now raises the head, checks nearby water corridors, and moves the full body out before switching back to swimming. The transition completes only after the tail node has actually cleared the entrance. A blocked route waits or selects another clear direction rather than widening the hole.
+- Windows CI validates the anchor link geometry and jaw-OBB contact math. Real terrain fit, the 45-degree segment pose, multiplayer target tethering, and the full enter/exit cycle still require a live Minecraft client check.

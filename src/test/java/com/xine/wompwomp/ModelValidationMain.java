@@ -18,6 +18,10 @@ public final class ModelValidationMain {
     public static void main(String[] args) throws IOException {
         WormGeometry.validate();
         validateBurrowPlanning();
+        if (!WormShellPhysics.validateBurrowAnchorMath()) {
+            throw new IllegalStateException("Pinned burrow anchor must preserve both anchor nodes and all link lengths");
+        }
+        WormHitboxRig.validateJawContactMath();
         validateMandiblePose();
         validateCrawlFrameGeometry();
         validateGlowFaceRouting();

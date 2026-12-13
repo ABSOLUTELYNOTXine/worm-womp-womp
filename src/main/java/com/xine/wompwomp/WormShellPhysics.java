@@ -159,6 +159,119 @@ public final class WormShellPhysics {
         positions[0] = head;
     }
 
+    static void solveBurrowConstraints(
+            Vec3[] positions,
+            Vec3[] previousPositions,
+            Vec3 head,
+            Vec3 forward,
+            Vec3 anchor,
+            Vec3 tail
+    ) {
+        if (positions.length != WormMotion.NODE_COUNT
+                || previousPositions.length != WormMotion.NODE_COUNT) {
+            throw new IllegalArgumentException("Burrow physics requires the complete articulated chain");
+        }
+
+        for (int pass = 0; pass < 20; pass++) {
+            positions[0] = head;
+            positions[4] = anchor;
+            positions[5] = tail;
+            previousPositions[4] = anchor;
+            previousPositions[5] = tail;
+
+            solveBurrowLinkDistances(positions, forward);
+            solveHeadLinkLimit(positions, previousPositions, head, forward);
+            solveBurrowBendLimits(positions, forward);
+
+            positions[0] = head;
+            positions[4] = anchor;
+            positions[5] = tail;
+            previousPositions[4] = anchor;
+            previousPositions[5] = tail;
+        }
+    }
+
+    private static void solveBurrowLinkDistances(Vec3[] positions, Vec3 forward) {
+        for (int i = 1; i <= 4; i++) {
+            Vec3 delta = positions[i].subtract(positions[i - 1]);
+            double distance = delta.length();
+            Vec3 direction = normalizeOr(
+                    delta,
+                    i == 1 ? forward.scale(-1.0) : positions[i - 1].subtract(positions[i - 2])
+            );
+            double error = distance - WormMotion.REST_LENGTH;
+            if (Math.abs(error) < 1.0E-7) {
+                continue;
+            }
+            if (i == 1) {
+                positions[i] = positions[i].subtract(direction.scale(error));
+            } else if (i == 4) {
+                positions[i - 1] = positions[i - 1].add(direction.scale(error));
+            } else {
+                Vec3 correction = direction.scale(error * 0.5);
+                positions[i - 1] = positions[i - 1].add(correction);
+                positions[i] = positions[i].subtract(correction);
+            }
+        }
+    }
+
+    private static void solveBurrowBendLimits(Vec3[] positions, Vec3 forward) {
+        for (int i = 2; i <= 4; i++) {
+            Vec3 previousDirection = normalizeOr(
+                    positions[i - 1].subtract(positions[i - 2]),
+                    forward.scale(-1.0)
+            );
+            Vec3 direction = normalizeOr(
+                    positions[i].subtract(positions[i - 1]),
+                    previousDirection
+            );
+            Vec3 limitedDirection = limitBend(previousDirection, direction);
+            if (i == 4) {
+                positions[i - 1] = positions[i].subtract(
+                        limitedDirection.scale(WormMotion.REST_LENGTH)
+                );
+            } else {
+                positions[i] = positions[i - 1].add(
+                        limitedDirection.scale(WormMotion.REST_LENGTH)
+                );
+            }
+        }
+    }
+
+    static boolean validateBurrowAnchorMath() {
+        Vec3[] positions = new Vec3[WormMotion.NODE_COUNT];
+        Vec3[] previous = new Vec3[WormMotion.NODE_COUNT];
+        Vec3 head = new Vec3(0.0, 0.0, 0.0);
+        Vec3 anchor = new Vec3(0.0, -4.0 * WormMotion.REST_LENGTH, 0.0);
+        Vec3 tail = anchor.add(0.0, -WormMotion.REST_LENGTH, 0.0);
+        for (int i = 0; i < positions.length; i++) {
+            double fraction = i / 5.0;
+            positions[i] = head.lerp(tail, fraction)
+                    .add(Math.sin(i * 0.7) * 0.16, 0.0, Math.cos(i * 0.4) * 0.12);
+            previous[i] = positions[i];
+        }
+        positions[4] = anchor;
+        positions[5] = tail;
+        solveBurrowConstraints(
+                positions,
+                previous,
+                head,
+                new Vec3(0.0, 1.0, 0.0),
+                anchor,
+                tail
+        );
+        if (positions[4].distanceToSqr(anchor) > 1.0E-10
+                || positions[5].distanceToSqr(tail) > 1.0E-10) {
+            return false;
+        }
+        for (int i = 1; i < positions.length; i++) {
+            if (Math.abs(positions[i].distanceTo(positions[i - 1]) - WormMotion.REST_LENGTH) > 0.025) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static double[] sampleSeafloorSupport(
             BobbitWormEntity entity,
             Vec3[] positions

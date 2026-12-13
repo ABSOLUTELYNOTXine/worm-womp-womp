@@ -521,10 +521,7 @@ public final class BobbitWormEntity extends WaterAnimal {
 
         double overallProgress = (stage + easedProgress) / BURROW_ENTRY_STAGES;
         this.burrowEntryBlend = (float) overallProgress;
-        Vec3 headTarget = this.burrowEntryHeadStart.lerp(
-                mouth,
-                smoothEntryProgress(overallProgress)
-        );
+        Vec3 headTarget = this.burrowEntryHeadStart.lerp(mouth, overallProgress);
         this.setPos(headTarget.x, headTarget.y, headTarget.z);
         this.syncBurrowHeadOffsetFromPosition();
 
@@ -547,7 +544,7 @@ public final class BobbitWormEntity extends WaterAnimal {
         this.burrowEntryBlend = 1.0F;
         this.burrowPhase = BurrowPhase.RESTING;
         this.burrowPhaseTicks = 0;
-        this.burrowHeadOffset = this.burrowBaseHeadOffset;
+        this.burrowTargetHeadOffset = this.burrowBaseHeadOffset;
         this.updateBurrowPosition();
     }
 

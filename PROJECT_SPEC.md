@@ -984,7 +984,7 @@ No movement, damage, hitbox, OBB contact, shell collision or spring physics chan
 
 - The burrow entrance is located beneath the tail-most body node rather than beneath the head/root entity.
 - During excavation the worm remains in its original seafloor position and keeps its ordinary crawling body pose. Digging no longer moves the head to the mouth or bends the whole chain down before the tunnel is ready.
-- Entry is a five-stage reverse manoeuvre. The final body link turns down into the opening first; each following stage advances the braced tail pair one segment deeper while the head/root backs toward the entrance.
+- Entry is a five-stage reverse manoeuvre. The final body link turns down into the opening first; each following stage advances the braced tail pair one segment deeper while the head/root backs toward the entrance by one rest length. The head tuck begins only after the body has completed the entry.
 - The head-to-tail chain follows the existing curved six-node solver between the moving head and the staged tail anchors. Each stage uses eased motion instead of a straight vertical relocation.
 - The 45-degree rigid brace pose remains exclusive to prey attacks; entry uses the live segment orientation from its articulated nodes.
 - The shaft remains 3x3 and 24 blocks deep. Model validation checks the five successive link positions and available shaft depth. Actual movement, collision clearances and visual timing still require a live Minecraft test.

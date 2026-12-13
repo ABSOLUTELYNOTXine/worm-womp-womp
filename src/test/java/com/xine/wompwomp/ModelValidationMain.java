@@ -111,6 +111,7 @@ public final class ModelValidationMain {
         Vec3 mouth = new Vec3(12.5, 64.0, -8.5);
         Vec3 previousAnchor = mouth;
         Vec3 previousTail = mouth.add(0.0, -WormMotion.REST_LENGTH, 0.0);
+        double previousHeadProgress = 0.0;
         for (int stage = 0; stage < 5; stage++) {
             Vec3 anchor = mouth.add(0.0, -WormMotion.REST_LENGTH * stage, 0.0);
             Vec3 tail = mouth.add(0.0, -WormMotion.REST_LENGTH * (stage + 1), 0.0);
@@ -121,6 +122,12 @@ public final class ModelValidationMain {
                         "Tail-first entry must advance one connected segment at a time down the shaft"
                 );
             }
+            double headProgress = (stage + 1.0) / 5.0;
+            if (headProgress <= previousHeadProgress
+                    || Math.abs(headProgress - previousHeadProgress - 0.2) > 1.0E-8) {
+                throw new IllegalStateException("The head must back toward the opening one segment length per entry stage");
+            }
+            previousHeadProgress = headProgress;
             previousAnchor = anchor;
             previousTail = tail;
         }

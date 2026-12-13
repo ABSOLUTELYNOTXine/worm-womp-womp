@@ -511,9 +511,7 @@ public final class WormHitboxRig {
     }
 
     public static void resolveBlockContacts(BobbitWormEntity entity, WormMotion motion) {
-        boolean crawling = entity.isCrawling();
-        boolean confined = entity.isConfined();
-        if (!shouldResolveBlockContacts(crawling, confined)) {
+        if (!shouldResolveBlockContacts(entity.isCrawling())) {
             return;
         }
         Map<Integer, BlockContact> deepestByNode = new HashMap<>();
@@ -539,14 +537,6 @@ public final class WormHitboxRig {
                     continue;
                 }
 
-                double materialSoftness = WormBurrowMaterials.softness(state);
-                boolean diggable = materialSoftness > 0.0;
-                // Plain crawl still skips hard body-vs-block contacts (0.4.8 policy).
-                // Soft diggable materials stay active so the body can settle into sand.
-                if (crawling && !confined && !diggable && !hitbox.isFlexible()) {
-                    continue;
-                }
-
                 for (AABB localShape : shape.toAabbs()) {
                     AABB worldShape = localShape.move(
                             blockPos.getX(),
@@ -562,21 +552,20 @@ public final class WormHitboxRig {
                         continue;
                     }
 
-                    Penetration overlap = penetration.get();
                     if (hitbox.isFlexible()) {
                         BlockContact current = flexibleContacts.get(hitbox.attachment());
-                        if (current == null || overlap.depth() > current.penetration().depth()) {
+                        if (current == null || penetration.get().depth() > current.penetration().depth()) {
                             flexibleContacts.put(
                                     hitbox.attachment(),
-                                    new BlockContact(hitbox, overlap, state)
+                                    new BlockContact(hitbox, penetration.get())
                             );
                         }
                     } else {
                         BlockContact current = deepestByNode.get(hitbox.contactNode());
-                        if (current == null || overlap.depth() > current.penetration().depth()) {
+                        if (current == null || penetration.get().depth() > current.penetration().depth()) {
                             deepestByNode.put(
                                     hitbox.contactNode(),
-                                    new BlockContact(hitbox, overlap, state)
+                                    new BlockContact(hitbox, penetration.get())
                             );
                         }
                     }
@@ -587,52 +576,23 @@ public final class WormHitboxRig {
         for (Map.Entry<Integer, BlockContact> entry : deepestByNode.entrySet()) {
             BlockContact blockContact = entry.getValue();
             Penetration contact = blockContact.penetration();
-            BlockState state = blockContact.state();
-            double soft = WormBurrowMaterials.softness(state);
-            double scale = WormBurrowMaterials.correctionScale(state);
-            if (confined && soft > 0.0) {
-                scale *= 0.35;
-            }
-            double allowed = WormBurrowMaterials.maxAllowedPenetration(state);
-            // Only correct penetration beyond the soft allowance.
-            double effectiveDepth = soft > 0.0
-                    ? Math.max(0.0, contact.depth() - allowed)
-                    : contact.depth();
-            if (effectiveDepth <= CONTACT_EPSILON * 0.5) {
-                continue;
-            }
             Vec3 correctionDirection = contact.normal().scale(-1.0);
-            double correction = Math.min(MAX_BLOCK_CORRECTION, effectiveDepth + CONTACT_EPSILON) * scale;
-            if (correction <= 1.0E-6) {
-                continue;
-            }
-            double compliance = Math.max(
-                    blockContact.hitbox().directionalCompliance(correctionDirection),
-                    soft * 0.85
-            );
+            double correction = Math.min(MAX_BLOCK_CORRECTION, contact.depth() + CONTACT_EPSILON);
             motion.applyContact(
                     entity,
                     entry.getKey(),
                     correctionDirection.scale(correction),
-                    compliance
+                    blockContact.hitbox().directionalCompliance(correctionDirection)
             );
         }
 
         for (BlockContact contact : flexibleContacts.values()) {
             Penetration penetration = contact.penetration();
-            double soft = WormBurrowMaterials.softness(contact.state());
-            double depth = penetration.depth();
-            if (soft > 0.0) {
-                depth *= WormBurrowMaterials.correctionScale(contact.state());
-            }
-            if (depth <= 1.0E-5) {
-                continue;
-            }
             motion.applyFlexibleContact(
                     entity,
                     contact.hitbox().attachment(),
                     penetration.normal().scale(-1.0),
-                    depth,
+                    penetration.depth(),
                     contact.hitbox().supportPoint(penetration.normal()),
                     contact.hitbox().attachmentPivot(),
                     contact.hitbox().attachmentRotation()
@@ -641,18 +601,10 @@ public final class WormHitboxRig {
     }
 
     static boolean shouldResolveBlockContacts(boolean crawling) {
-        return shouldResolveBlockContacts(crawling, false);
+        return !crawling;
     }
 
-    static boolean shouldResolveBlockContacts(boolean crawling, boolean confined) {
-        // Always enter the loop; hard-block skip is handled per-hitbox above.
-        return true;
-    }
-
-    private record BlockContact(WorldHitbox hitbox, Penetration penetration, BlockState state) {
-        private BlockContact(WorldHitbox hitbox, Penetration penetration) {
-            this(hitbox, penetration, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
-        }
+    private record BlockContact(WorldHitbox hitbox, Penetration penetration) {
     }
 
     private static int countCubes(WormGeometry.Bone bone) {

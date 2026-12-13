@@ -69,7 +69,6 @@ public final class WormShellPhysics {
             double gaitFrequencyScale,
             double gaitAmplitudeScale
     ) {
-        boolean confined = entity != null && entity.isConfined();
         if (positions == null || previousPositions == null
                 || positions.length != WormMotion.NODE_COUNT
                 || previousPositions.length != WormMotion.NODE_COUNT) {
@@ -83,32 +82,15 @@ public final class WormShellPhysics {
         double activity = clamp(speed / 0.105, 0.0, 1.0);
         double crawl = clamp(crawlBlend, 0.0, 1.0);
         double damping = lerp(swimming ? 0.91 : 0.82, 0.86, crawl);
-        if (confined) {
-            // Kill residual velocity that otherwise folds the chain in tight sand.
-            damping = 0.58;
-        }
         double swimmingWave = swimming ? 0.0045 + activity * 0.0065 : 0.00012;
         double crawlingWave = 0.018 + activity * 0.014;
         double baseWave = lerp(swimmingWave, crawlingWave, crawl)
                 * clamp(gaitAmplitudeScale, 0.80, 1.20);
-        if (confined) {
-            baseWave *= 0.06;
-        }
         double frequency = lerp(0.105, 0.19, crawl)
                 * clamp(gaitFrequencyScale, 0.80, 1.20);
         double phaseSpacing = lerp(0.74, 1.06, crawl);
 
-        if (confined) {
-            // Sequential chain placement: each node follows the previous at REST_LENGTH.
-            // Avoids free Verlet + constraint fighting that creates zigzag folds.
-            for (int i = 1; i < positions.length; i++) {
-                Vec3 previous = positions[i - 1];
-                Vec3 current = positions[i];
-                Vec3 desired = previous.subtract(forward.scale(WormMotion.REST_LENGTH));
-                previousPositions[i] = current;
-                positions[i] = current.lerp(desired, 0.52);
-            }
-        } else for (int i = 1; i < positions.length; i++) {
+        for (int i = 1; i < positions.length; i++) {
             Vec3 current = positions[i];
             Vec3 tangent = normalizeOr(positions[i - 1].subtract(current), forward);
             Vec3 referenceUp = Math.abs(tangent.y) > 0.92
@@ -139,8 +121,7 @@ public final class WormShellPhysics {
         }
 
         double blend = clamp(crawlBlend, 0.0, 1.0);
-        // Floor support fights dig placement — skip while confined.
-        double[] floorTargets = (!confined && blend > 1.0E-6 && entity != null)
+        double[] floorTargets = blend > 1.0E-6 && entity != null
                 ? sampleSeafloorSupport(entity, positions)
                 : null;
         solveShellConstraints(
@@ -149,8 +130,7 @@ public final class WormShellPhysics {
                 head,
                 forward,
                 floorTargets,
-                blend,
-                confined
+                blend
         );
     }
 
@@ -162,48 +142,17 @@ public final class WormShellPhysics {
             double[] floorTargets,
             double crawlBlend
     ) {
-        solveShellConstraints(positions, previousPositions, head, forward, floorTargets, crawlBlend, false);
-    }
-
-    static void solveShellConstraints(
-            Vec3[] positions,
-            Vec3[] previousPositions,
-            Vec3 head,
-            Vec3 forward,
-            double[] floorTargets,
-            double crawlBlend,
-            boolean confined
-    ) {
-        int passes = confined
-                ? 8
-                : (floorTargets == null ? CONSTRAINT_PASSES : CRAWL_CONSTRAINT_PASSES);
+        int passes = floorTargets == null ? CONSTRAINT_PASSES : CRAWL_CONSTRAINT_PASSES;
         for (int pass = 0; pass < passes; pass++) {
             positions[0] = head;
             solveLinkDistances(positions, forward);
-            if (confined) {
-                // Link lengths only — bend cones re-introduce zigzags in tight volumes.
-                solveConfinedChain(positions, forward);
-            } else {
-                solveHeadLinkLimit(positions, previousPositions, head, forward);
-                solveBendLimits(positions, forward);
-            }
+            solveHeadLinkLimit(positions, previousPositions, head, forward);
+            solveBendLimits(positions, forward);
             if (floorTargets != null) {
                 applySeafloorSupport(positions, previousPositions, floorTargets, crawlBlend);
             }
         }
         positions[0] = head;
-    }
-
-    private static void solveConfinedChain(Vec3[] positions, Vec3 forward) {
-        for (int i = 1; i < positions.length; i++) {
-            Vec3 prev = positions[i - 1];
-            Vec3 delta = positions[i].subtract(prev);
-            Vec3 direction = normalizeOr(
-                    delta,
-                    i == 1 ? forward.scale(-1.0) : positions[i - 1].subtract(positions[i - 2])
-            );
-            positions[i] = prev.add(direction.scale(WormMotion.REST_LENGTH));
-        }
     }
 
     private static double[] sampleSeafloorSupport(

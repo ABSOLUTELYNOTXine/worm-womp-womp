@@ -243,6 +243,14 @@ public final class WormMotion {
         return burrowAnchorInitialized;
     }
 
+    private static Vec3 quadraticBezier(Vec3 start, Vec3 control, Vec3 end, double amount) {
+        double t = Math.max(0.0, Math.min(1.0, amount));
+        double inverse = 1.0 - t;
+        return start.scale(inverse * inverse)
+                .add(control.scale(2.0 * inverse * t))
+                .add(end.scale(t * t));
+    }
+
     private static float clampBlend(float value) {
         return Math.max(0.0F, Math.min(1.0F, value));
     }

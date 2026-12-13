@@ -1111,6 +1111,10 @@ public final class BobbitWormEntity extends WaterAnimal {
         return this.burrowPhase != BurrowPhase.NONE;
     }
 
+    public boolean isBurrowAnchorActive() {
+        return this.motion.isBurrowAnchorActive();
+    }
+
     public boolean isHoldingEntity(LivingEntity target) {
         return target != null && this.burrowHeldTarget == target;
     }

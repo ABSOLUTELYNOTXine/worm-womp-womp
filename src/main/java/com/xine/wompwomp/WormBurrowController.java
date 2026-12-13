@@ -515,6 +515,17 @@ public final class WormBurrowController {
         if (minimumSelectedSpacing(first) < 2.0) {
             throw new IllegalStateException("Suspicious blocks must not form a tight cluster");
         }
+
+        List<BlockPos> sparseCandidates = List.of(
+                center,
+                center.offset(1, 0, 0),
+                center.offset(-1, 0, 0),
+                center.offset(0, 0, 1),
+                center.offset(0, 0, -1)
+        );
+        if (selectScatteredSuspiciousCandidates(sparseCandidates, center, 5, 9876L).size() != 5) {
+            throw new IllegalStateException("Sparse suspicious substrate must still produce available suspicious blocks");
+        }
     }
 
     public static boolean isSafePenetrationStep(double currentDepth, double candidateDepth) {

@@ -6,6 +6,7 @@ public final class WormShellPhysics {
     private static final int CONSTRAINT_PASSES = 12;
     private static final int CRAWL_CONSTRAINT_PASSES = 24;
     private static final double MAX_BEND_ANGLE = Math.toRadians(105.0);
+    private static final double BURROW_ENTRY_CURVE_SLACK = 0.42;
     static final double MAX_HEAD_SHELL_BEND_ANGLE = Math.toRadians(95.0);
 
     private WormShellPhysics() {
@@ -253,6 +254,7 @@ public final class WormShellPhysics {
                 new Vec3(0.0, 0.0, -1.0)
         );
         double chainLength = WormMotion.REST_LENGTH * finalStage;
+        double curvedSpan = chainLength - BURROW_ENTRY_CURVE_SLACK;
         double anchorDepth = clamp(
                 safeStage + t - 1.0,
                 0.0,
@@ -260,15 +262,15 @@ public final class WormShellPhysics {
         ) * WormMotion.REST_LENGTH;
         double horizontalDistance = Math.sqrt(Math.max(
                 0.0,
-                chainLength * chainLength - anchorDepth * anchorDepth
+                curvedSpan * curvedSpan - anchorDepth * anchorDepth
         ));
 
         if (safeStage == 0) {
             double initialDistance = Math.max(
-                    chainLength,
+                    curvedSpan,
                     initialHead.subtract(mouth).dot(direction)
             );
-            horizontalDistance = lerp(initialDistance, chainLength, t);
+            horizontalDistance = lerp(initialDistance, curvedSpan, t);
         }
 
         double verticalProgress = safeStage == finalStage ? t : 0.0;
@@ -284,6 +286,7 @@ public final class WormShellPhysics {
         Vec3 heading = new Vec3(1.0, 0.0, 0.0);
         double segmentLength = WormMotion.REST_LENGTH;
         double chainLength = segmentLength * (WormMotion.NODE_COUNT - 2);
+        double curvedSpan = chainLength - BURROW_ENTRY_CURVE_SLACK;
         Vec3 initialHead = heading.scale(segmentLength * (WormMotion.NODE_COUNT - 1));
 
         for (int stage = 0; stage < WormMotion.NODE_COUNT - 1; stage++) {
@@ -297,7 +300,10 @@ public final class WormShellPhysics {
                     double depth = (stage + progress - 1.0) * segmentLength;
                     anchor = mouth.add(0.0, -depth, 0.0);
                 }
-                if (Math.abs(head.distanceTo(anchor) - chainLength) > 1.0E-5) {
+                double expectedSpan = stage == 0
+                        ? lerp(chainLength, curvedSpan, progress)
+                        : Math.max(curvedSpan, anchor.distanceTo(mouth));
+                if (Math.abs(head.distanceTo(anchor) - expectedSpan) > 1.0E-5) {
                     return false;
                 }
             }

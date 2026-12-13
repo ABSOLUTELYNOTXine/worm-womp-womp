@@ -291,6 +291,18 @@ public final class BobbitWormEntity extends WaterAnimal {
             }
         } else if (!burrowedPose) {
             WormHitboxRig.resolveBlockContacts(this, this.motion);
+            if (this.tickCount % 5 == 0) {
+                WormBurrowDiagnostics.trace(
+                        this,
+                        this.swimState == SwimState.CRAWLING
+                                ? "post_crawl_contacts"
+                                : "post_swim_contacts",
+                        null,
+                        null,
+                        this.getLookAngle(),
+                        this.motion.diagnosticSnapshot(this)
+                );
+            }
         }
         this.collisionSnapshot = WormHitboxRig.scan(this);
         if (this.burrowPhase == BurrowPhase.STRIKING) {

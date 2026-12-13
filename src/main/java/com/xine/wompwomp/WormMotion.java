@@ -68,11 +68,32 @@ public final class WormMotion {
         currentCrawlBlend = crawling ? Math.max(0.0F, Math.min(1.0F, crawlBlend)) : 0.0F;
         WormIndividuality individuality = entity.individuality();
         tickSpringJoints(entity, swimming, currentCrawlBlend, individuality);
+        boolean traceMotion = entity.tickCount % 5 == 0;
+        if (traceMotion) {
+            WormBurrowDiagnostics.trace(
+                    entity,
+                    crawling ? "pre_crawl_physics" : "pre_swim_physics",
+                    null,
+                    null,
+                    currentHeading,
+                    diagnosticSnapshot(entity)
+            );
+        }
         WormShellPhysics.advance(
                 entity, positions, previousPositions, entity.position(), currentHeading,
                 !crawling, currentCrawlBlend, entity.getDeltaMovement().length(), entity.tickCount,
                 individuality.gaitPhase(), individuality.gaitFrequencyScale(), individuality.gaitAmplitudeScale()
         );
+        if (traceMotion) {
+            WormBurrowDiagnostics.trace(
+                    entity,
+                    crawling ? "post_crawl_physics" : "post_swim_physics",
+                    null,
+                    null,
+                    currentHeading,
+                    diagnosticSnapshot(entity)
+            );
+        }
     }
 
     public void freezeServerPose(BobbitWormEntity entity) {

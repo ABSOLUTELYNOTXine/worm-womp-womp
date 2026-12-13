@@ -408,7 +408,7 @@ public final class BobbitWormEntity extends WaterAnimal {
         this.captureController.reset(this);
         this.burrowPresence.clear();
         this.burrowHeadOffsetVector = Vec3.ZERO;
-        this.burrowBaseHeadOffset = 0.05 - WormMotion.REST_LENGTH * (WormMotion.NODE_COUNT - 1);
+        this.burrowBaseHeadOffset = 0.05;
         this.burrowHeadOffset = 1.2;
         this.burrowTargetHeadOffset = this.burrowBaseHeadOffset;
         this.burrowRootVelocity = Vec3.ZERO;
@@ -513,13 +513,9 @@ public final class BobbitWormEntity extends WaterAnimal {
         );
 
         Vec3 mouth = this.burrowMouthPosition();
-        Vec3 targetAnchor = tailFirstEntryAnchor(mouth, 1);
-        Vec3 targetTail = tailFirstEntryAnchor(mouth, 0);
-        Vec3 targetHead = mouth.add(
-                0.0,
-                -WormMotion.REST_LENGTH * (WormMotion.NODE_COUNT - 1),
-                0.0
-        );
+        Vec3 targetAnchor = tailFirstEntryAnchor(mouth, BURROW_ENTRY_STAGES - 1);
+        Vec3 targetTail = tailFirstEntryAnchor(mouth, BURROW_ENTRY_STAGES);
+        Vec3 targetHead = tailFirstEntryHead(mouth);
 
         this.burrowEntryAnchorCurrent = this.burrowEntryAnchorStart.lerp(targetAnchor, totalProgress);
         this.burrowEntryTailCurrent = this.burrowEntryTailStart.lerp(targetTail, totalProgress);
@@ -557,8 +553,8 @@ public final class BobbitWormEntity extends WaterAnimal {
 
     private void completeTailFirstBurrowEntry() {
         Vec3 mouth = this.burrowMouthPosition();
-        this.burrowEntryAnchorCurrent = tailFirstEntryAnchor(mouth, 1);
-        this.burrowEntryTailCurrent = tailFirstEntryAnchor(mouth, 0);
+        this.burrowEntryAnchorCurrent = tailFirstEntryAnchor(mouth, BURROW_ENTRY_STAGES - 1);
+        this.burrowEntryTailCurrent = tailFirstEntryAnchor(mouth, BURROW_ENTRY_STAGES);
         this.burrowAnchorStart = this.burrowEntryAnchorCurrent;
         this.burrowAnchorTailStart = this.burrowEntryTailCurrent;
         this.burrowAnchorProgress = 1.0;
@@ -574,12 +570,21 @@ public final class BobbitWormEntity extends WaterAnimal {
 
         if (!this.burrowLootGenerated && this.level() instanceof ServerLevel serverLevel) {
             this.burrowLootGenerated = true;
-            WormBurrowController.createSuspiciousLootPatch(serverLevel, this.burrowCenter);
-            WormBurrowController.playBurrowCompleteSound(serverLevel, this.burrowCenter);
+            int convertedBlocks = WormBurrowController.createSuspiciousLootPatch(
+                    serverLevel,
+                    this.burrowCenter
+            );
+            if (convertedBlocks > 0) {
+                WormBurrowController.playBurrowCompleteSound(serverLevel, this.burrowCenter);
+            }
         }
     }
 
-    private static Vec3 tailFirstEntryAnchor(Vec3 mouth, int depth) {
+    static Vec3 tailFirstEntryHead(Vec3 mouth) {
+        return mouth;
+    }
+
+    static Vec3 tailFirstEntryAnchor(Vec3 mouth, int depth) {
         return mouth.add(0.0, -WormMotion.REST_LENGTH * depth, 0.0);
     }
 
@@ -1172,10 +1177,10 @@ public final class BobbitWormEntity extends WaterAnimal {
             );
             return plantedTail.lerp(trailingTail, blend);
         }
-        return new Vec3(
-                this.burrowCenter.getX() + 0.5,
-                this.burrowCenter.getY() - WormMotion.REST_LENGTH * (WormMotion.NODE_COUNT - 1),
-                this.burrowCenter.getZ() + 0.5
+        return this.burrowMouthPosition().subtract(
+                0.0,
+                WormMotion.REST_LENGTH * (WormMotion.NODE_COUNT - 1),
+                0.0
         );
     }
 
@@ -1272,6 +1277,10 @@ public final class BobbitWormEntity extends WaterAnimal {
 
     boolean isBurrowEntering() {
         return this.burrowPhase == BurrowPhase.ENTERING;
+    }
+
+    boolean isBurrowResting() {
+        return this.burrowPhase == BurrowPhase.RESTING;
     }
 
     boolean isBurrowStriking() {

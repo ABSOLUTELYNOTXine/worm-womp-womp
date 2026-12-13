@@ -143,23 +143,34 @@ public final class WormMotion {
             boolean entering = entity.isBurrowEntering();
             boolean attacking = entity.isBurrowAttackAnchorActive();
             boolean retracting = entity.isBurrowRetracting();
-            double controlReach = entering ? 0.45 : attacking ? 1.00 : 0.65;
-            double controlHeight = entering ? 0.28 : 0.40;
-            Vec3 control = opening.add(direction.scale(controlReach)).add(0.0, controlHeight, 0.0);
-            for (int i = 1; i <= 3; i++) {
-                Vec3 current = positions[i];
-                double progress = i / 4.0;
-                double velocityRetention = entering ? 0.60 : attacking ? 0.64 : 0.80;
-                Vec3 velocity = current.subtract(previousPositions[i]).scale(velocityRetention);
-                previousPositions[i] = current;
-                Vec3 target = quadraticBezier(head, control, anchorPosition, progress);
-                double springStrength = entering
-                        ? 0.30 + progress * 0.04
-                        : attacking ? 0.36 + progress * 0.055
-                        : retracting ? 0.28 + progress * 0.04 : 0.16;
-                positions[i] = current
-                        .add(velocity)
-                        .add(target.subtract(current).scale(springStrength));
+            if (entity.isBurrowResting()) {
+                direction = normalizeDirection(head.subtract(anchorTailPosition));
+                previousHeading = direction;
+                currentHeading = direction;
+                Vec3[] restingChain = straightBurrowChain(head, anchorTailPosition);
+                for (int i = 1; i < NODE_COUNT; i++) {
+                    positions[i] = restingChain[i];
+                    previousPositions[i] = restingChain[i];
+                }
+            } else {
+                double controlReach = entering ? 0.45 : attacking ? 1.00 : 0.65;
+                double controlHeight = entering ? 0.28 : 0.40;
+                Vec3 control = opening.add(direction.scale(controlReach)).add(0.0, controlHeight, 0.0);
+                for (int i = 1; i <= 3; i++) {
+                    Vec3 current = positions[i];
+                    double progress = i / 4.0;
+                    double velocityRetention = entering ? 0.60 : attacking ? 0.64 : 0.80;
+                    Vec3 velocity = current.subtract(previousPositions[i]).scale(velocityRetention);
+                    previousPositions[i] = current;
+                    Vec3 target = quadraticBezier(head, control, anchorPosition, progress);
+                    double springStrength = entering
+                            ? 0.30 + progress * 0.04
+                            : attacking ? 0.36 + progress * 0.055
+                            : retracting ? 0.28 + progress * 0.04 : 0.16;
+                    positions[i] = current
+                            .add(velocity)
+                            .add(target.subtract(current).scale(springStrength));
+                }
             }
 
             WormShellPhysics.solveBurrowConstraints(
@@ -784,6 +795,14 @@ public final class WormMotion {
 
     public Vec3 renderHeading(float partialTick) {
         return smoothDirection(previousHeading, currentHeading, partialTick);
+    }
+
+    static Vec3[] straightBurrowChain(Vec3 head, Vec3 tail) {
+        Vec3[] chain = new Vec3[NODE_COUNT];
+        for (int i = 0; i < NODE_COUNT; i++) {
+            chain[i] = head.lerp(tail, (double) i / (NODE_COUNT - 1));
+        }
+        return chain;
     }
 
     public Vec3 nodePosition(BobbitWormEntity entity, int index, float partialTick) {

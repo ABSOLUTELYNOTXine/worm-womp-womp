@@ -147,12 +147,13 @@ public final class ModelValidationMain {
 
     private static void validateTailFirstBurrowEntry() {
         Vec3 mouth = new Vec3(12.5, 64.0, -8.5);
-        Vec3 previousAnchor = mouth;
-        Vec3 previousTail = mouth.add(0.0, -WormMotion.REST_LENGTH, 0.0);
+        Vec3 targetHead = BobbitWormEntity.tailFirstEntryHead(mouth);
+        Vec3 previousAnchor = BobbitWormEntity.tailFirstEntryAnchor(mouth, 0);
+        Vec3 previousTail = BobbitWormEntity.tailFirstEntryAnchor(mouth, 1);
         double previousHeadProgress = 0.0;
-        for (int stage = 0; stage < 5; stage++) {
-            Vec3 anchor = mouth.add(0.0, -WormMotion.REST_LENGTH * stage, 0.0);
-            Vec3 tail = mouth.add(0.0, -WormMotion.REST_LENGTH * (stage + 1), 0.0);
+        for (int stage = 0; stage < WormMotion.NODE_COUNT - 1; stage++) {
+            Vec3 anchor = BobbitWormEntity.tailFirstEntryAnchor(mouth, stage);
+            Vec3 tail = BobbitWormEntity.tailFirstEntryAnchor(mouth, stage + 1);
             if (Math.abs(anchor.distanceTo(tail) - WormMotion.REST_LENGTH) > 1.0E-8
                     || anchor.distanceTo(previousAnchor) > WormMotion.REST_LENGTH + 1.0E-8
                     || tail.distanceTo(previousTail) > WormMotion.REST_LENGTH + 1.0E-8) {
@@ -160,14 +161,26 @@ public final class ModelValidationMain {
                         "Tail-first entry must advance one connected segment at a time down the shaft"
                 );
             }
-            double headProgress = (stage + 1.0) / 5.0;
+            double headProgress = (stage + 1.0) / (WormMotion.NODE_COUNT - 1);
             if (headProgress <= previousHeadProgress
-                    || Math.abs(headProgress - previousHeadProgress - 0.2) > 1.0E-8) {
+                    || Math.abs(headProgress - previousHeadProgress - 1.0 / (WormMotion.NODE_COUNT - 1)) > 1.0E-8) {
                 throw new IllegalStateException("The head must back toward the opening one segment length per entry stage");
             }
             previousHeadProgress = headProgress;
             previousAnchor = anchor;
             previousTail = tail;
+        }
+
+        Vec3[] restingChain = WormMotion.straightBurrowChain(targetHead, previousTail);
+        if (targetHead.distanceTo(mouth) > 1.0E-8
+                || restingChain[4].distanceTo(previousAnchor) > 1.0E-8
+                || restingChain[5].distanceTo(previousTail) > 1.0E-8) {
+            throw new IllegalStateException("The head must remain at the opening while the tail is buried at the bottom of the chain");
+        }
+        for (int i = 0; i < restingChain.length - 1; i++) {
+            if (Math.abs(restingChain[i].distanceTo(restingChain[i + 1]) - WormMotion.REST_LENGTH) > 1.0E-8) {
+                throw new IllegalStateException("The resting burrow pose must keep all six model sections connected");
+            }
         }
         if (WormMotion.REST_LENGTH * 5.0 >= WormBurrowController.SHAFT_DEPTH
                 || previousTail.y >= mouth.y) {

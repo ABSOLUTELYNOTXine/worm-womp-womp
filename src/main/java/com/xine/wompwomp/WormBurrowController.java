@@ -179,10 +179,6 @@ public final class WormBurrowController {
         if (level == null || center == null || !level.hasChunkAt(center)) return;
         BlockState substrate = level.getBlockState(center);
         boolean gravel = substrate.is(Blocks.GRAVEL) || substrate.is(Blocks.SUSPICIOUS_GRAVEL);
-        level.playSound(null, center,
-                gravel ? SoundEvents.BRUSH_GRAVEL : SoundEvents.BRUSH_SAND,
-                SoundSource.BLOCKS, 0.58F, 0.88F + level.getRandom().nextFloat() * 0.24F);
-
         BlockState particleState = gravel ? Blocks.GRAVEL.defaultBlockState() : Blocks.SAND.defaultBlockState();
         int spawned = 0;
         for (int attempt = 0; attempt < PARTICLE_ATTEMPTS && spawned < PARTICLE_COUNT; attempt++) {

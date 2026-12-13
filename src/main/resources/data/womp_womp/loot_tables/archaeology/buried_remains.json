@@ -1,0 +1,60 @@
+{
+  "type": "minecraft:archaeology",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:loot_table",
+          "name": "womp_womp:archaeology/bones",
+          "weight": 20
+        },
+        {
+          "type": "minecraft:loot_table",
+          "name": "womp_womp:archaeology/rotten_flesh",
+          "weight": 20
+        },
+        {
+          "type": "minecraft:loot_table",
+          "name": "womp_womp:archaeology/books",
+          "weight": 8
+        },
+        {
+          "type": "minecraft:loot_table",
+          "name": "womp_womp:archaeology/player_supplies",
+          "weight": 10
+        },
+        {
+          "type": "minecraft:loot_table",
+          "name": "womp_womp:archaeology/metals_and_gems",
+          "weight": 10
+        },
+        {
+          "type": "minecraft:loot_table",
+          "name": "womp_womp:archaeology/damaged_gear",
+          "weight": 10
+        },
+        {
+          "type": "minecraft:loot_table",
+          "name": "womp_womp:archaeology/enchanted_gear",
+          "weight": 10
+        },
+        {
+          "type": "minecraft:loot_table",
+          "name": "womp_womp:archaeology/diamond_gear",
+          "weight": 5
+        },
+        {
+          "type": "minecraft:loot_table",
+          "name": "womp_womp:archaeology/consumables",
+          "weight": 4
+        },
+        {
+          "type": "minecraft:loot_table",
+          "name": "womp_womp:archaeology/rare_trophies",
+          "weight": 3
+        }
+      ]
+    }
+  ]
+}

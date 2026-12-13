@@ -17,6 +17,7 @@ public final class ModelValidationMain {
 
     public static void main(String[] args) throws IOException {
         WormGeometry.validate();
+        WormBurrowController.validateBurrowProfile();
         validateBurrowPlanning();
         validateCaptureTether();
         validateBurrowPenetrationGuard();

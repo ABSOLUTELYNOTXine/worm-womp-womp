@@ -943,7 +943,7 @@ public final class WormMotion {
                 : nodePosition(entity, index - 1, partialTick).subtract(start);
         rotation = applyTurnBank(rotation, forward, turnBankRadians(incoming, forward));
         if (index == 4) {
-            double braceAngle = Math.toRadians(45.0) * entity.burrowAttackAnchorBlend();
+            double braceAngle = Math.toRadians(37.5) * entity.burrowAttackAnchorBlend();
             if (braceAngle > 1.0E-5) {
                 rotation.mul(new Quaternionf().rotationX((float) braceAngle));
             }

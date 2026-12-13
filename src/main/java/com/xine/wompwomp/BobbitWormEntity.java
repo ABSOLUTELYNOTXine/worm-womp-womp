@@ -91,6 +91,8 @@ public final class BobbitWormEntity extends WaterAnimal {
     private BurrowPhase burrowPhase = BurrowPhase.NONE;
     private BlockPos burrowCenter;
     private boolean deepBurrow;
+    private boolean burrowLootGenerated;
+    private int burrowEffectCooldownTicks;
     private int burrowDigLayer;
     private int burrowDigBlockCursor;
     private int burrowPhaseTicks;
@@ -248,7 +250,6 @@ public final class BobbitWormEntity extends WaterAnimal {
                         this.burrowAnchorPosition(),
                         this.burrowAnchorTailPosition()
                 );
-                WormHitboxRig.resolveBlockContacts(this, this.motion);
             }
             this.syncBurrowHeadOffsetFromPosition();
         } else if (!burrowedPose) {
@@ -399,13 +400,15 @@ public final class BobbitWormEntity extends WaterAnimal {
         this.burrowDigLayer = 0;
         this.burrowDigBlockCursor = 0;
         this.burrowPhaseTicks = 0;
+        this.burrowLootGenerated = false;
+        this.burrowEffectCooldownTicks = 20 + serverLevel.getRandom().nextInt(21);
         this.burrowNightExtended = false;
         this.burrowBiteApplied = false;
         this.burrowAttackTarget = null;
         this.captureController.reset(this);
         this.burrowPresence.clear();
         this.burrowHeadOffsetVector = Vec3.ZERO;
-        this.burrowBaseHeadOffset = this.deepBurrow ? -3.0 : -1.6;
+        this.burrowBaseHeadOffset = 0.05 - WormMotion.REST_LENGTH * (WormMotion.NODE_COUNT - 1);
         this.burrowHeadOffset = 1.2;
         this.burrowTargetHeadOffset = this.burrowBaseHeadOffset;
         this.burrowRootVelocity = Vec3.ZERO;
@@ -427,8 +430,9 @@ public final class BobbitWormEntity extends WaterAnimal {
             horizontal = new Vec3(-Math.sin(yaw), 0.0, Math.cos(yaw));
         }
         this.burrowEntryHeading = horizontal.normalize();
-        this.burrowPhase = BurrowPhase.DIGGING;
+        this.burrowPhase = BurrowPhase.ENTERING;
         this.swimState = SwimState.CRAWLING;
+        this.beginTailFirstBurrowEntry();
         this.swimTarget = null;
         this.swimPath = List.of();
         this.swimPathFollower = null;
@@ -463,32 +467,7 @@ public final class BobbitWormEntity extends WaterAnimal {
     }
 
     private void tickBurrowDigging() {
-        if (!(this.level() instanceof ServerLevel serverLevel)) {
-            return;
-        }
-
-        int blocksProcessed = 0;
-        while (this.burrowDigBlockCursor < WormBurrowController.BLOCKS_PER_LAYER
-                && blocksProcessed < WormBurrowController.DIG_BLOCKS_PER_TICK) {
-            if (!WormBurrowController.digNextBlock(
-                    serverLevel, this.burrowCenter, this.burrowDigLayer, this.burrowDigBlockCursor)) {
-                this.burrowPhase = BurrowPhase.NONE;
-                this.burrowCenter = null;
-                this.burrowHeadOffsetVector = Vec3.ZERO;
-                this.burrowRootVelocity = Vec3.ZERO;
-                this.burrowSearchCooldownTicks = 200;
-                this.startSeafloorRoute();
-                return;
-            }
-            this.burrowDigBlockCursor++;
-            blocksProcessed++;
-        }
-        if (this.burrowDigBlockCursor < WormBurrowController.BLOCKS_PER_LAYER) return;
-        this.burrowDigBlockCursor = 0;
-        this.burrowDigLayer++;
-        if (this.burrowDigLayer >= WormBurrowController.SHAFT_DEPTH) {
-            this.beginTailFirstBurrowEntry();
-        }
+        this.beginTailFirstBurrowEntry();
     }
 
     private void beginTailFirstBurrowEntry() {
@@ -515,6 +494,7 @@ public final class BobbitWormEntity extends WaterAnimal {
 
     private void tickBurrowEntering() {
         this.burrowPhaseTicks++;
+        this.tickBurrowEntryEffects();
         if (this.burrowEntryStage >= BURROW_ENTRY_STAGES) {
             this.completeTailFirstBurrowEntry();
             return;
@@ -526,59 +506,29 @@ public final class BobbitWormEntity extends WaterAnimal {
         );
         double rawProgress = (double) candidateTicks / BURROW_ENTRY_STAGE_TICKS;
         double easedProgress = smoothEntryProgress(rawProgress);
-        Vec3 mouth = this.burrowMouthPosition();
-        int stage = this.burrowEntryStage;
-
-        Vec3 startAnchor = stage == 0
-                ? this.burrowEntryAnchorStart
-                : tailFirstEntryAnchor(mouth, stage - 1);
-        Vec3 startTail = stage == 0
-                ? this.burrowEntryTailStart
-                : tailFirstEntryAnchor(mouth, stage);
-        Vec3 targetAnchor = tailFirstEntryAnchor(mouth, stage);
-        Vec3 targetTail = tailFirstEntryAnchor(mouth, stage + 1);
-
-        Vec3 candidateAnchor = startAnchor.lerp(targetAnchor, easedProgress);
-        Vec3 candidateTail = startTail.lerp(targetTail, easedProgress);
-        double entryDepth = Mth.clamp(
-                stage + easedProgress - 1.0,
+        double totalProgress = Mth.clamp(
+                (this.burrowEntryStage + easedProgress) / BURROW_ENTRY_STAGES,
                 0.0,
-                BURROW_ENTRY_STAGES - 1.0
-        );
-        float candidateBlend = (float) (entryDepth / (BURROW_ENTRY_STAGES - 1.0));
-        Vec3 candidateHead = WormShellPhysics.tailFirstEntryHeadTarget(
-                mouth,
-                this.burrowEntryHeading,
-                this.burrowEntryHeadStart,
-                stage,
-                easedProgress
+                1.0
         );
 
-        double currentPenetration = this.motion.burrowEntryPenetrationDepth(
-                this,
-                this.position(),
-                this.burrowEntryAnchorCurrent,
-                this.burrowEntryTailCurrent
+        Vec3 mouth = this.burrowMouthPosition();
+        Vec3 targetAnchor = tailFirstEntryAnchor(mouth, 1);
+        Vec3 targetTail = tailFirstEntryAnchor(mouth, 0);
+        Vec3 targetHead = mouth.add(
+                0.0,
+                -WormMotion.REST_LENGTH * (WormMotion.NODE_COUNT - 1),
+                0.0
         );
-        double candidatePenetration = this.motion.burrowEntryPenetrationDepth(
-                this,
-                candidateHead,
-                candidateAnchor,
-                candidateTail
-        );
-        if (!WormBurrowController.isSafePenetrationStep(currentPenetration, candidatePenetration)) {
-            this.burrowAnchorBlockedTicks++;
-            if (this.burrowAnchorBlockedTicks >= BURROW_MAX_ANCHOR_BLOCKED_TICKS) {
-                this.beginBurrowExit();
-            }
-            return;
-        }
 
-        this.burrowAnchorBlockedTicks = 0;
+        this.burrowEntryAnchorCurrent = this.burrowEntryAnchorStart.lerp(targetAnchor, totalProgress);
+        this.burrowEntryTailCurrent = this.burrowEntryTailStart.lerp(targetTail, totalProgress);
+        Vec3 candidateHead = this.burrowEntryHeadStart.lerp(targetHead, totalProgress);
+
         this.burrowEntryStageTicks = candidateTicks;
-        this.burrowEntryAnchorCurrent = candidateAnchor;
-        this.burrowEntryTailCurrent = candidateTail;
-        this.burrowEntryBlend = candidateBlend;
+        this.burrowEntryBlend = (float) totalProgress;
+        this.burrowAnchorProgress = 1.0;
+        this.burrowAnchorBlockedTicks = 0;
         this.setPos(candidateHead.x, candidateHead.y, candidateHead.z);
         this.syncBurrowHeadOffsetFromPosition();
 
@@ -591,12 +541,29 @@ public final class BobbitWormEntity extends WaterAnimal {
         }
     }
 
+    private void tickBurrowEntryEffects() {
+        if (!(this.level() instanceof ServerLevel serverLevel) || this.burrowCenter == null) {
+            return;
+        }
+        if (this.burrowEffectCooldownTicks > 0) {
+            this.burrowEffectCooldownTicks--;
+        }
+        if (this.burrowEffectCooldownTicks > 0) {
+            return;
+        }
+        WormBurrowController.playBurrowDigEffects(serverLevel, this.burrowCenter);
+        this.burrowEffectCooldownTicks = 20 + serverLevel.getRandom().nextInt(21);
+    }
+
     private void completeTailFirstBurrowEntry() {
         Vec3 mouth = this.burrowMouthPosition();
-        this.burrowEntryAnchorCurrent = tailFirstEntryAnchor(mouth, BURROW_ENTRY_STAGES - 1);
-        this.burrowEntryTailCurrent = tailFirstEntryAnchor(mouth, BURROW_ENTRY_STAGES);
-        this.setPos(mouth.x, mouth.y, mouth.z);
-        this.burrowHeadOffset = 0.0;
+        this.burrowEntryAnchorCurrent = tailFirstEntryAnchor(mouth, 1);
+        this.burrowEntryTailCurrent = tailFirstEntryAnchor(mouth, 0);
+        this.burrowAnchorStart = this.burrowEntryAnchorCurrent;
+        this.burrowAnchorTailStart = this.burrowEntryTailCurrent;
+        this.burrowAnchorProgress = 1.0;
+        this.burrowAnchorBlockedTicks = 0;
+        this.burrowHeadOffset = this.burrowBaseHeadOffset;
         this.burrowHeadOffsetVector = Vec3.ZERO;
         this.burrowEntryBlend = 1.0F;
         this.burrowPhase = BurrowPhase.RESTING;
@@ -604,6 +571,12 @@ public final class BobbitWormEntity extends WaterAnimal {
         this.burrowTargetHeadOffset = this.burrowBaseHeadOffset;
         this.burrowRootVelocity = Vec3.ZERO;
         this.updateBurrowPosition();
+
+        if (!this.burrowLootGenerated && this.level() instanceof ServerLevel serverLevel) {
+            this.burrowLootGenerated = true;
+            WormBurrowController.createSuspiciousLootPatch(serverLevel, this.burrowCenter);
+            WormBurrowController.playBurrowCompleteSound(serverLevel, this.burrowCenter);
+        }
     }
 
     private static Vec3 tailFirstEntryAnchor(Vec3 mouth, int depth) {
@@ -895,11 +868,6 @@ public final class BobbitWormEntity extends WaterAnimal {
 
     private void tickBurrowRetracting() {
         this.burrowPhaseTicks++;
-        double nextAnchorProgress = approach(
-                this.burrowAnchorProgress,
-                0.0,
-                1.0 / this.burrowRetractDuration
-        );
         double nextRetractProgress = Math.min(
                 1.0,
                 this.burrowRetractProgress + 1.0 / this.burrowRetractDuration
@@ -911,42 +879,14 @@ public final class BobbitWormEntity extends WaterAnimal {
                 this.burrowRetractEnd,
                 eased
         );
-        Vec3 candidateAnchor = this.burrowAnchorStart.lerp(
-                this.burrowMouthPosition(),
-                nextAnchorProgress
-        );
-        Vec3 candidateTail = this.burrowAnchorTailAt(nextAnchorProgress);
-        double currentPenetration = this.motion.burrowEntryPenetrationDepth(
-                this,
-                this.position(),
-                this.burrowAnchorPosition(),
-                this.burrowAnchorTailPosition()
-        );
-        double candidatePenetration = this.motion.burrowEntryPenetrationDepth(
-                this,
-                candidateHead,
-                candidateAnchor,
-                candidateTail
-        );
-        if (!WormBurrowController.isSafePenetrationStep(currentPenetration, candidatePenetration)) {
-            this.burrowAnchorBlockedTicks++;
-            if (this.burrowAnchorBlockedTicks % 20 == 0) {
-                this.burrowRetractControl = this.burrowRetractControl.add(0.0, 0.25, 0.0);
-            }
-            if (this.burrowAnchorBlockedTicks >= BURROW_MAX_ANCHOR_BLOCKED_TICKS) {
-                this.beginBurrowExit();
-            }
-            return;
-        }
 
+        this.burrowAnchorProgress = 1.0;
         this.burrowAnchorBlockedTicks = 0;
-        this.burrowAnchorProgress = nextAnchorProgress;
         this.burrowRetractProgress = nextRetractProgress;
         this.setPos(candidateHead.x, candidateHead.y, candidateHead.z);
         this.syncBurrowHeadOffsetFromPosition();
 
-        if (this.burrowRetractProgress >= 1.0
-                && this.burrowAnchorProgress <= 0.005) {
+        if (this.burrowRetractProgress >= 1.0) {
             this.releaseBurrowTarget();
             this.burrowPhase = BurrowPhase.RESTING;
             this.burrowPhaseTicks = 0;
@@ -956,10 +896,8 @@ public final class BobbitWormEntity extends WaterAnimal {
             this.jawCloseBlend = 0.0F;
             this.burrowStrikeBlockedTicks = 0;
             this.burrowPreviousJawDistance = Double.POSITIVE_INFINITY;
-            this.burrowAnchorProgress = 0.0;
+            this.burrowAnchorProgress = 1.0;
             this.burrowAnchorBlockedTicks = 0;
-            this.burrowAnchorStart = Vec3.ZERO;
-            this.burrowAnchorTailStart = Vec3.ZERO;
             this.burrowRetractProgress = 0.0;
             this.burrowRetractStart = Vec3.ZERO;
             this.burrowRetractControl = Vec3.ZERO;
@@ -970,48 +908,8 @@ public final class BobbitWormEntity extends WaterAnimal {
     }
 
     private void advanceBurrowAnchor(double targetProgress, double maximumStep) {
-        double nextProgress = approach(
-                this.burrowAnchorProgress,
-                targetProgress,
-                maximumStep
-        );
-        if (Math.abs(nextProgress - this.burrowAnchorProgress) < 1.0E-7) {
-            return;
-        }
-
-        double totalStep = nextProgress - this.burrowAnchorProgress;
-        if (this.burrowPhase == BurrowPhase.RETRACTING) {
-            this.burrowAnchorProgress = nextProgress;
-            this.burrowAnchorBlockedTicks = 0;
-            return;
-        }
-        double currentPenetration = this.motion.burrowAnchorPenetrationDepth(
-                this,
-                this.burrowAnchorPosition(),
-                this.burrowAnchorTailPosition(),
-                this.burrowAnchorProgress
-        );
-        for (int attempt = 0; attempt < 5; attempt++) {
-            double fraction = 1.0 / (1 << attempt);
-            double candidateProgress = this.burrowAnchorProgress + totalStep * fraction;
-            Vec3 candidateAnchor = this.burrowAnchorStart.lerp(
-                    this.burrowMouthPosition(),
-                    candidateProgress
-            );
-            Vec3 candidateTail = this.burrowAnchorTailAt(candidateProgress);
-            double candidatePenetration = this.motion.burrowAnchorPenetrationDepth(
-                    this,
-                    candidateAnchor,
-                    candidateTail,
-                    candidateProgress
-            );
-            if (WormBurrowController.isSafePenetrationStep(currentPenetration, candidatePenetration)) {
-                this.burrowAnchorProgress = candidateProgress;
-                this.burrowAnchorBlockedTicks = 0;
-                return;
-            }
-        }
-        this.burrowAnchorBlockedTicks++;
+        this.burrowAnchorProgress = 1.0;
+        this.burrowAnchorBlockedTicks = 0;
     }
 
     private void releaseBurrowTarget() {
@@ -1090,29 +988,7 @@ public final class BobbitWormEntity extends WaterAnimal {
     }
 
     private boolean moveBurrowRootTowardSafely(Vec3 destination, double maximumSpeed) {
-        Vec3 previousPosition = this.position();
-        Vec3 anchor = this.burrowAnchorPosition();
-        Vec3 tail = this.burrowAnchorTailPosition();
-        double previousPenetration = this.motion.burrowEntryPenetrationDepth(
-                this,
-                previousPosition,
-                anchor,
-                tail
-        );
-
         this.moveBurrowRootToward(destination, maximumSpeed);
-        double nextPenetration = this.motion.burrowEntryPenetrationDepth(
-                this,
-                this.position(),
-                anchor,
-                tail
-        );
-        if (nextPenetration > previousPenetration + 1.0E-4) {
-            this.setPos(previousPosition.x, previousPosition.y, previousPosition.z);
-            this.burrowRootVelocity = Vec3.ZERO;
-            this.syncBurrowHeadOffsetFromPosition();
-            return false;
-        }
         return true;
     }
 
@@ -1168,30 +1044,6 @@ public final class BobbitWormEntity extends WaterAnimal {
             direction = new Vec3(0.0, 1.0, 0.0);
         } else {
             direction = direction.normalize();
-        }
-
-        Vec3 probe = this.position().add(direction.scale(0.35));
-        if (!WormWaterPathfinder.isBurrowExitNavigable(this, probe)) {
-            this.burrowExitBlockedTicks++;
-            Vec3 alternate = this.chooseBurrowExitDirection();
-            if (alternate.lengthSqr() > 1.0E-8) {
-                this.burrowExitDirection = alternate;
-                direction = new Vec3(0.0, 1.0 - horizontalBlend, 0.0)
-                        .add(alternate.scale(horizontalBlend))
-                        .normalize();
-                probe = this.position().add(direction.scale(0.35));
-            }
-            if (!WormWaterPathfinder.isBurrowExitNavigable(this, probe)) {
-                Vec3 upward = new Vec3(0.0, 1.0, 0.0);
-                Vec3 upwardProbe = this.position().add(upward.scale(0.25));
-                if (WormWaterPathfinder.isBurrowExitNavigable(this, upwardProbe)) {
-                    direction = upward;
-                } else {
-                    return;
-                }
-            }
-        } else {
-            this.burrowExitBlockedTicks = 0;
         }
 
         double moved = this.moveBurrowRootInDirection(direction, 0.14);
@@ -1308,19 +1160,8 @@ public final class BobbitWormEntity extends WaterAnimal {
         if (this.burrowCenter == null) {
             return this.position().subtract(0.0, 8.0, 0.0);
         }
-        double bodyDepth = WormMotion.REST_LENGTH * (WormMotion.NODE_COUNT - 1) + 0.7;
-        double depth = bodyDepth;
-        if (this.burrowPhase == BurrowPhase.DIGGING) {
-            depth = Math.min(
-                    bodyDepth,
-                    Math.max(0.35, this.burrowDigLayer)
-            );
-        } else if (this.burrowPhase == BurrowPhase.EXITING) {
-            Vec3 deepTail = new Vec3(
-                    this.burrowCenter.getX() + 0.5,
-                    this.burrowCenter.getY() - bodyDepth,
-                    this.burrowCenter.getZ() + 0.5
-            );
+        if (this.burrowPhase == BurrowPhase.EXITING) {
+            Vec3 plantedTail = this.burrowAnchorTailStart;
             Vec3 trailingTail = this.position().subtract(
                     this.burrowExitDirection.scale(WormMotion.REST_LENGTH * (WormMotion.NODE_COUNT - 1))
             );
@@ -1329,11 +1170,11 @@ public final class BobbitWormEntity extends WaterAnimal {
                     0.0,
                     1.0
             );
-            return deepTail.lerp(trailingTail, blend);
+            return plantedTail.lerp(trailingTail, blend);
         }
         return new Vec3(
                 this.burrowCenter.getX() + 0.5,
-                this.burrowCenter.getY() - depth,
+                this.burrowCenter.getY() - WormMotion.REST_LENGTH * (WormMotion.NODE_COUNT - 1),
                 this.burrowCenter.getZ() + 0.5
         );
     }
@@ -1354,6 +1195,7 @@ public final class BobbitWormEntity extends WaterAnimal {
 
     private boolean isBurrowAnchorPhase() {
         return this.burrowPhase == BurrowPhase.ENTERING
+                || this.burrowPhase == BurrowPhase.RESTING
                 || this.burrowPhase == BurrowPhase.STRIKING
                 || this.burrowPhase == BurrowPhase.PEAK
                 || this.burrowPhase == BurrowPhase.HOLDING
@@ -1361,35 +1203,19 @@ public final class BobbitWormEntity extends WaterAnimal {
     }
 
     private Vec3 burrowAnchorPosition() {
-        if (this.burrowPhase == BurrowPhase.ENTERING) {
-            return this.burrowEntryAnchorCurrent;
-        }
-        return this.burrowAnchorStart.lerp(
-                this.burrowMouthPosition(),
-                this.burrowAnchorProgress
-        );
+        return this.burrowPhase == BurrowPhase.ENTERING
+                ? this.burrowEntryAnchorCurrent
+                : this.burrowAnchorStart;
     }
 
     private Vec3 burrowAnchorTailPosition() {
         return this.burrowPhase == BurrowPhase.ENTERING
                 ? this.burrowEntryTailCurrent
-                : this.burrowAnchorTailAt(this.burrowAnchorProgress);
+                : this.burrowAnchorTailStart;
     }
 
     private Vec3 burrowAnchorTailAt(double progress) {
-        Vec3 initialDirection = this.burrowAnchorTailStart
-                .subtract(this.burrowAnchorStart)
-                .normalize();
-        Vec3 entranceDirection = new Vec3(0.0, -1.0, 0.0);
-        Vec3 direction = initialDirection.lerp(
-                entranceDirection,
-                progress
-        );
-        if (direction.lengthSqr() < 1.0E-8) {
-            direction = entranceDirection;
-        }
-        Vec3 anchor = this.burrowAnchorStart.lerp(this.burrowMouthPosition(), progress);
-        return anchor.add(direction.normalize().scale(WormMotion.REST_LENGTH));
+        return this.burrowAnchorTailStart;
     }
 
     private Vec3 burrowHeading() {
@@ -1465,9 +1291,10 @@ public final class BobbitWormEntity extends WaterAnimal {
     }
 
     double burrowAttackAnchorBlend() {
-        return this.isBurrowAttackAnchorActive()
-                ? smoothEntryProgress(this.burrowAnchorProgress)
-                : 0.0;
+        if (this.burrowPhase == BurrowPhase.ENTERING) {
+            return smoothEntryProgress(this.burrowEntryBlend);
+        }
+        return this.isBurrowAnchorPhase() ? 1.0 : 0.0;
     }
 
     double burrowAnchorProgressForPreview() {
@@ -2159,6 +1986,8 @@ public final class BobbitWormEntity extends WaterAnimal {
         tag.putInt("ObstacleBashCooldown", this.obstacleBashCooldownTicks);
         tag.putInt("BurrowPhase", this.burrowPhase.ordinal());
         tag.putBoolean("DeepBurrow", this.deepBurrow);
+        tag.putBoolean("BurrowLootGenerated", this.burrowLootGenerated);
+        tag.putInt("BurrowEffectCooldown", this.burrowEffectCooldownTicks);
         tag.putInt("BurrowDigLayer", this.burrowDigLayer);
         tag.putInt("BurrowDigBlockCursor", this.burrowDigBlockCursor);
         tag.putInt("BurrowPhaseTicks", this.burrowPhaseTicks);
@@ -2180,6 +2009,11 @@ public final class BobbitWormEntity extends WaterAnimal {
         putBurrowVector(tag, "BurrowEntryHeadStart", this.burrowEntryHeadStart);
         putBurrowVector(tag, "BurrowEntryAnchorStart", this.burrowEntryAnchorStart);
         putBurrowVector(tag, "BurrowEntryTailStart", this.burrowEntryTailStart);
+        putBurrowVector(tag, "BurrowEntryAnchorCurrent", this.burrowEntryAnchorCurrent);
+        putBurrowVector(tag, "BurrowEntryTailCurrent", this.burrowEntryTailCurrent);
+        putBurrowVector(tag, "BurrowAnchorStart", this.burrowAnchorStart);
+        putBurrowVector(tag, "BurrowAnchorTailStart", this.burrowAnchorTailStart);
+        tag.putDouble("BurrowAnchorProgress", this.burrowAnchorProgress);
         tag.putDouble("BurrowHeadingX", this.burrowEntryHeading.x);
         tag.putDouble("BurrowHeadingY", this.burrowEntryHeading.y);
         tag.putDouble("BurrowHeadingZ", this.burrowEntryHeading.z);
@@ -2222,6 +2056,8 @@ public final class BobbitWormEntity extends WaterAnimal {
                 ? BurrowPhase.values()[burrowOrdinal]
                 : BurrowPhase.NONE;
         this.deepBurrow = tag.getBoolean("DeepBurrow");
+        this.burrowLootGenerated = tag.getBoolean("BurrowLootGenerated");
+        this.burrowEffectCooldownTicks = Math.max(0, tag.getInt("BurrowEffectCooldown"));
         this.burrowDigLayer = Math.max(0, Math.min(
                 WormBurrowController.SHAFT_DEPTH,
                 tag.getInt("BurrowDigLayer")
@@ -2239,7 +2075,9 @@ public final class BobbitWormEntity extends WaterAnimal {
         );
         this.burrowExitBlockedTicks = 0;
         this.burrowStrikeBlockedTicks = 0;
-        this.burrowAnchorProgress = 0.0;
+        this.burrowAnchorProgress = tag.contains("BurrowAnchorProgress")
+                ? Mth.clamp(tag.getDouble("BurrowAnchorProgress"), 0.0, 1.0)
+                : 0.0;
         this.burrowAnchorBlockedTicks = 0;
         this.burrowRootVelocity = Vec3.ZERO;
         this.burrowRetractStart = Vec3.ZERO;
@@ -2249,8 +2087,12 @@ public final class BobbitWormEntity extends WaterAnimal {
         this.burrowRetractProgress = 0.0;
         this.ignoredBurrowTarget = null;
         this.ignoredBurrowTargetTicks = 0;
-        this.burrowAnchorStart = Vec3.ZERO;
-        this.burrowAnchorTailStart = Vec3.ZERO;
+        this.burrowAnchorStart = tag.contains("BurrowAnchorStartX")
+                ? readBurrowVector(tag, "BurrowAnchorStart")
+                : Vec3.ZERO;
+        this.burrowAnchorTailStart = tag.contains("BurrowAnchorTailStartX")
+                ? readBurrowVector(tag, "BurrowAnchorTailStart")
+                : Vec3.ZERO;
         this.burrowPreviousJawDistance = Double.POSITIVE_INFINITY;
         this.burrowSearchCooldownTicks = Math.max(0, tag.getInt("BurrowSearchCooldown"));
         this.burrowAttackCooldownTicks = Math.max(0, tag.getInt("BurrowAttackCooldown"));
@@ -2272,8 +2114,12 @@ public final class BobbitWormEntity extends WaterAnimal {
         this.burrowEntryHeadStart = readBurrowVector(tag, "BurrowEntryHeadStart");
         this.burrowEntryAnchorStart = readBurrowVector(tag, "BurrowEntryAnchorStart");
         this.burrowEntryTailStart = readBurrowVector(tag, "BurrowEntryTailStart");
-        this.burrowEntryAnchorCurrent = this.burrowEntryAnchorStart;
-        this.burrowEntryTailCurrent = this.burrowEntryTailStart;
+        this.burrowEntryAnchorCurrent = tag.contains("BurrowEntryAnchorCurrentX")
+                ? readBurrowVector(tag, "BurrowEntryAnchorCurrent")
+                : this.burrowEntryAnchorStart;
+        this.burrowEntryTailCurrent = tag.contains("BurrowEntryTailCurrentX")
+                ? readBurrowVector(tag, "BurrowEntryTailCurrent")
+                : this.burrowEntryTailStart;
         this.burrowEntryHeading = new Vec3(
                 tag.getDouble("BurrowHeadingX"),
                 tag.getDouble("BurrowHeadingY"),
@@ -2286,8 +2132,27 @@ public final class BobbitWormEntity extends WaterAnimal {
         this.captureController.reset(this);
         this.burrowPresence.clear();
         this.burrowBiteApplied = false;
+        boolean hasSavedBurrowAnchor = tag.contains("BurrowAnchorStartX")
+                && tag.contains("BurrowAnchorTailStartX");
         if (this.burrowCenter == null) {
             this.burrowPhase = BurrowPhase.NONE;
+        } else if (!hasSavedBurrowAnchor && this.burrowPhase != BurrowPhase.NONE) {
+            this.burrowPhase = BurrowPhase.RESTING;
+            Vec3 mouth = new Vec3(
+                    this.burrowCenter.getX() + 0.5,
+                    this.burrowCenter.getY() + 1.05,
+                    this.burrowCenter.getZ() + 0.5
+            );
+            this.burrowAnchorStart = mouth.add(0.0, -WormMotion.REST_LENGTH, 0.0);
+            this.burrowAnchorTailStart = mouth;
+            this.burrowAnchorProgress = 1.0;
+            this.burrowEntryBlend = 1.0F;
+            this.burrowBaseHeadOffset = 0.05
+                    - WormMotion.REST_LENGTH * (WormMotion.NODE_COUNT - 1);
+            this.burrowHeadOffset = this.burrowBaseHeadOffset;
+            this.burrowTargetHeadOffset = this.burrowBaseHeadOffset;
+            this.burrowLootGenerated = true;
+            this.burrowHeadOffsetVector = Vec3.ZERO;
         } else if (this.burrowPhase == BurrowPhase.STRIKING
                 || this.burrowPhase == BurrowPhase.HOLDING
                 || this.burrowPhase == BurrowPhase.RETRACTING

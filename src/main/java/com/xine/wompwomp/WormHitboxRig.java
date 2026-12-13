@@ -926,7 +926,7 @@ public final class WormHitboxRig {
     }
 
     public static void resolveBlockContacts(BobbitWormEntity entity, WormMotion motion) {
-        if (!shouldResolveBlockContacts(entity.isCrawling())) {
+        if (entity.isInBurrow() || !shouldResolveBlockContacts(entity.isCrawling())) {
             return;
         }
 

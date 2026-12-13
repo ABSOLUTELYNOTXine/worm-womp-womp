@@ -28,7 +28,18 @@ public final class WormCollisionHandler {
         if (event.phase != TickEvent.Phase.END) {
             return;
         }
+        if (updateHeldPlayer(event.player)) return;
         resolveLivingEntity(event.player);
+    }
+
+    private static boolean updateHeldPlayer(Player player) {
+        if (player.level().isClientSide || !player.isAlive()) return false;
+        List<BobbitWormEntity> worms = player.level().getEntitiesOfClass(
+                BobbitWormEntity.class, player.getBoundingBox().inflate(64.0),
+                worm -> worm.isAlive() && worm.isHoldingEntity(player));
+        if (worms.isEmpty()) return false;
+        worms.get(0).updateHeldPlayerTether(player);
+        return true;
     }
 
     @SubscribeEvent
@@ -110,6 +121,7 @@ public final class WormCollisionHandler {
             BodyContact best = null;
 
             for (BobbitWormEntity worm : worms) {
+                if (worm.isHoldingEntity(target)) continue;
                 WormHitboxRig.CollisionSnapshot snapshot = worm.collisionSnapshot();
                 if (!snapshot.bounds().intersects(targetBounds)) {
                     continue;

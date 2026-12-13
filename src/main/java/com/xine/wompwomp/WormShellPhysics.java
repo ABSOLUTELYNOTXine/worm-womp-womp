@@ -5,6 +5,7 @@ import net.minecraft.world.phys.Vec3;
 public final class WormShellPhysics {
     private static final int CONSTRAINT_PASSES = 12;
     private static final int CRAWL_CONSTRAINT_PASSES = 24;
+    private static final double MAX_NODE_VELOCITY = 0.24;
     private static final double MAX_BEND_ANGLE = Math.toRadians(105.0);
     private static final double BURROW_BEND_ANGLE = Math.toRadians(55.0);
     private static final double BURROW_HEAD_BEND_ANGLE = Math.toRadians(78.0);
@@ -111,7 +112,7 @@ public final class WormShellPhysics {
             }
             Vec3 vertical = normalizeOr(lateral.cross(tangent), new Vec3(0.0, 1.0, 0.0));
 
-            Vec3 velocity = current.subtract(previousPositions[i]).scale(damping);
+            Vec3 velocity = clampVector(current.subtract(previousPositions[i]).scale(damping), MAX_NODE_VELOCITY);
             previousPositions[i] = current;
 
             double progress = (double) i / (positions.length - 1);
@@ -152,9 +153,9 @@ public final class WormShellPhysics {
         int passes = floorTargets == null ? CONSTRAINT_PASSES : CRAWL_CONSTRAINT_PASSES;
         for (int pass = 0; pass < passes; pass++) {
             positions[0] = head;
-            solveLinkDistances(positions, forward);
+            solveLinkDistances(positions, previousPositions, forward);
             solveHeadLinkLimit(positions, previousPositions, head, forward);
-            solveBendLimits(positions, forward);
+            solveBendLimits(positions, previousPositions, forward);
             if (floorTargets != null) {
                 applySeafloorSupport(positions, previousPositions, floorTargets, crawlBlend);
             }
@@ -182,9 +183,9 @@ public final class WormShellPhysics {
             previousPositions[4] = anchor;
             previousPositions[5] = tail;
 
-            solveBurrowLinkDistances(positions, forward);
+            solveBurrowLinkDistances(positions, previousPositions, forward);
             solveBurrowHeadLinkLimit(positions, previousPositions, head, forward);
-            solveBurrowBendLimits(positions, forward);
+            solveBurrowBendLimits(positions, previousPositions, forward);
 
             positions[0] = head;
             positions[4] = anchor;
@@ -214,49 +215,50 @@ public final class WormShellPhysics {
         previousPositions[1] = previousPositions[1].add(correction);
     }
 
-    private static void solveBurrowLinkDistances(Vec3[] positions, Vec3 forward) {
+    private static void solveBurrowLinkDistances(Vec3[] positions, Vec3[] previousPositions, Vec3 forward) {
         for (int i = 1; i <= 4; i++) {
             Vec3 delta = positions[i].subtract(positions[i - 1]);
             double distance = delta.length();
-            Vec3 direction = normalizeOr(
-                    delta,
-                    i == 1 ? forward.scale(-1.0) : positions[i - 1].subtract(positions[i - 2])
-            );
+            Vec3 direction = normalizeOr(delta,
+                    i == 1 ? forward.scale(-1.0) : positions[i - 1].subtract(positions[i - 2]));
             double error = distance - WormMotion.REST_LENGTH;
-            if (Math.abs(error) < 1.0E-7) {
-                continue;
-            }
+            if (Math.abs(error) < 1.0E-7) continue;
             if (i == 1) {
-                positions[i] = positions[i].subtract(direction.scale(error));
+                Vec3 correction = direction.scale(-error);
+                positions[i] = positions[i].add(correction);
+                previousPositions[i] = previousPositions[i].add(correction);
             } else if (i == 4) {
-                positions[i - 1] = positions[i - 1].add(direction.scale(error));
+                Vec3 correction = direction.scale(error);
+                positions[i - 1] = positions[i - 1].add(correction);
+                previousPositions[i - 1] = previousPositions[i - 1].add(correction);
             } else {
                 Vec3 correction = direction.scale(error * 0.5);
                 positions[i - 1] = positions[i - 1].add(correction);
-                positions[i] = positions[i].subtract(correction);
+                previousPositions[i - 1] = previousPositions[i - 1].add(correction);
+                Vec3 opposite = correction.scale(-1.0);
+                positions[i] = positions[i].add(opposite);
+                previousPositions[i] = previousPositions[i].add(opposite);
             }
         }
     }
 
-    private static void solveBurrowBendLimits(Vec3[] positions, Vec3 forward) {
+    private static void solveBurrowBendLimits(Vec3[] positions, Vec3[] previousPositions, Vec3 forward) {
         for (int i = 2; i <= 4; i++) {
             Vec3 previousDirection = normalizeOr(
-                    positions[i - 1].subtract(positions[i - 2]),
-                    forward.scale(-1.0)
-            );
+                    positions[i - 1].subtract(positions[i - 2]), forward.scale(-1.0));
             Vec3 direction = normalizeOr(
-                    positions[i].subtract(positions[i - 1]),
-                    previousDirection
-            );
+                    positions[i].subtract(positions[i - 1]), previousDirection);
             Vec3 limitedDirection = limitBurrowBend(previousDirection, direction);
             if (i == 4) {
-                positions[i - 1] = positions[i].subtract(
-                        limitedDirection.scale(WormMotion.REST_LENGTH)
-                );
+                Vec3 corrected = positions[i].subtract(limitedDirection.scale(WormMotion.REST_LENGTH));
+                Vec3 correction = corrected.subtract(positions[i - 1]);
+                positions[i - 1] = corrected;
+                previousPositions[i - 1] = previousPositions[i - 1].add(correction);
             } else {
-                positions[i] = positions[i - 1].add(
-                        limitedDirection.scale(WormMotion.REST_LENGTH)
-                );
+                Vec3 corrected = positions[i - 1].add(limitedDirection.scale(WormMotion.REST_LENGTH));
+                Vec3 correction = corrected.subtract(positions[i]);
+                positions[i] = corrected;
+                previousPositions[i] = previousPositions[i].add(correction);
             }
         }
     }
@@ -514,6 +516,26 @@ public final class WormShellPhysics {
         previousPositions[1] = previousPositions[1].add(correction);
     }
 
+    static boolean validateConstraintProjectionVelocity() {
+        Vec3 head = Vec3.ZERO;
+        Vec3[] positions = new Vec3[WormMotion.NODE_COUNT];
+        Vec3[] previous = new Vec3[WormMotion.NODE_COUNT];
+        for (int i = 0; i < positions.length; i++) {
+            positions[i] = new Vec3(i * WormMotion.REST_LENGTH + (i == 2 ? 0.34 : 0.0),
+                    Math.sin(i * 0.8) * 0.42, Math.cos(i * 0.55) * 0.31);
+            previous[i] = positions[i].subtract(new Vec3(0.012 * i, -0.006 * i, 0.004 * i));
+        }
+        positions[0] = head;
+        previous[0] = head;
+        Vec3[] before = new Vec3[positions.length];
+        for (int i = 1; i < positions.length; i++) before[i] = positions[i].subtract(previous[i]);
+        solveShellConstraints(positions, previous, head, new Vec3(1.0, 0.0, 0.0), null, 0.0);
+        for (int i = 1; i < positions.length; i++) {
+            if (positions[i].subtract(previous[i]).distanceTo(before[i]) > 1.0E-6) return false;
+        }
+        return true;
+    }
+
     private static double lerp(double start, double end, double amount) {
         return start + (end - start) * clamp(amount, 0.0, 1.0);
     }
@@ -553,37 +575,39 @@ public final class WormShellPhysics {
         );
     }
 
-    private static void solveLinkDistances(Vec3[] positions, Vec3 forward) {
+    private static void solveLinkDistances(Vec3[] positions, Vec3[] previousPositions, Vec3 forward) {
         for (int i = 1; i < positions.length; i++) {
             Vec3 delta = positions[i].subtract(positions[i - 1]);
             double distance = delta.length();
-            Vec3 direction = normalizeOr(
-                    delta,
-                    i == 1 ? forward.scale(-1.0) : positions[i - 1].subtract(positions[i - 2])
-            );
+            Vec3 direction = normalizeOr(delta,
+                    i == 1 ? forward.scale(-1.0) : positions[i - 1].subtract(positions[i - 2]));
             double error = distance - WormMotion.REST_LENGTH;
             if (i == 1) {
-                positions[i] = positions[i].subtract(direction.scale(error));
+                Vec3 correction = direction.scale(-error);
+                positions[i] = positions[i].add(correction);
+                previousPositions[i] = previousPositions[i].add(correction);
             } else {
                 Vec3 correction = direction.scale(error * 0.5);
                 positions[i - 1] = positions[i - 1].add(correction);
-                positions[i] = positions[i].subtract(correction);
+                previousPositions[i - 1] = previousPositions[i - 1].add(correction);
+                Vec3 opposite = correction.scale(-1.0);
+                positions[i] = positions[i].add(opposite);
+                previousPositions[i] = previousPositions[i].add(opposite);
             }
         }
     }
 
-    private static void solveBendLimits(Vec3[] positions, Vec3 forward) {
+    private static void solveBendLimits(Vec3[] positions, Vec3[] previousPositions, Vec3 forward) {
         for (int i = 2; i < positions.length; i++) {
             Vec3 previousDirection = normalizeOr(
-                    positions[i - 1].subtract(positions[i - 2]),
-                    forward.scale(-1.0)
-            );
+                    positions[i - 1].subtract(positions[i - 2]), forward.scale(-1.0));
             Vec3 direction = normalizeOr(
-                    positions[i].subtract(positions[i - 1]),
-                    previousDirection
-            );
+                    positions[i].subtract(positions[i - 1]), previousDirection);
             Vec3 limitedDirection = limitBend(previousDirection, direction);
-            positions[i] = positions[i - 1].add(limitedDirection.scale(WormMotion.REST_LENGTH));
+            Vec3 corrected = positions[i - 1].add(limitedDirection.scale(WormMotion.REST_LENGTH));
+            Vec3 correction = corrected.subtract(positions[i]);
+            positions[i] = corrected;
+            previousPositions[i] = previousPositions[i].add(correction);
         }
     }
 

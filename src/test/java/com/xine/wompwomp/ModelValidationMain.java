@@ -18,7 +18,12 @@ public final class ModelValidationMain {
     public static void main(String[] args) throws IOException {
         WormGeometry.validate();
         validateBurrowPlanning();
+        validateCaptureTether();
+        validateBurrowPenetrationGuard();
         validateTailFirstBurrowEntry();
+        if (!WormShellPhysics.validateConstraintProjectionVelocity()) {
+            throw new IllegalStateException("Constraint projection must preserve segment velocity instead of injecting solver jitter");
+        }
         if (!WormShellPhysics.validateBurrowAnchorMath()) {
             throw new IllegalStateException("Pinned burrow anchor must preserve both anchor nodes and all link lengths");
         }
@@ -114,6 +119,29 @@ public final class ModelValidationMain {
                 "Worm Womp Womp model validation passed: 23 bones, 45 cubes, seven shared segment-pose groups, 45 oriented hitboxes, stable contact response, independent shell physics, articulated spring joints, OBB self-collision and immutable snapshots, "
                         + segments.length + " articulated sections, and two readable 512x512 PNG textures."
         );
+    }
+
+    private static void validateCaptureTether() {
+        Vec3 current = Vec3.ZERO;
+        Vec3 target = new Vec3(50.0, 0.0, 0.0);
+        Vec3 velocity = WormCaptureController.playerTetherVelocity(current, target);
+        if (!Double.isFinite(velocity.length()) || velocity.length() > 0.280001
+                || velocity.length() >= target.distanceTo(current)) {
+            throw new IllegalStateException("Captured player tether must be speed-limited for arbitrary position error");
+        }
+        Vec3 nearby = WormCaptureController.playerTetherVelocity(current, new Vec3(0.01, 0.0, 0.0));
+        if (nearby.length() >= 0.01 || nearby.x <= 0.0) {
+            throw new IllegalStateException("The jaw tether must converge without overshooting");
+        }
+    }
+
+    private static void validateBurrowPenetrationGuard() {
+        if (!WormBurrowController.isSafePenetrationStep(0.0, 0.001)
+                || WormBurrowController.isSafePenetrationStep(0.0, 0.003)
+                || !WormBurrowController.isSafePenetrationStep(0.08, 0.07)
+                || WormBurrowController.isSafePenetrationStep(0.08, 0.081)) {
+            throw new IllegalStateException("Burrow moves must not create or deepen block penetration");
+        }
     }
 
     private static void validateTailFirstBurrowEntry() {

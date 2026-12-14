@@ -21,6 +21,8 @@ public final class WormWaterPathfinder {
     private static final int MAX_VERTICAL_RANGE = 4;
     private static final double CLEARANCE_HALF_WIDTH = 1.42;
     private static final double CLEARANCE_HALF_HEIGHT = 1.42;
+    private static final double BURROW_EXIT_HALF_WIDTH = 1.28;
+    private static final double BURROW_EXIT_HALF_HEIGHT = 1.15;
     private static final double VERTICAL_STEP_COST = 2.5;
     private static final double TURN_COST = 1.4;
     private static final int[][] NEIGHBORS = createNeighbors();
@@ -160,6 +162,17 @@ public final class WormWaterPathfinder {
         return isWater(entity, blockPos) && hasClearance(entity, position);
     }
 
+    public static boolean isBurrowExitNavigable(BobbitWormEntity entity, Vec3 position) {
+        BlockPos blockPos = BlockPos.containing(position);
+        return isWater(entity, blockPos)
+                && hasClearance(
+                        entity,
+                        position,
+                        BURROW_EXIT_HALF_WIDTH,
+                        BURROW_EXIT_HALF_HEIGHT
+                );
+    }
+
     private static boolean isNavigable(BobbitWormEntity entity, BlockPos position) {
         return isWater(entity, position) && hasClearance(entity, center(position));
     }
@@ -183,13 +196,27 @@ public final class WormWaterPathfinder {
     }
 
     private static boolean hasClearance(BobbitWormEntity entity, Vec3 center) {
+        return hasClearance(
+                entity,
+                center,
+                CLEARANCE_HALF_WIDTH,
+                CLEARANCE_HALF_HEIGHT
+        );
+    }
+
+    private static boolean hasClearance(
+            BobbitWormEntity entity,
+            Vec3 center,
+            double halfWidth,
+            double halfHeight
+    ) {
         AABB bounds = new AABB(
-                center.x - CLEARANCE_HALF_WIDTH,
-                center.y - CLEARANCE_HALF_HEIGHT,
-                center.z - CLEARANCE_HALF_WIDTH,
-                center.x + CLEARANCE_HALF_WIDTH,
-                center.y + CLEARANCE_HALF_HEIGHT,
-                center.z + CLEARANCE_HALF_WIDTH
+                center.x - halfWidth,
+                center.y - halfHeight,
+                center.z - halfWidth,
+                center.x + halfWidth,
+                center.y + halfHeight,
+                center.z + halfWidth
         );
         return entity.level().noCollision(entity, bounds);
     }

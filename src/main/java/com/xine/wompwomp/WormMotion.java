@@ -8,8 +8,12 @@ import org.joml.Vector3f;
 public final class WormMotion {
     public static final int NODE_COUNT = 6;
     public static final double REST_LENGTH = 37.0 / 16.0;
+    private static final double BURROW_ATTACK_ANCHOR_RELEASE = REST_LENGTH * 1.25;
     private static final double CONTACT_FRICTION = 0.16;
     private static final double CONTACT_RESTITUTION = 0.025;
+    private static final double MAX_TURN_BANK_ANGLE = Math.toRadians(42.0);
+    private static final double TURN_BANK_GAIN = 1.10;
+    private static final Vec3 MODEL_DORSAL_AXIS = new Vec3(1.0, 0.0, 0.0);
 
     private final Vec3[] positions = new Vec3[NODE_COUNT];
     private final Vec3[] previousPositions = new Vec3[NODE_COUNT];
@@ -20,6 +24,12 @@ public final class WormMotion {
     private boolean headingInitialized;
     private float previousCrawlBlend;
     private float currentCrawlBlend;
+    private float previousJawTuckBlend = 1.0F;
+    private float currentJawTuckBlend = 1.0F;
+    private float previousJawCloseBlend;
+    private float currentJawCloseBlend;
+    private float previousMaxillaTuckBlend = 1.0F;
+    private float currentMaxillaTuckBlend = 1.0F;
     private static final int SPRING_JOINT_COUNT = 7;
     private final SpringJoint[] springJoints = {
             new SpringJoint(0.075, 0.42, 1.05),
@@ -32,7 +42,12 @@ public final class WormMotion {
     };
     private final Vec3[] previousSpringAngles = new Vec3[SPRING_JOINT_COUNT];
     private final Vec3[] currentSpringAngles = new Vec3[SPRING_JOINT_COUNT];
+    private final Vec3[] diagnosticLastVelocities = new Vec3[NODE_COUNT];
+    private final Vec3[] diagnosticLastAccelerations = new Vec3[NODE_COUNT];
+    private boolean diagnosticHistoryInitialized;
+    private int lastDiagnosticRenderTick = Integer.MIN_VALUE;
     private boolean initialized;
+    private boolean burrowAnchorInitialized;
     private CompoundTag lastClientTag;
     private int lastFeelerContactTick = Integer.MIN_VALUE;
 
@@ -42,6 +57,8 @@ public final class WormMotion {
             previousPositions[i] = Vec3.ZERO;
             previousOffsets[i] = Vec3.ZERO;
             currentOffsets[i] = Vec3.ZERO;
+            diagnosticLastVelocities[i] = Vec3.ZERO;
+            diagnosticLastAccelerations[i] = Vec3.ZERO;
         }
         for (int i = 0; i < SPRING_JOINT_COUNT; i++) {
             previousSpringAngles[i] = Vec3.ZERO;
@@ -51,17 +68,576 @@ public final class WormMotion {
 
     public void tickServer(BobbitWormEntity entity, boolean swimming, boolean crawling, float crawlBlend) {
         ensureInitialized(entity);
-        previousHeading = currentHeading;
-        currentHeading = normalizeDirection(entity.getLookAngle());
-        previousCrawlBlend = currentCrawlBlend;
-        currentCrawlBlend = Math.max(0.0F, Math.min(1.0F, crawlBlend));
+        previousHeading = crawling ? currentHeading : horizontalDirection(currentHeading);
+        currentHeading = directionForMode(entity.getLookAngle(), crawling);
+        previousCrawlBlend = crawling ? currentCrawlBlend : 0.0F;
+        currentCrawlBlend = crawling ? Math.max(0.0F, Math.min(1.0F, crawlBlend)) : 0.0F;
         WormIndividuality individuality = entity.individuality();
         tickSpringJoints(entity, swimming, currentCrawlBlend, individuality);
         WormShellPhysics.advance(
                 entity, positions, previousPositions, entity.position(), currentHeading,
-                swimming, currentCrawlBlend, entity.getDeltaMovement().length(), entity.tickCount,
+                !crawling, currentCrawlBlend, entity.getDeltaMovement().length(), entity.tickCount,
                 individuality.gaitPhase(), individuality.gaitFrequencyScale(), individuality.gaitAmplitudeScale()
         );
+    }
+
+    public void freezeServerPose(BobbitWormEntity entity) {
+        ensureInitialized(entity);
+        Vec3 head = entity.position();
+        positions[0] = head;
+        previousPositions[0] = head;
+        for (int i = 1; i < NODE_COUNT; i++) {
+            previousPositions[i] = positions[i];
+        }
+        previousHeading = currentHeading;
+        headingInitialized = true;
+        previousCrawlBlend = 0.0F;
+        currentCrawlBlend = 0.0F;
+    }
+
+    public void setMandiblePose(float jawTuckBlend, float jawCloseBlend, float maxillaTuckBlend) {
+        this.previousJawTuckBlend = this.currentJawTuckBlend;
+        this.previousJawCloseBlend = this.currentJawCloseBlend;
+        this.previousMaxillaTuckBlend = this.currentMaxillaTuckBlend;
+        this.currentJawTuckBlend = clampBlend(jawTuckBlend);
+        this.currentJawCloseBlend = clampBlend(jawCloseBlend);
+        this.currentMaxillaTuckBlend = clampBlend(maxillaTuckBlend);
+    }
+
+    public void tickBurrowServer(
+            BobbitWormEntity entity,
+            Vec3 heading,
+            Vec3 opening,
+            Vec3 tailAnchor,
+            boolean anchorEnabled,
+            Vec3 anchorPosition,
+            Vec3 anchorTailPosition,
+            double swayAmount,
+            float jawTuckBlend,
+            float jawCloseBlend,
+            float maxillaTuckBlend
+    ) {
+        ensureInitialized(entity);
+        Vec3 direction = approachDirection(
+                currentHeading,
+                normalizeDirection(heading),
+                Math.toRadians(15.0)
+        );
+        previousHeading = currentHeading;
+        currentHeading = direction;
+        headingInitialized = true;
+        previousCrawlBlend = currentCrawlBlend;
+        currentCrawlBlend = 0.0F;
+        setMandiblePose(jawTuckBlend, jawCloseBlend, maxillaTuckBlend);
+
+        Vec3 head = entity.position();
+        positions[0] = head;
+        previousPositions[0] = head;
+
+        if (anchorEnabled) {
+            if (!burrowAnchorInitialized) {
+                positions[4] = anchorPosition;
+                previousPositions[4] = anchorPosition;
+                positions[5] = anchorTailPosition;
+                previousPositions[5] = anchorTailPosition;
+                burrowAnchorInitialized = true;
+            }
+            positions[4] = anchorPosition;
+            positions[5] = anchorTailPosition;
+            previousPositions[4] = anchorPosition;
+            previousPositions[5] = anchorTailPosition;
+
+            boolean entering = entity.isBurrowEntering();
+            boolean retracting = entity.isBurrowRetracting();
+            boolean attacking = entity.isBurrowAttackAnchorActive() && !retracting;
+            double attackBlend = attacking
+                    ? entity.burrowAnchorProgressForPreview()
+                    : 1.0;
+            if (entity.isBurrowResting()) {
+                Vec3 look = entity.getLookAngle();
+                Vec3 sideHint = new Vec3(-look.z, 0.0, look.x);
+                if (sideHint.lengthSqr() < 1.0E-8) {
+                    sideHint = new Vec3(1.0, 0.0, 0.0);
+                }
+                Vec3[] restingChain = WormShellPhysics.restingBurrowChain(
+                        head,
+                        anchorPosition,
+                        anchorTailPosition,
+                        sideHint
+                );
+                if (restingChain == null) {
+                    restingChain = straightBurrowChain(head, anchorTailPosition);
+                }
+                direction = normalizeDirection(head.subtract(restingChain[1]));
+                previousHeading = direction;
+                currentHeading = direction;
+                for (int i = 1; i < NODE_COUNT; i++) {
+                    positions[i] = restingChain[i];
+                    previousPositions[i] = restingChain[i];
+                }
+            } else {
+                boolean exiting = entity.isBurrowExiting();
+                double controlReach = entering
+                        ? 0.45
+                        : attacking ? 0.25 + attackBlend * 0.75
+                        : exiting ? 0.32
+                        : retracting ? 0.32
+                        : 0.65;
+                double controlHeight = entering ? 0.28 : exiting ? 0.18 : retracting ? 0.18 : 0.40;
+                Vec3 control = opening.add(direction.scale(controlReach)).add(0.0, controlHeight, 0.0);
+                for (int i = 1; i <= 3; i++) {
+                    Vec3 current = positions[i];
+                    double progress = i / 4.0;
+                    double velocityRetention = entering
+                            ? 0.60
+                            : attacking ? 0.32
+                            : retracting ? 0.10
+                            : exiting ? 0.35
+                            : 0.35;
+                    Vec3 velocity = current.subtract(previousPositions[i]).scale(velocityRetention);
+                    previousPositions[i] = current;
+                    Vec3 target = quadraticBezier(head, control, anchorPosition, progress);
+                    double springStrength = entering
+                            ? 0.30 + progress * 0.04
+                            : attacking ? (0.12 + (0.36 + progress * 0.055 - 0.12) * attackBlend)
+                            : exiting ? 0.34 + progress * 0.07
+                            : retracting ? 0.12 + progress * 0.03 : 0.16;
+                    positions[i] = current
+                            .add(velocity)
+                            .add(target.subtract(current).scale(springStrength));
+                }
+            }
+            WormShellPhysics.solveBurrowConstraints(
+                    entity,
+                    positions,
+                    previousPositions,
+                    head,
+                    direction,
+                    anchorPosition,
+                    anchorTailPosition
+            );
+        } else {
+            burrowAnchorInitialized = false;
+            for (int i = 1; i < NODE_COUNT; i++) {
+                Vec3 current = positions[i];
+                Vec3 velocity = current.subtract(previousPositions[i]).scale(0.80);
+                previousPositions[i] = current;
+
+                double progress = (double) i / (NODE_COUNT - 1);
+                Vec3 target = quadraticBezier(head, opening, tailAnchor, progress);
+                double phase = entity.tickCount * 0.075 + i * 0.86;
+                Vec3 sway = new Vec3(
+                        Math.sin(phase) * swayAmount * progress,
+                        Math.sin(phase * 0.63 + 0.8) * swayAmount * progress * 0.18,
+                        Math.cos(phase * 0.91) * swayAmount * progress * 0.72
+                );
+                target = target.add(sway);
+                double springStrength = 0.16;
+                positions[i] = current
+                        .add(velocity)
+                        .add(target.subtract(current).scale(springStrength));
+            }
+
+            WormShellPhysics.solveShellConstraints(
+                    positions,
+                    previousPositions,
+                    head,
+                    currentHeading,
+                    null,
+                    0.0
+            );
+        }
+        tickSpringJoints(entity, false, 0.0F, entity.individuality());
+    }
+
+    public void constrainBurrowChain(
+            BobbitWormEntity entity,
+            Vec3 anchorPosition,
+            Vec3 anchorTailPosition
+    ) {
+        if (!initialized) {
+            return;
+        }
+        if (burrowAnchorInitialized) {
+            WormShellPhysics.solveBurrowConstraints(
+                    entity,
+                    positions,
+                    previousPositions,
+                    entity.position(),
+                    currentHeading,
+                    anchorPosition,
+                    anchorTailPosition
+            );
+        } else {
+            WormShellPhysics.solveShellConstraints(
+                    positions,
+                    previousPositions,
+                    entity.position(),
+                    currentHeading,
+                    null,
+                    0.0
+            );
+        }
+    }
+
+    public void activateBurrowAnchor(BobbitWormEntity entity) {
+        ensureInitialized(entity);
+        burrowAnchorInitialized = true;
+    }
+
+    public BurrowPreview previewBurrowHeadPosition(
+            BobbitWormEntity entity,
+            Vec3 candidateHead,
+            Vec3 anchorPosition,
+            Vec3 anchorTailPosition,
+            Vec3 requestedHeading
+    ) {
+        ensureInitialized(entity);
+        Vec3[] savedPositions = positions.clone();
+        Vec3[] savedPreviousPositions = previousPositions.clone();
+        boolean savedAnchorState = burrowAnchorInitialized;
+        Vec3 savedEntityPosition = entity.position();
+        Vec3 savedPreviousHeading = previousHeading;
+        Vec3 savedCurrentHeading = currentHeading;
+        boolean savedHeadingInitialized = headingInitialized;
+        try {
+            entity.setPos(candidateHead.x, candidateHead.y, candidateHead.z);
+            positions[0] = candidateHead;
+            previousPositions[0] = candidateHead;
+            positions[4] = anchorPosition;
+            positions[5] = anchorTailPosition;
+            previousPositions[4] = anchorPosition;
+            previousPositions[5] = anchorTailPosition;
+            burrowAnchorInitialized = true;
+            previousHeading = currentHeading;
+            currentHeading = approachDirection(
+                    currentHeading,
+                    normalizeDirection(requestedHeading),
+                    Math.toRadians(15.0)
+            );
+            headingInitialized = true;
+            WormShellPhysics.solveBurrowConstraints(
+                    entity,
+                    positions,
+                    previousPositions,
+                    candidateHead,
+                    currentHeading,
+                    anchorPosition,
+                    anchorTailPosition
+            );
+
+            double maximumLinkError = 0.0;
+            boolean finite = true;
+            for (int i = 1; i < NODE_COUNT; i++) {
+                Vec3 position = positions[i];
+                finite &= Double.isFinite(position.x)
+                        && Double.isFinite(position.y)
+                        && Double.isFinite(position.z);
+                maximumLinkError = Math.max(
+                        maximumLinkError,
+                        Math.abs(position.distanceTo(positions[i - 1]) - REST_LENGTH)
+                );
+            }
+            double penetration = WormHitboxRig.burrowLeadingBodyPenetrationDepth(entity);
+            finite &= Double.isFinite(penetration);
+            if (maximumLinkError > 0.05 || penetration > 0.10 || !finite) {
+}
+            return new BurrowPreview(penetration, maximumLinkError, finite);
+        } finally {
+            System.arraycopy(savedPositions, 0, positions, 0, NODE_COUNT);
+            System.arraycopy(savedPreviousPositions, 0, previousPositions, 0, NODE_COUNT);
+            burrowAnchorInitialized = savedAnchorState;
+            previousHeading = savedPreviousHeading;
+            currentHeading = savedCurrentHeading;
+            headingInitialized = savedHeadingInitialized;
+            entity.setPos(savedEntityPosition.x, savedEntityPosition.y, savedEntityPosition.z);
+        }
+    }
+
+    public static Vec3 burrowExitAnchor(
+            Vec3 initialAnchor,
+            Vec3 initialTail,
+            Vec3 initialHead,
+            Vec3 currentHead,
+            Vec3 exitDirection,
+            double progress,
+            int nodeIndex
+    ) {
+        double amount = Math.max(0.0, Math.min(1.0, progress));
+        Vec3 horizontalDirection = normalizeDirection(new Vec3(exitDirection.x, 0.0, exitDirection.z));
+        Vec3 startTailAxis = normalizeDirection(initialTail.subtract(initialAnchor));
+        Vec3 endTailAxis = horizontalDirection.scale(-1.0);
+        Vec3 tailAxis = normalizeDirection(startTailAxis.scale(1.0 - amount).add(endTailAxis.scale(amount)));
+        Vec3 startHeadAxis = normalizeDirection(initialHead.subtract(initialAnchor));
+        Vec3 headAxis = normalizeDirection(
+                startHeadAxis.scale(1.0 - amount).add(horizontalDirection.scale(amount))
+        );
+        double startSpan = initialHead.distanceTo(initialAnchor);
+        double span = startSpan + (REST_LENGTH * 4.0 - startSpan) * amount;
+        Vec3 anchor = currentHead.subtract(headAxis.scale(span));
+        return nodeIndex == 5 ? anchor.add(tailAxis.scale(REST_LENGTH)) : anchor;
+    }
+
+    static Vec3 burrowAttackAnchor(Vec3 initialAnchor, double progress) {
+        double amount = Math.max(0.0, Math.min(1.0, progress));
+        return initialAnchor.add(0.0, BURROW_ATTACK_ANCHOR_RELEASE * amount, 0.0);
+    }
+
+    static boolean validateBurrowAttackAnchorPath() {
+        Vec3 initialAnchor = new Vec3(0.0, 0.0, 0.0);
+        Vec3 initialTail = new Vec3(0.0, -REST_LENGTH, 0.0);
+        for (int step = 0; step <= 100; step++) {
+            double progress = step / 100.0;
+            Vec3 anchor = burrowAttackAnchor(initialAnchor, progress);
+            Vec3 tail = burrowAttackAnchor(initialTail, progress);
+            if (Math.abs(anchor.distanceTo(tail) - REST_LENGTH) > 1.0E-8
+                    || !Double.isFinite(anchor.x + anchor.y + anchor.z + tail.x + tail.y + tail.z)) {
+                return false;
+            }
+            if (step == 0 && (anchor.distanceTo(initialAnchor) > 1.0E-8
+                    || tail.distanceTo(initialTail) > 1.0E-8)) {
+                return false;
+            }
+            if (step == 100
+                    && Math.abs(anchor.y - BURROW_ATTACK_ANCHOR_RELEASE) > 1.0E-8) {
+                return false;
+            }
+        }
+        return burrowAttackAnchor(initialAnchor, -1.0).distanceTo(initialAnchor) < 1.0E-8
+                && burrowAttackAnchor(initialAnchor, 2.0).y == BURROW_ATTACK_ANCHOR_RELEASE;
+    }
+
+    public static boolean validateBurrowExitAnchorPath() {
+        Vec3 initialHead = new Vec3(0.0, 6.0, 0.0);
+        Vec3 initialAnchor = new Vec3(0.0, 0.0, 0.0);
+        Vec3 initialTail = new Vec3(0.0, -REST_LENGTH, 0.0);
+        Vec3 exitDirection = new Vec3(1.0, 0.0, 0.0);
+        Vec3 firstAnchor = burrowExitAnchor(
+                initialAnchor, initialTail, initialHead, initialHead, exitDirection, 0.0, 4
+        );
+        Vec3 firstTail = burrowExitAnchor(
+                initialAnchor, initialTail, initialHead, initialHead, exitDirection, 0.0, 5
+        );
+        if (firstAnchor.distanceTo(initialAnchor) > 1.0E-8
+                || firstTail.distanceTo(initialTail) > 1.0E-8) {
+            return false;
+        }
+        for (int step = 0; step <= 100; step++) {
+            double progress = step / 100.0;
+            Vec3 head = initialHead.add(progress * 12.0, progress * 4.0, 0.0);
+            Vec3 anchor = burrowExitAnchor(
+                    initialAnchor, initialTail, initialHead, head, exitDirection, progress, 4
+            );
+            Vec3 tail = burrowExitAnchor(
+                    initialAnchor, initialTail, initialHead, head, exitDirection, progress, 5
+            );
+            if (Math.abs(anchor.distanceTo(tail) - REST_LENGTH) > 1.0E-6
+                    || !Double.isFinite(anchor.x + anchor.y + anchor.z + tail.x + tail.y + tail.z)) {
+                return false;
+            }
+            if (step == 100
+                    && (anchor.distanceTo(head.subtract(exitDirection.scale(REST_LENGTH * 4.0))) > 1.0E-6
+                    || tail.distanceTo(head.subtract(exitDirection.scale(REST_LENGTH * 5.0))) > 1.0E-6)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    record BurrowAnchorPair(Vec3 anchor, Vec3 tail) {
+    }
+
+    public record BurrowPreview(double penetrationDepth, double maximumLinkError, boolean finite) {
+    }
+
+    public double burrowAnchorPenetrationDepth(
+            BobbitWormEntity entity,
+            Vec3 anchorPosition,
+            Vec3 tailPosition,
+            double proposedProgress
+    ) {
+        ensureInitialized(entity);
+        Vec3[] savedPositions = positions.clone();
+        Vec3[] savedPreviousPositions = previousPositions.clone();
+        boolean savedAnchorState = burrowAnchorInitialized;
+        double savedProgress = entity.burrowAnchorProgressForPreview();
+        try {
+            Vec3 head = entity.position();
+            positions[0] = head;
+            previousPositions[0] = head;
+            positions[4] = anchorPosition;
+            positions[5] = tailPosition;
+            previousPositions[4] = anchorPosition;
+            previousPositions[5] = tailPosition;
+            burrowAnchorInitialized = true;
+            entity.setBurrowAnchorProgressForPreview(proposedProgress);
+            WormShellPhysics.solveBurrowConstraints(
+                    positions,
+                    previousPositions,
+                    head,
+                    currentHeading,
+                    anchorPosition,
+                    tailPosition
+            );
+            return WormHitboxRig.burrowAnchorPenetrationDepth(entity);
+        } finally {
+            System.arraycopy(savedPositions, 0, positions, 0, NODE_COUNT);
+            System.arraycopy(savedPreviousPositions, 0, previousPositions, 0, NODE_COUNT);
+            burrowAnchorInitialized = savedAnchorState;
+            entity.setBurrowAnchorProgressForPreview(savedProgress);
+        }
+    }
+
+    public double burrowEntryPenetrationDepth(
+            BobbitWormEntity entity,
+            Vec3 headPosition,
+            Vec3 anchorPosition,
+            Vec3 tailPosition
+    ) {
+        ensureInitialized(entity);
+        Vec3[] savedPositions = positions.clone();
+        Vec3[] savedPreviousPositions = previousPositions.clone();
+        boolean savedAnchorState = burrowAnchorInitialized;
+        try {
+            positions[0] = headPosition;
+            positions[4] = anchorPosition;
+            positions[5] = tailPosition;
+            previousPositions[0] = headPosition;
+            previousPositions[4] = anchorPosition;
+            previousPositions[5] = tailPosition;
+            burrowAnchorInitialized = true;
+            WormShellPhysics.solveBurrowConstraints(
+                    positions,
+                    previousPositions,
+                    headPosition,
+                    currentHeading,
+                    anchorPosition,
+                    tailPosition
+            );
+            return WormHitboxRig.burrowEntryPenetrationDepth(entity);
+        } finally {
+            System.arraycopy(savedPositions, 0, positions, 0, NODE_COUNT);
+            System.arraycopy(savedPreviousPositions, 0, previousPositions, 0, NODE_COUNT);
+            burrowAnchorInitialized = savedAnchorState;
+        }
+    }
+
+    static boolean validateBurrowHeadingSmoothing() {
+        Vec3 current = new Vec3(0.0, 0.0, -1.0);
+        Vec3 requested = new Vec3(1.0, 0.0, 0.0);
+        Vec3 advanced = approachDirection(current, requested, Math.toRadians(15.0));
+        double angle = Math.acos(Math.max(-1.0, Math.min(
+                1.0,
+                current.normalize().dot(advanced.normalize())
+        )));
+        Vec3 reversed = approachDirection(
+                new Vec3(1.0, 0.0, 0.0),
+                new Vec3(-1.0, 0.0, 0.0),
+                Math.toRadians(15.0)
+        );
+        double reverseAngle = Math.acos(Math.max(-1.0, Math.min(1.0, reversed.x)));
+        return angle > Math.toRadians(14.0)
+                && angle <= Math.toRadians(15.001)
+                && reverseAngle > Math.toRadians(14.0)
+                && reverseAngle <= Math.toRadians(15.001);
+    }
+
+    private static Vec3 approachDirection(Vec3 current, Vec3 requested, double maximumTurn) {
+        Vec3 from = normalizeDirection(current);
+        Vec3 to = normalizeDirection(requested);
+        double dot = Math.max(-1.0, Math.min(1.0, from.dot(to)));
+        double angle = Math.acos(dot);
+        if (angle <= maximumTurn || angle < 1.0E-7) {
+            return to;
+        }
+
+        Vec3 axis = from.cross(to);
+        if (axis.lengthSqr() < 1.0E-8) {
+            Vec3 reference = Math.abs(from.y) < 0.9
+                    ? new Vec3(0.0, 1.0, 0.0)
+                    : new Vec3(1.0, 0.0, 0.0);
+            axis = from.cross(reference);
+        }
+        axis = axis.normalize();
+        Quaternionf rotation = new Quaternionf().rotationAxis(
+                (float) maximumTurn,
+                (float) axis.x,
+                (float) axis.y,
+                (float) axis.z
+        );
+        Vector3f result = rotation.transform(new Vector3f(
+                (float) from.x,
+                (float) from.y,
+                (float) from.z
+        ));
+        return normalizeDirection(new Vec3(result.x, result.y, result.z));
+    }
+
+    public boolean canPlaceBurrowAnchor(
+            BobbitWormEntity entity,
+            Vec3 anchorPosition,
+            Vec3 tailPosition,
+            double proposedProgress
+    ) {
+        ensureInitialized(entity);
+        Vec3 oldAnchor = positions[4];
+        Vec3 oldTail = positions[5];
+        Vec3 oldPreviousAnchor = previousPositions[4];
+        Vec3 oldPreviousTail = previousPositions[5];
+        boolean oldAnchorState = burrowAnchorInitialized;
+        double oldProgress = entity.burrowAnchorProgressForPreview();
+
+        try {
+            positions[4] = anchorPosition;
+            positions[5] = tailPosition;
+            previousPositions[4] = anchorPosition;
+            previousPositions[5] = tailPosition;
+            burrowAnchorInitialized = true;
+            entity.setBurrowAnchorProgressForPreview(proposedProgress);
+            return WormHitboxRig.isBurrowAnchorClear(entity);
+        } finally {
+            positions[4] = oldAnchor;
+            positions[5] = oldTail;
+            previousPositions[4] = oldPreviousAnchor;
+            previousPositions[5] = oldPreviousTail;
+            burrowAnchorInitialized = oldAnchorState;
+            entity.setBurrowAnchorProgressForPreview(oldProgress);
+        }
+    }
+
+    public boolean isBurrowAnchorActive() {
+        return burrowAnchorInitialized;
+    }
+
+    private static Vec3 quadraticBezier(Vec3 start, Vec3 control, Vec3 end, double amount) {
+        double t = Math.max(0.0, Math.min(1.0, amount));
+        double inverse = 1.0 - t;
+        return start.scale(inverse * inverse)
+                .add(control.scale(2.0 * inverse * t))
+                .add(end.scale(t * t));
+    }
+
+    private static float clampBlend(float value) {
+        return Math.max(0.0F, Math.min(1.0F, value));
+    }
+
+    public static double mandibleTuckAngle(String name, double tuckBlend, double closeBlend) {
+        double side = "jaw_l".equals(name) ? 1.0 : "jaw_r".equals(name) ? -1.0 : 0.0;
+        if (side == 0.0) {
+            return 0.0;
+        }
+        double tuck = clampBlend((float) tuckBlend);
+        double close = clampBlend((float) closeBlend);
+        return side * (Math.toRadians(58.0) * tuck + Math.toRadians(27.0) * close);
+    }
+
+    public static double maxillaTuckAngle(String name, double tuckBlend) {
+        double side = "max_l".equals(name) ? 1.0 : "max_r".equals(name) ? -1.0 : 0.0;
+        return side * Math.toRadians(52.0) * clampBlend((float) tuckBlend);
+    }
+
+    private static double lerp(double start, double end, double amount) {
+        return start + (end - start) * Math.max(0.0, Math.min(1.0, amount));
     }
 
     public void applyContact(BobbitWormEntity entity, int nodeIndex, Vec3 correction) {
@@ -70,6 +646,9 @@ public final class WormMotion {
 
     public void applyContact(BobbitWormEntity entity, int nodeIndex, Vec3 correction, double compliance) {
         int index = Math.max(0, Math.min(NODE_COUNT - 1, nodeIndex));
+        if (burrowAnchorInitialized && (index == 4 || index == 5)) {
+            return;
+        }
         if (correction.lengthSqr() < 1.0E-12) {
             return;
         }
@@ -231,6 +810,7 @@ public final class WormMotion {
                         Math.sin(phase * 0.71 + 0.8) * 0.035
                 );
             }
+            joint.target = target;
             SpringState next = stepSpring(
                     joint.angle,
                     joint.velocity,
@@ -324,6 +904,7 @@ public final class WormMotion {
         private final double stiffness;
         private final double damping;
         private final double maximumAngle;
+        private Vec3 target = Vec3.ZERO;
         private Vec3 angle = Vec3.ZERO;
         private Vec3 velocity = Vec3.ZERO;
 
@@ -353,6 +934,10 @@ public final class WormMotion {
         tag.putDouble("hy", currentHeading.y);
         tag.putDouble("hz", currentHeading.z);
         tag.putFloat("cb", currentCrawlBlend);
+        tag.putFloat("jt", currentJawTuckBlend);
+        tag.putFloat("jc", currentJawCloseBlend);
+        tag.putFloat("mt", currentMaxillaTuckBlend);
+        tag.putBoolean("br", entity.isInBurrow());
         return tag;
     }
 
@@ -362,13 +947,27 @@ public final class WormMotion {
         }
 
         boolean initialSync = lastClientTag == null;
+        float synchronizedBlend = Math.max(0.0F, Math.min(1.0F, tag.getFloat("cb")));
+        boolean synchronizedCrawling = synchronizedBlend > 1.0E-6F;
+        boolean synchronizedBurrowed = tag.getBoolean("br");
+        float synchronizedJawTuck = clampBlend(tag.getFloat("jt"));
+        float synchronizedJawClose = clampBlend(tag.getFloat("jc"));
+        float synchronizedMaxillaTuck = clampBlend(tag.getFloat("mt"));
+        previousJawTuckBlend = initialSync ? synchronizedJawTuck : currentJawTuckBlend;
+        previousJawCloseBlend = initialSync ? synchronizedJawClose : currentJawCloseBlend;
+        previousMaxillaTuckBlend = initialSync ? synchronizedMaxillaTuck : currentMaxillaTuckBlend;
+        currentJawTuckBlend = synchronizedJawTuck;
+        currentJawCloseBlend = synchronizedJawClose;
+        currentMaxillaTuckBlend = synchronizedMaxillaTuck;
         for (int i = 1; i < NODE_COUNT; i++) {
             Vec3 synchronizedOffset = new Vec3(
                     tag.getDouble("x" + i),
                     tag.getDouble("y" + i),
                     tag.getDouble("z" + i)
             );
-            previousOffsets[i] = initialSync ? synchronizedOffset : currentOffsets[i];
+            previousOffsets[i] = initialSync || (!synchronizedCrawling && !synchronizedBurrowed)
+                    ? synchronizedOffset
+                    : currentOffsets[i];
             currentOffsets[i] = synchronizedOffset;
         }
         previousOffsets[0] = Vec3.ZERO;
@@ -382,20 +981,296 @@ public final class WormMotion {
             previousSpringAngles[i] = initialSync ? synchronizedAngle : currentSpringAngles[i];
             currentSpringAngles[i] = synchronizedAngle;
         }
-        Vec3 synchronizedHeading = normalizeDirection(new Vec3(
+        Vec3 synchronizedHeading = directionForMode(new Vec3(
                 tag.getDouble("hx"),
                 tag.getDouble("hy"),
                 tag.getDouble("hz")
-        ));
-        previousHeading = initialSync ? synchronizedHeading : currentHeading;
+        ), synchronizedCrawling || synchronizedBurrowed);
+        previousHeading = initialSync || (!synchronizedCrawling && !synchronizedBurrowed)
+                ? synchronizedHeading
+                : currentHeading;
         currentHeading = synchronizedHeading;
         headingInitialized = true;
-        float synchronizedBlend = Math.max(0.0F, Math.min(1.0F, tag.getFloat("cb")));
-        previousCrawlBlend = initialSync ? synchronizedBlend : currentCrawlBlend;
+        previousCrawlBlend = initialSync || !synchronizedCrawling ? synchronizedBlend : currentCrawlBlend;
         currentCrawlBlend = synchronizedBlend;
         lastClientTag = tag.copy();
     }
 
+    public Vec3 renderHeading(float partialTick) {
+        return smoothDirection(previousHeading, currentHeading, partialTick);
+    }
+
+    static Vec3 tailFirstEntryHead(Vec3 mouth) {
+        return mouth;
+    }
+
+    static Vec3 tailFirstEntryAnchor(Vec3 mouth, int depth) {
+        return mouth.add(0.0, -REST_LENGTH * depth, 0.0);
+    }
+
+    static BurrowAnchorPair interpolateBurrowEntryAnchors(
+            Vec3 initialAnchor,
+            Vec3 initialTail,
+            Vec3 targetAnchor,
+            Vec3 targetTail,
+            double progress
+    ) {
+        double amount = Math.max(0.0, Math.min(1.0, progress));
+        Vec3 initialAxis = normalizeDirection(initialAnchor.subtract(initialTail));
+        Vec3 targetAxis = normalizeDirection(targetAnchor.subtract(targetTail));
+        Vec3 axis = interpolateDirection(initialAxis, targetAxis, amount);
+        Vec3 initialCenter = initialAnchor.add(initialTail).scale(0.5);
+        Vec3 targetCenter = targetAnchor.add(targetTail).scale(0.5);
+        Vec3 center = initialCenter.lerp(targetCenter, amount);
+        Vec3 halfLink = axis.scale(REST_LENGTH * 0.5);
+        return new BurrowAnchorPair(center.add(halfLink), center.subtract(halfLink));
+    }
+
+    private static Vec3 interpolateDirection(Vec3 from, Vec3 to, double progress) {
+        Vec3 start = normalizeDirection(from);
+        Vec3 end = normalizeDirection(to);
+        double dot = Math.max(-1.0, Math.min(1.0, start.dot(end)));
+        if (dot > 0.9995) {
+            return normalizeDirection(start.lerp(end, progress));
+        }
+
+        Vec3 rotationAxis = start.cross(end);
+        double angle;
+        if (rotationAxis.lengthSqr() < 1.0E-8) {
+            Vec3 reference = Math.abs(start.y) < 0.9
+                    ? new Vec3(0.0, 1.0, 0.0)
+                    : new Vec3(1.0, 0.0, 0.0);
+            rotationAxis = normalizeDirection(start.cross(reference));
+            angle = Math.PI * progress;
+        } else {
+            rotationAxis = rotationAxis.normalize();
+            angle = Math.acos(dot) * progress;
+        }
+
+        return normalizeDirection(
+                start.scale(Math.cos(angle))
+                        .add(rotationAxis.cross(start).scale(Math.sin(angle)))
+        );
+    }
+
+    static Vec3[] straightBurrowChain(Vec3 head, Vec3 tail) {
+        Vec3[] chain = new Vec3[NODE_COUNT];
+        for (int i = 0; i < NODE_COUNT; i++) {
+            chain[i] = head.lerp(tail, (double) i / (NODE_COUNT - 1));
+        }
+        return chain;
+    }
+
+    public String compactNodePositions(BobbitWormEntity entity) {
+        ensureInitialized(entity);
+        positions[0] = entity.position();
+        StringBuilder result = new StringBuilder(160);
+        for (int i = 0; i < NODE_COUNT; i++) {
+            if (i > 0) result.append(';');
+            Vec3 position = positions[i];
+            result.append(String.format(
+                    java.util.Locale.ROOT,
+                    "%.3f,%.3f,%.3f",
+                    position.x,
+                    position.y,
+                    position.z
+            ));
+        }
+        return result.toString();
+    }
+
+    public String diagnosticSnapshot(BobbitWormEntity entity) {
+        ensureInitialized(entity);
+        positions[0] = entity.position();
+        StringBuilder result = new StringBuilder(3600);
+        result.append("N=");
+        for (int i = 0; i < NODE_COUNT; i++) {
+            if (i > 0) result.append(';');
+            Vec3 velocity = i == 0 ? entity.getDeltaMovement()
+                    : positions[i].subtract(previousPositions[i]);
+            Vec3 acceleration = diagnosticHistoryInitialized
+                    ? velocity.subtract(diagnosticLastVelocities[i]) : Vec3.ZERO;
+            Vec3 jerk = diagnosticHistoryInitialized
+                    ? acceleration.subtract(diagnosticLastAccelerations[i]) : Vec3.ZERO;
+            result.append(i).append(':')
+                    .append(formatDiagnosticVector(positions[i])).append('@')
+                    .append(formatDiagnosticVector(velocity)).append('^')
+                    .append(formatDiagnosticVector(acceleration)).append('~')
+                    .append(formatDiagnosticVector(jerk));
+            diagnosticLastVelocities[i] = velocity;
+            diagnosticLastAccelerations[i] = acceleration;
+        }
+        diagnosticHistoryInitialized = true;
+
+        result.append(" L=");
+        for (int i = 1; i < NODE_COUNT; i++) {
+            if (i > 1) result.append(';');
+            double length = positions[i].distanceTo(positions[i - 1]);
+            result.append(i - 1).append(':')
+                    .append(number(length)).append('/')
+                    .append(number(length - REST_LENGTH));
+        }
+
+        result.append(" B=");
+        for (int i = 1; i < NODE_COUNT - 1; i++) {
+            if (i > 1) result.append(';');
+            Vec3 incoming = positions[i].subtract(positions[i - 1]);
+            Vec3 outgoing = positions[i + 1].subtract(positions[i]);
+            double angle = incoming.lengthSqr() < 1.0E-10 || outgoing.lengthSqr() < 1.0E-10
+                    ? 0.0
+                    : Math.toDegrees(Math.acos(clampDiagnostic(
+                            incoming.normalize().dot(outgoing.normalize()), -1.0, 1.0)));
+            result.append(i).append(':').append(number(angle));
+        }
+
+        result.append(" H=").append(formatDiagnosticVector(previousHeading))
+                .append('>').append(formatDiagnosticVector(currentHeading)).append(" HQ=");
+        appendDiagnosticQuaternion(result, headRotation(entity, 1.0F));
+
+        String[] bones = {"head", "seg_02", "seg_03", "seg_4", "seg_05", "seg_06", "tail"};
+        result.append(" S=");
+        for (int i = 0; i < bones.length; i++) {
+            if (i > 0) result.append(';');
+            SegmentPose pose = poseForBone(entity, bones[i], 1.0F);
+            result.append(bones[i]).append('@')
+                    .append(formatDiagnosticVector(pose.start())).append('>')
+                    .append(formatDiagnosticVector(pose.end())).append(':');
+            appendDiagnosticQuaternion(result, pose.rotation());
+        }
+
+        result.append(" J=");
+        for (int i = 0; i < SPRING_JOINT_COUNT; i++) {
+            if (i > 0) result.append(';');
+            SpringJoint joint = springJoints[i];
+            result.append(i).append(':')
+                    .append(formatDiagnosticVector(joint.target)).append('/')
+                    .append(formatDiagnosticVector(joint.angle)).append('@')
+                    .append(formatDiagnosticVector(joint.velocity));
+        }
+
+        String[] attachments = {
+                "feel_1_mid", "feel_1_tip", "feel_2_mid", "feel_2_tip",
+                "feel_3_mid", "feel_3_tip", "tail_tip",
+                "jaw_l", "jaw_r", "max_l", "max_r"
+        };
+        result.append(" A=");
+        for (int i = 0; i < attachments.length; i++) {
+            if (i > 0) result.append(';');
+            result.append(attachments[i]).append(':')
+                    .append(formatDiagnosticVector(appendageRotation(attachments[i], entity, 1.0F)));
+        }
+
+        result.append(" M=").append(number(currentCrawlBlend)).append(',')
+                .append(number(currentJawTuckBlend)).append(',')
+                .append(number(currentJawCloseBlend)).append(',')
+                .append(number(currentMaxillaTuckBlend));
+        return result.toString();
+    }
+
+    public boolean shouldLogRenderTick(int tick) {
+        if (lastDiagnosticRenderTick == tick) return false;
+        lastDiagnosticRenderTick = tick;
+        return true;
+    }
+
+    public String renderDiagnosticSnapshot(BobbitWormEntity entity, float partialTick) {
+        StringBuilder result = new StringBuilder(3600);
+        Vec3 renderPosition = entity.getPosition(partialTick);
+        Quaternionf head = headRotation(entity, partialTick);
+        Quaternionf inverseHead = new Quaternionf(head).conjugate();
+        Vec3 bodyOrigin = renderPosition.add(rotate(new Vec3(0.0, -55.5 / 16.0, 0.0), head));
+        result.append("partial=").append(number(partialTick))
+                .append(" pos=").append(formatDiagnosticVector(renderPosition))
+                .append(" body=").append(formatDiagnosticVector(bodyOrigin)).append(" headQ=");
+        appendDiagnosticQuaternion(result, head);
+
+        result.append(" N=");
+        for (int i = 0; i < NODE_COUNT; i++) {
+            if (i > 0) result.append(';');
+            Vec3 node = nodePosition(entity, i, partialTick);
+            result.append(i).append(':').append(formatDiagnosticVector(node))
+                    .append('@').append(formatDiagnosticVector(node.subtract(renderPosition)));
+        }
+
+        String[] bones = {"head", "seg_02", "seg_03", "seg_4", "seg_05", "seg_06", "tail"};
+        result.append(" B=");
+        for (int i = 0; i < bones.length; i++) {
+            if (i > 0) result.append(';');
+            SegmentPose pose = poseForBone(entity, bones[i], partialTick);
+            Vec3 localOffset = rotate(pose.start().subtract(bodyOrigin), inverseHead).scale(16.0);
+            Quaternionf localRotation = new Quaternionf(inverseHead).mul(pose.rotation());
+            result.append(bones[i]).append('@')
+                    .append(formatDiagnosticVector(pose.start())).append('>')
+                    .append(formatDiagnosticVector(pose.end())).append("|o=")
+                    .append(formatDiagnosticVector(localOffset)).append("|w=");
+            appendDiagnosticQuaternion(result, pose.rotation());
+            result.append("|l=");
+            appendDiagnosticQuaternion(result, localRotation);
+        }
+
+        result.append(" J=");
+        for (int i = 0; i < SPRING_JOINT_COUNT; i++) {
+            if (i > 0) result.append(';');
+            Vec3 rendered = previousSpringAngles[i].lerp(currentSpringAngles[i], partialTick);
+            result.append(i).append(':')
+                    .append(formatDiagnosticVector(previousSpringAngles[i])).append('>')
+                    .append(formatDiagnosticVector(currentSpringAngles[i])).append('@')
+                    .append(formatDiagnosticVector(rendered));
+        }
+
+        String[] attachments = {
+                "feel_1_mid", "feel_1_tip", "feel_2_mid", "feel_2_tip",
+                "feel_3_mid", "feel_3_tip", "tail_tip",
+                "jaw_l", "jaw_r", "max_l", "max_r"
+        };
+        result.append(" A=");
+        for (int i = 0; i < attachments.length; i++) {
+            if (i > 0) result.append(';');
+            result.append(attachments[i]).append(':')
+                    .append(formatDiagnosticVector(appendageRotation(attachments[i], entity, partialTick)));
+        }
+
+        result.append(" HD=").append(formatDiagnosticVector(previousHeading))
+                .append('>').append(formatDiagnosticVector(currentHeading))
+                .append(" blend=").append(number(previousCrawlBlend))
+                .append('>').append(number(currentCrawlBlend));
+        return result.toString();
+    }
+
+    static String diagnosticNodeSnapshot(Vec3[] positions, Vec3[] previousPositions) {
+        StringBuilder nodes = new StringBuilder();
+        StringBuilder links = new StringBuilder();
+        for (int i = 0; i < positions.length; i++) {
+            if (i > 0) {
+                nodes.append(';');
+                links.append(';');
+                Vec3 link = positions[i].subtract(positions[i - 1]);
+                links.append(i - 1).append(':').append(number(link.length()))
+                        .append('/').append(number(link.length() - REST_LENGTH));
+            }
+            nodes.append(i).append(':').append(formatDiagnosticVector(positions[i]))
+                    .append('@').append(formatDiagnosticVector(positions[i].subtract(previousPositions[i])));
+        }
+        return "nodes=[pos@velocity " + nodes + "] links=[length/error " + links + "]";
+    }
+
+    private static double clampDiagnostic(double value, double minimum, double maximum) {
+        return Math.max(minimum, Math.min(maximum, value));
+    }
+
+    private static String number(double value) {
+        return String.format(java.util.Locale.ROOT, "%.4f", value);
+    }
+
+    private static void appendDiagnosticQuaternion(StringBuilder output, Quaternionf value) {
+        output.append(String.format(java.util.Locale.ROOT, "%.5f,%.5f,%.5f,%.5f",
+                value.x, value.y, value.z, value.w));
+    }
+
+    private static String formatDiagnosticVector(Vec3 value) {
+        return String.format(java.util.Locale.ROOT, "%.3f,%.3f,%.3f",
+                value.x, value.y, value.z);
+    }
     public Vec3 nodePosition(BobbitWormEntity entity, int index, float partialTick) {
         int safeIndex = Math.max(0, Math.min(NODE_COUNT - 1, index));
         if (!entity.level().isClientSide) {
@@ -416,7 +1291,7 @@ public final class WormMotion {
         }
 
         Vec3 head = entity.position();
-        Vec3 forward = normalizeDirection(entity.getLookAngle());
+        Vec3 forward = directionForMode(entity.getLookAngle(), entity.isCrawling());
         previousHeading = forward;
         currentHeading = forward;
         headingInitialized = true;
@@ -439,10 +1314,10 @@ public final class WormMotion {
         Vec3 direction = entity.level().isClientSide
                 ? smoothDirection(previousHeading, currentHeading, partialTick)
                 : currentHeading;
-        float blend = entity.level().isClientSide
-                ? previousCrawlBlend + (currentCrawlBlend - previousCrawlBlend) * partialTick
-                : currentCrawlBlend;
-        return bellyUpRotation(direction, blend);
+        Quaternionf rotation = rotationFromForward(direction);
+        Vec3 nextLink = nodePosition(entity, 0, partialTick)
+                .subtract(nodePosition(entity, 1, partialTick));
+        return applyTurnBank(rotation, direction, turnBankRadians(direction, nextLink));
     }
 
     public Vec3 avoidSelfHeading(BobbitWormEntity entity, Vec3 requestedDirection) {
@@ -510,7 +1385,7 @@ public final class WormMotion {
         if (headingInitialized) {
             return;
         }
-        Vec3 direction = normalizeDirection(entity.getLookAngle());
+        Vec3 direction = directionForMode(entity.getLookAngle(), entity.isCrawling());
         previousHeading = direction;
         currentHeading = direction;
         headingInitialized = true;
@@ -548,10 +1423,16 @@ public final class WormMotion {
                 ? direction.scale(-1.0).normalize()
                 : currentHeading;
         Quaternionf rotation = rotationFromForward(forward);
-        float blend = entity.level().isClientSide
-                ? previousCrawlBlend + (currentCrawlBlend - previousCrawlBlend) * partialTick
-                : currentCrawlBlend;
-        rotation = rollDorsalSideUp(rotation, forward, blend);
+        Vec3 incoming = index == 0
+                ? currentHeading
+                : nodePosition(entity, index - 1, partialTick).subtract(start);
+        rotation = applyTurnBank(rotation, forward, turnBankRadians(incoming, forward));
+        if (index == 4) {
+            double braceAngle = Math.toRadians(37.5) * entity.burrowAttackAnchorBlend();
+            if (braceAngle > 1.0E-5) {
+                rotation.mul(new Quaternionf().rotationX((float) braceAngle));
+            }
+        }
         return new SegmentPose(start, end, rotation);
     }
 
@@ -626,107 +1507,118 @@ public final class WormMotion {
                     : springJoints[6].angle;
         }
 
-        double tick = entity.tickCount + partialTick;
-        double phase = (entity.getUUID().getLeastSignificantBits() & 0xFFFFL) * 0.00011;
-        double speed = entity.getDeltaMovement().length();
-        double a;
-        double b;
+        double jawTuck = entity.level().isClientSide
+                ? lerp(previousJawTuckBlend, currentJawTuckBlend, partialTick)
+                : currentJawTuckBlend;
+        double jawClose = entity.level().isClientSide
+                ? lerp(previousJawCloseBlend, currentJawCloseBlend, partialTick)
+                : currentJawCloseBlend;
+        double maxillaTuck = entity.level().isClientSide
+                ? lerp(previousMaxillaTuckBlend, currentMaxillaTuckBlend, partialTick)
+                : currentMaxillaTuckBlend;
 
-        switch (name) {
-            case "jaw_l" -> {
-                a = smoothNoise(tick * 0.016 + phase + 43.2) * 1.4;
-                b = 0.0;
-            }
-            case "jaw_r" -> {
-                a = smoothNoise(tick * 0.016 + phase + 51.8) * 1.4;
-                b = 0.0;
-            }
-            default -> {
-                a = 0.0;
-                b = 0.0;
-            }
+        if ("jaw_l".equals(name) || "jaw_r".equals(name)) {
+            return new Vec3(
+                    mandibleTuckAngle(name, jawTuck, jawClose),
+                    0.0,
+                    0.0
+            );
+        }
+        if ("max_l".equals(name) || "max_r".equals(name)) {
+            return new Vec3(maxillaTuckAngle(name, maxillaTuck), 0.0, 0.0);
         }
 
-        double activity = Math.min(1.0, speed * 4.0);
-        return new Vec3(
-                Math.toRadians(a * (0.7 + activity * 0.3)),
-                Math.toRadians(b * (0.7 + activity * 0.3)),
-                0.0
+        return Vec3.ZERO;
+    }
+
+    public static double turnBankRadians(Vec3 incoming, Vec3 outgoing) {
+        Vec3 first = horizontalDirection(incoming);
+        Vec3 second = horizontalDirection(outgoing);
+        double dot = Math.max(-1.0, Math.min(1.0, first.dot(second)));
+        double signedTurn = Math.atan2(
+                first.z * second.x - first.x * second.z,
+                dot
         );
+        double bank = -signedTurn * TURN_BANK_GAIN;
+        return Math.max(-MAX_TURN_BANK_ANGLE, Math.min(MAX_TURN_BANK_ANGLE, bank));
     }
 
-    public static Quaternionf bellyUpRotation(Vec3 forward, double blend) {
-        return rollDorsalSideUp(rotationFromForward(forward), forward, blend);
+    public static double maximumTurnBankRadians() {
+        return MAX_TURN_BANK_ANGLE;
     }
 
-    public static Vec3 dorsalDirection(Vec3 forward, double blend) {
-        return rotate(new Vec3(0.84654718, 0.00000000, 0.53231370), bellyUpRotation(forward, blend));
+    static Vec3 directionForMode(Vec3 direction, boolean crawling) {
+        return crawling ? normalizeDirection(direction) : horizontalDirection(direction);
     }
 
-    private static Quaternionf rollDorsalSideUp(
+    private static Vec3 horizontalDirection(Vec3 value) {
+        Vec3 horizontal = new Vec3(value.x, 0.0, value.z);
+        return horizontal.lengthSqr() < 1.0E-8
+                ? new Vec3(0.0, 0.0, -1.0)
+                : horizontal.normalize();
+    }
+
+    private static Quaternionf applyTurnBank(
             Quaternionf baseRotation,
             Vec3 forward,
-            double blend
+            double bankRadians
     ) {
-        double amount = Math.max(0.0, Math.min(1.0, blend));
+        if (!Double.isFinite(bankRadians) || Math.abs(bankRadians) < 1.0E-6) {
+            return new Quaternionf(baseRotation);
+        }
         Vec3 axis = normalizeDirection(forward);
-        Vec3 projectedUp = new Vec3(0.0, 1.0, 0.0)
-                .subtract(axis.scale(axis.y));
-        if (amount <= 1.0E-6 || projectedUp.lengthSqr() < 1.0E-6) {
-            return new Quaternionf(baseRotation);
-        }
-
-        projectedUp = projectedUp.normalize();
-        Vec3 dorsal = rotate(new Vec3(0.84654718, 0.00000000, 0.53231370), baseRotation);
-        dorsal = dorsal.subtract(axis.scale(dorsal.dot(axis)));
-        if (dorsal.lengthSqr() < 1.0E-8) {
-            return new Quaternionf(baseRotation);
-        }
-        dorsal = dorsal.normalize();
-
-        double dot = Math.max(-1.0, Math.min(1.0, dorsal.dot(projectedUp)));
-        double angle = Math.atan2(axis.dot(dorsal.cross(projectedUp)), dot);
-        Quaternionf roll = new Quaternionf().rotationAxis(
-                (float) (angle * amount),
+        Quaternionf bank = new Quaternionf().rotationAxis(
+                (float) bankRadians,
                 (float) axis.x,
                 (float) axis.y,
                 (float) axis.z
         );
-        return roll.mul(new Quaternionf(baseRotation));
+        return bank.mul(new Quaternionf(baseRotation));
+    }
+
+    public static Quaternionf bellyUpRotation(Vec3 forward, double blend) {
+        return rotationFromForward(forward);
+    }
+
+    public static Vec3 dorsalDirection(Vec3 forward, double blend) {
+        return rotate(MODEL_DORSAL_AXIS, bellyUpRotation(forward, blend));
     }
 
     public static Quaternionf rotationFromForward(Vec3 forward) {
-        Vec3 safe = forward.lengthSqr() < 1.0E-8
-                ? new Vec3(0.0, 0.0, -1.0)
-                : forward.normalize();
-        Quaternionf base = new Quaternionf().rotationTo(
+        Vec3 safe = normalizeDirection(forward);
+        Quaternionf alignment = new Quaternionf().rotationTo(
                 new Vector3f(0.0F, 1.0F, 0.0F),
                 new Vector3f((float) safe.x, (float) safe.y, (float) safe.z)
         );
 
-        Vec3 referenceUp = Math.abs(safe.y) > 0.92
-                ? new Vec3(0.0, 0.0, 1.0)
-                : new Vec3(0.0, 1.0, 0.0);
-        Vec3 desiredSide = safe.cross(referenceUp);
-        if (desiredSide.lengthSqr() < 1.0E-8) {
-            desiredSide = safe.cross(new Vec3(1.0, 0.0, 0.0));
+        Vec3 desiredUp = new Vec3(0.0, 1.0, 0.0)
+                .subtract(safe.scale(safe.y));
+        if (desiredUp.lengthSqr() < 1.0E-8) {
+            Vec3 fallback = Math.abs(safe.z) < 0.9
+                    ? new Vec3(0.0, 0.0, 1.0)
+                    : new Vec3(1.0, 0.0, 0.0);
+            desiredUp = fallback.subtract(safe.scale(fallback.dot(safe)));
         }
-        desiredSide = desiredSide.normalize();
+        desiredUp = desiredUp.normalize();
 
-        Vec3 modelDorsalAxis = new Vec3(0.84654718, 0.0, 0.53231370);
-        Vec3 currentDorsal = rotate(modelDorsalAxis, base);
-        currentDorsal = currentDorsal.subtract(safe.scale(currentDorsal.dot(safe))).normalize();
-        double sideAngle = Math.atan2(
-                safe.dot(currentDorsal.cross(desiredSide)),
-                Math.max(-1.0, Math.min(1.0, currentDorsal.dot(desiredSide)))
+        Vec3 currentUp = rotate(MODEL_DORSAL_AXIS, alignment);
+        currentUp = currentUp.subtract(safe.scale(currentUp.dot(safe)));
+        if (currentUp.lengthSqr() < 1.0E-8) {
+            return alignment;
+        }
+        currentUp = currentUp.normalize();
+
+        double twistAngle = Math.atan2(
+                safe.dot(currentUp.cross(desiredUp)),
+                Math.max(-1.0, Math.min(1.0, currentUp.dot(desiredUp)))
         );
-        Quaternionf rollCorrection = new Quaternionf().rotationAxis(
-                (float) sideAngle,
+        Quaternionf twist = new Quaternionf().rotationAxis(
+                (float) twistAngle,
                 (float) safe.x,
                 (float) safe.y,
                 (float) safe.z
         );
-        return rollCorrection.mul(base);
+        return twist.mul(alignment);
     }
 
     public static double smoothNoise(double value) {

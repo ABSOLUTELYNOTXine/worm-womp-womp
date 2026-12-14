@@ -106,36 +106,22 @@ public final class ChunkAwareCourse {
     ) {
         Vec3 forward = horizontal(currentHeading);
         int direction = preferredDirection < 0 ? -1 : 1;
-        long chunkSalt = ((long) chunkCoordinate(position.x) << 32)
-                ^ (chunkCoordinate(position.z) & 0xFFFFFFFFL);
-        long regionalSeed = entitySeed ^ chunkSalt;
+        List<Plan> plans = new ArrayList<>(5);
+        plans.add(new Plan(position.add(forward.scale(28.0)), forward, 0, 0.0, 28.0));
+
         double bias = Math.max(-7.0, Math.min(7.0, turnBiasDegrees));
-        double primaryAngle = Math.max(18.2, Math.min(22.5,
-                18.2
-                        + sample(regionalSeed, routeSequence, 0xB7E151628AED2A6BL) * 4.3
-                        + bias * 0.12
-        ));
         double boundedRadiusScale = Math.max(0.88, Math.min(1.14, radiusScale));
-        double baseRadius = Math.max(50.0, Math.min(56.0,
-                (50.0 + sample(regionalSeed, routeSequence, 0xC6EF372FE94F82BEL) * 6.0)
-                        * boundedRadiusScale
-        ));
+        double baseRadius = Math.max(25.0, Math.min(29.0, 27.0 * boundedRadiusScale));
         double[] angles = {
-                primaryAngle,
-                Math.min(30.0, primaryAngle + 4.0),
-                Math.min(30.0, primaryAngle + 8.0),
-                primaryAngle,
-                Math.min(30.0, primaryAngle + 4.0),
-                Math.min(30.0, primaryAngle + 8.0)
+                Math.max(10.0, Math.min(14.0, 12.0 + bias * 0.15)),
+                20.0,
+                Math.max(10.0, Math.min(14.0, 12.0 + bias * 0.15)),
+                20.0
         };
-        int[] directions = {
-                direction, direction, direction,
-                -direction, -direction, -direction
-        };
-        double[] radiusOffsets = {0.0, -2.0, -4.0, 0.0, -2.0, -4.0};
-        List<Plan> plans = new ArrayList<>(angles.length);
+        int[] directions = {direction, direction, -direction, -direction};
+        double[] radiusOffsets = {0.0, -1.5, 0.0, -1.5};
         for (int i = 0; i < angles.length; i++) {
-            double radius = Math.max(46.0, Math.min(56.0, baseRadius + radiusOffsets[i]));
+            double radius = Math.max(24.0, Math.min(29.0, baseRadius + radiusOffsets[i]));
             plans.add(createPlan(position, forward, directions[i], angles[i], radius));
         }
         return List.copyOf(plans);

@@ -28,6 +28,7 @@ public final class WormHitboxRig {
     };
     private static final double CONTACT_EPSILON = 0.002;
     private static final double MAX_BLOCK_CORRECTION = 0.35;
+    private static final double BURROW_BODY_COLLISION_SCALE = 0.68;
 
     private WormHitboxRig() {
     }
@@ -55,8 +56,8 @@ public final class WormHitboxRig {
         if (GROUPS.size() != BODY_SECTIONS.size()) {
             throw new IllegalStateException("Expected seven model-derived hitbox groups");
         }
-        if (interactionPartCount() != 45 || physicalPartCount() != 45) {
-            throw new IllegalStateException("Expected one oriented hitbox for each of the 45 model cubes");
+        if (interactionPartCount() != 45 || physicalPartCount() != 45 || shellPartCount() != 6) {
+            throw new IllegalStateException("Expected 45 model hitboxes, including all six articulated shell colliders");
         }
         if (WormMotion.springJointCount() != 7) {
             throw new IllegalStateException("Expected six feeler joints and one flexible tail-tip joint");
@@ -78,6 +79,88 @@ public final class WormHitboxRig {
                     || (!group.name().equals("head") && WormMotion.linkIndexForBone(group.name()) < 0)) {
                 throw new IllegalStateException("Missing shared SegmentPose mapping for " + group.name());
             }
+            validateDamageClassification(group.name(), group.bone());
+        }
+        if (classifyDamage("head", "head", "shell") != DamageClass.SHELL
+                || classifyDamage("seg_03", "seg_03", "shell") != DamageClass.SHELL
+                || classifyDamage("tail", "tail", "base") != DamageClass.DETAIL
+                || classifyDamage("head", "jaw_l", "tip") != DamageClass.IMMUNE
+                || classifyDamage("head", "max_r", "max_tip") != DamageClass.IMMUNE) {
+            throw new IllegalStateException("Per-part damage routing does not match the documented shell, detail and protected jaw classes");
+        }
+    }
+
+    private static void validateDamageClassification(String segment, WormGeometry.Bone bone) {
+        for (WormGeometry.Cube cube : bone.cubes()) {
+            classifyDamage(segment, bone.name(), cube.name());
+        }
+        for (WormGeometry.Bone child : bone.children()) {
+            validateDamageClassification(segment, child);
+        }
+    }
+
+    public static DamageClass classifyDamage(String segment, String attachment, String part) {
+        if ("jaw_l".equals(attachment) || "jaw_r".equals(attachment)
+                || "max_l".equals(attachment) || "max_r".equals(attachment)) {
+            return DamageClass.IMMUNE;
+        }
+        if ("shell".equals(part)) {
+            return "tail".equals(segment) ? DamageClass.DETAIL : DamageClass.SHELL;
+        }
+        return switch (part) {
+            case "collar", "rail_l", "rail_r", "arm_a", "arm_b", "tip",
+                    "root", "inner", "max_root", "max_tip", "base", "mid", "neck" ->
+                    DamageClass.DETAIL;
+            default -> throw new IllegalStateException(
+                    "No explicit per-part damage classification for " + segment + "/" + attachment + "/" + part
+            );
+        };
+    }
+
+    public static void validateExternalRepulsionMath() {
+        WorldHitbox oriented = new WorldHitbox(
+                "seg_03", 2, 1, 0, "shell", "seg_03",
+                PartKind.BODY, Vec3.ZERO, VolumeType.PHYSICAL,
+                Vec3.ZERO, new Vec3(0.85, 0.40, 0.25),
+                new Quaternionf().rotationY((float) Math.toRadians(38.0))
+        );
+        AABB mobHitbox = new AABB(0.58, -0.16, -0.15, 0.94, 0.16, 0.15);
+        Optional<ExternalRepulsion> contact =
+                calculateExternalRepulsion(List.of(oriented), mobHitbox);
+        Optional<ExternalRepulsion> separated =
+                calculateExternalRepulsion(List.of(oriented), new AABB(3.0, 0.0, 0.0, 3.5, 0.5, 0.5));
+
+        if (contact.isEmpty()
+                || contact.get().contactCount() != 1
+                || contact.get().deepestPenetration() <= 0.0
+                || contact.get().vector().lengthSqr() <= 1.0E-8
+                || contact.get().vector().x <= 0.0
+                || contact.get().vector().length() > 0.401
+                || separated.isPresent()) {
+            throw new IllegalStateException(
+                    "External mob repulsion must use the exact OBB contact normal and remain empty outside the model hitboxes"
+            );
+        }
+
+        WorldHitbox detail = new WorldHitbox(
+                "seg_03", 2, 1, 1, "rail_l", "seg_03",
+                PartKind.DETAIL, new Vec3(0.1, 0.1, 0.1), VolumeType.PHYSICAL,
+                Vec3.ZERO, new Vec3(0.85, 0.40, 0.25), new Quaternionf()
+        );
+        Optional<ExternalRepulsion> shellOnly = calculateShellRepulsion(
+                List.of(oriented, detail), mobHitbox
+        );
+        Optional<ExternalRepulsion> detailOnly = calculateShellRepulsion(
+                List.of(detail), mobHitbox
+        );
+        if (shellOnly.isEmpty()
+                || shellOnly.get().contactCount() != 1
+                || shellOnly.get().vector().x <= 0.0
+                || detailOnly.isPresent()
+                || shellPartCount() != 6) {
+            throw new IllegalStateException(
+                    "All six named shell OBBs must form the dedicated external collision surface"
+            );
         }
     }
 
@@ -127,12 +210,26 @@ public final class WormHitboxRig {
                 PartKind.FLEXIBLE, new Vec3(0.7, 0.7, 0.7), VolumeType.PHYSICAL,
                 Vec3.ZERO, new Vec3(0.5, 0.5, 0.5), new Quaternionf()
         );
+        WorldHitbox detailOnAnotherSection = new WorldHitbox(
+                "tail", 6, 5, 7, "rail_l", "tail",
+                PartKind.DETAIL, new Vec3(0.1, 0.1, 0.1), VolumeType.PHYSICAL,
+                new Vec3(2.0, 0.0, 0.0), new Vec3(0.4, 0.4, 0.4), new Quaternionf()
+        );
+        WorldHitbox detailOnSameSection = new WorldHitbox(
+                "head", 0, 0, 8, "rail_l", "head",
+                PartKind.DETAIL, new Vec3(0.1, 0.1, 0.1), VolumeType.PHYSICAL,
+                new Vec3(2.0, 0.0, 0.0), new Vec3(0.4, 0.4, 0.4), new Quaternionf()
+        );
         if (shouldSkipSelfPair(first, adjacentBody)
                 || shouldSkipSelfPair(feelerMid, otherFeeler)
                 || !shouldSkipSelfPair(feelerMid, feelerTip)
                 || shouldSkipSelfPair(feelerMid, first)
-                || shouldSkipSelfPair(feelerMid, overlapping)) {
-            throw new IllegalStateException("Self-collision joint exclusions or flexible-part collision rules are invalid");
+                || shouldSkipSelfPair(feelerMid, overlapping)
+                || shouldSkipSelfPair(first, detailOnAnotherSection)
+                || !shouldSkipSelfPair(first, detailOnSameSection)) {
+            throw new IllegalStateException(
+                    "Shell OBBs must repel hitboxes on other articulated sections without fighting their own attached geometry"
+            );
         }
     }
 
@@ -148,12 +245,72 @@ public final class WormHitboxRig {
         return interactionPartCount();
     }
 
+    public static int shellPartCount() {
+        return GROUPS.stream().mapToInt(group -> countCubesNamed(group.bone(), "shell")).sum();
+    }
+
     public static List<WorldHitbox> transform(BobbitWormEntity entity, float partialTick) {
         return transform(entity, partialTick, VolumeType.INTERACTION);
     }
 
     public static List<WorldHitbox> transformPhysical(BobbitWormEntity entity, float partialTick) {
         return transform(entity, partialTick, VolumeType.PHYSICAL);
+    }
+
+    private static boolean isJawHitbox(WorldHitbox hitbox) {
+        return "jaw_l".equals(hitbox.attachment()) || "jaw_r".equals(hitbox.attachment());
+    }
+
+    static boolean jawHitboxTouches(WorldHitbox hitbox, AABB targetBounds) {
+        return isJawHitbox(hitbox)
+                && hitbox.bounds().intersects(targetBounds)
+                && hitbox.penetration(targetBounds).isPresent();
+    }
+
+    public static void validateJawContactMath() {
+        WorldHitbox jaw = new WorldHitbox(
+                "head", 0, 0, 0, "tip", "jaw_l",
+                PartKind.DETAIL, Vec3.ZERO, VolumeType.PHYSICAL,
+                Vec3.ZERO, new Vec3(0.30, 0.20, 0.40), new Quaternionf()
+        );
+        AABB touching = new AABB(-0.12, -0.12, 0.25, 0.12, 0.12, 0.55);
+        AABB separated = new AABB(1.0, -0.12, 0.25, 1.25, 0.12, 0.55);
+        WorldHitbox shell = new WorldHitbox(
+                "head", 0, 1, 1, "shell", "head",
+                PartKind.BODY, Vec3.ZERO, VolumeType.PHYSICAL,
+                Vec3.ZERO, new Vec3(0.30, 0.20, 0.40), new Quaternionf()
+        );
+        if (!jawHitboxTouches(jaw, touching)
+                || jawHitboxTouches(jaw, separated)
+                || jawHitboxTouches(shell, touching)) {
+            throw new IllegalStateException("Burrow capture must use actual jaw OBB contact, not an estimated point");
+        }
+    }
+
+    public static Vec3 jawCenter(BobbitWormEntity entity, float partialTick) {
+        Vec3 center = Vec3.ZERO;
+        int count = 0;
+        for (WorldHitbox hitbox : transformPhysical(entity, partialTick)) {
+            if (!isJawHitbox(hitbox)) {
+                continue;
+            }
+            center = center.add(hitbox.center());
+            count++;
+        }
+        return count == 0 ? entity.position() : center.scale(1.0 / count);
+    }
+
+    public static boolean jawsTouching(BobbitWormEntity entity, AABB targetBounds) {
+        for (WorldHitbox hitbox : transformPhysical(entity, 1.0F)) {
+            if (!"jaw_l".equals(hitbox.attachment()) && !"jaw_r".equals(hitbox.attachment())) {
+                continue;
+            }
+            if (hitbox.bounds().intersects(targetBounds)
+                    && hitbox.penetration(targetBounds).isPresent()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static List<WorldHitbox> transform(
@@ -185,6 +342,57 @@ public final class WormHitboxRig {
         return new CollisionSnapshot(hitboxes, bounds, entity.tickCount);
     }
 
+    public static String diagnosticSnapshot(BobbitWormEntity entity, float partialTick) {
+        List<WorldHitbox> interaction = transform(entity, partialTick);
+        List<WorldHitbox> physical = transformPhysical(entity, partialTick);
+        StringBuilder result = new StringBuilder(physical.size() * 230);
+        result.append("count=").append(interaction.size()).append('/').append(physical.size())
+                .append(" parts=");
+        int count = Math.min(interaction.size(), physical.size());
+        for (int i = 0; i < count; i++) {
+            if (i > 0) result.append(';');
+            WorldHitbox iBox = interaction.get(i);
+            WorldHitbox pBox = physical.get(i);
+            result.append(pBox.partIndex()).append(':')
+                    .append(pBox.segmentIndex()).append('/')
+                    .append(pBox.contactNode()).append('/')
+                    .append(pBox.segment()).append('/')
+                    .append(pBox.attachment()).append('/')
+                    .append(pBox.part()).append('/')
+                    .append(pBox.kind()).append('/')
+                    .append(pBox.damageClass())
+                    .append("|I=");
+            appendDiagnosticVector(result, iBox.center());
+            result.append('~');
+            appendDiagnosticVector(result, iBox.halfExtents());
+            result.append("|P=");
+            appendDiagnosticVector(result, pBox.center());
+            result.append('~');
+            appendDiagnosticVector(result, pBox.halfExtents());
+            result.append("|X=");
+            appendDiagnosticVector(result, pBox.axis(0));
+            result.append('/');
+            appendDiagnosticVector(result, pBox.axis(1));
+            result.append('/');
+            appendDiagnosticVector(result, pBox.axis(2));
+            result.append("|C=");
+            appendDiagnosticVector(result, pBox.compliance());
+            result.append("|A=");
+            appendDiagnosticBounds(result, pBox.bounds());
+        }
+        return result.toString();
+    }
+
+    private static void appendDiagnosticVector(StringBuilder result, Vec3 value) {
+        result.append(String.format(java.util.Locale.ROOT, "%.3f,%.3f,%.3f",
+                value.x, value.y, value.z));
+    }
+
+    private static void appendDiagnosticBounds(StringBuilder result, AABB bounds) {
+        result.append(String.format(java.util.Locale.ROOT, "%.3f,%.3f,%.3f,%.3f,%.3f,%.3f",
+                bounds.minX, bounds.minY, bounds.minZ, bounds.maxX, bounds.maxY, bounds.maxZ));
+    }
+
     public static boolean intersects(BobbitWormEntity entity, AABB targetBounds, float partialTick) {
         for (WorldHitbox hitbox : transform(entity, partialTick)) {
             if (hitbox.bounds().intersects(targetBounds) && hitbox.penetration(targetBounds).isPresent()) {
@@ -194,6 +402,65 @@ public final class WormHitboxRig {
         return false;
     }
 
+    public static Optional<ExternalRepulsion> calculateExternalRepulsion(
+            List<WorldHitbox> hitboxes,
+            AABB targetBounds
+    ) {
+        Vec3 accumulated = Vec3.ZERO;
+        Vec3 strongestNormal = Vec3.ZERO;
+        double totalWeight = 0.0;
+        double deepestPenetration = 0.0;
+        int contactCount = 0;
+
+        for (WorldHitbox hitbox : hitboxes) {
+            if (!hitbox.bounds().intersects(targetBounds)) {
+                continue;
+            }
+            Optional<Penetration> penetration = hitbox.penetration(targetBounds);
+            if (penetration.isEmpty()) {
+                continue;
+            }
+
+            Penetration contact = penetration.get();
+            double weight = Math.min(0.65, contact.depth());
+            accumulated = accumulated.add(contact.normal().scale(weight));
+            totalWeight += weight;
+            contactCount++;
+            if (contact.depth() > deepestPenetration) {
+                deepestPenetration = contact.depth();
+                strongestNormal = contact.normal();
+            }
+        }
+
+        if (contactCount == 0) {
+            return Optional.empty();
+        }
+
+        Vec3 direction = accumulated.lengthSqr() > 1.0E-8
+                ? accumulated.normalize()
+                : strongestNormal;
+        double averageWeight = totalWeight / contactCount;
+        double strength = Math.min(
+                0.40,
+                deepestPenetration * 0.70 + averageWeight * 0.30 + CONTACT_EPSILON
+        );
+        return Optional.of(new ExternalRepulsion(
+                direction.scale(strength),
+                contactCount,
+                deepestPenetration
+        ));
+    }
+
+    public static Optional<ExternalRepulsion> calculateShellRepulsion(
+            List<WorldHitbox> hitboxes,
+            AABB targetBounds
+    ) {
+        List<WorldHitbox> shellHitboxes = hitboxes.stream()
+                .filter(WorldHitbox::isShellCollider)
+                .toList();
+        return calculateExternalRepulsion(shellHitboxes, targetBounds);
+    }
+
     public static Optional<RayHit> raycastInteraction(
             BobbitWormEntity entity,
             Vec3 origin,
@@ -201,12 +468,21 @@ public final class WormHitboxRig {
             double maxDistance,
             float partialTick
     ) {
+        return raycastHitboxes(transform(entity, partialTick), origin, direction, maxDistance);
+    }
+
+    private static Optional<RayHit> raycastHitboxes(
+            List<WorldHitbox> hitboxes,
+            Vec3 origin,
+            Vec3 direction,
+            double maxDistance
+    ) {
         if (direction.lengthSqr() < 1.0E-10 || maxDistance <= 0.0) {
             return Optional.empty();
         }
         Vec3 rayDirection = direction.normalize();
         RayHit closest = null;
-        for (WorldHitbox hitbox : transform(entity, partialTick)) {
+        for (WorldHitbox hitbox : hitboxes) {
             OptionalDouble distance = hitbox.rayDistance(origin, rayDirection, maxDistance);
             if (distance.isEmpty()) {
                 continue;
@@ -216,12 +492,63 @@ public final class WormHitboxRig {
                 closest = new RayHit(
                         hitbox.segment(),
                         hitbox.part(),
+                        hitbox.attachment(),
+                        hitbox.damageClass(),
                         value,
                         origin.add(rayDirection.scale(value))
                 );
             }
         }
         return Optional.ofNullable(closest);
+    }
+
+    public static void validateInteractionRayMath() {
+        WorldHitbox farther = new WorldHitbox(
+                "seg_02", 1, 0, 1, "shell", "seg_02",
+                PartKind.BODY, Vec3.ZERO, VolumeType.INTERACTION,
+                new Vec3(0.0, 0.0, -4.0), new Vec3(0.5, 0.5, 0.5), new Quaternionf()
+        );
+        WorldHitbox nearer = new WorldHitbox(
+                "head", 0, 0, 0, "shell", "head",
+                PartKind.BODY, Vec3.ZERO, VolumeType.INTERACTION,
+                new Vec3(0.0, 0.0, -2.0), new Vec3(0.5, 0.5, 0.5), new Quaternionf()
+        );
+        WorldHitbox rotated = new WorldHitbox(
+                "seg_03", 2, 1, 2, "shell", "seg_03",
+                PartKind.BODY, Vec3.ZERO, VolumeType.INTERACTION,
+                new Vec3(0.0, 0.0, -6.0), new Vec3(0.5, 0.5, 0.5),
+                new Quaternionf().rotationY((float) Math.toRadians(35.0))
+        );
+
+        Optional<RayHit> nearest = raycastHitboxes(
+                List.of(farther, nearer, rotated),
+                Vec3.ZERO,
+                new Vec3(0.0, 0.0, -1.0),
+                8.0
+        );
+        Optional<RayHit> emptySpace = raycastHitboxes(
+                List.of(farther, nearer, rotated),
+                new Vec3(0.8, 0.0, 0.0),
+                new Vec3(0.0, 0.0, -1.0),
+                8.0
+        );
+        Optional<RayHit> tooFar = raycastHitboxes(
+                List.of(nearer),
+                Vec3.ZERO,
+                new Vec3(0.0, 0.0, -1.0),
+                1.0
+        );
+
+        if (nearest.isEmpty()
+                || !"head".equals(nearest.get().segment())
+                || nearest.get().damageClass() != DamageClass.SHELL
+                || Math.abs(nearest.get().distance() - 1.5) > 1.0E-6
+                || emptySpace.isPresent()
+                || tooFar.isPresent()) {
+            throw new IllegalStateException(
+                    "Interaction ray must select the nearest exact OBB, ignore empty space and obey its range limit"
+            );
+        }
     }
 
     private static void appendGroupVolumes(
@@ -240,6 +567,7 @@ public final class WormHitboxRig {
                     cube,
                     bone,
                     transform,
+                    entity,
                     volumeType
             ));
         }
@@ -261,12 +589,36 @@ public final class WormHitboxRig {
         }
     }
 
+    private static Vec3 scaleBurrowCrossSection(Vec3 value) {
+        return new Vec3(
+                value.x * BURROW_BODY_COLLISION_SCALE,
+                value.y,
+                value.z * BURROW_BODY_COLLISION_SCALE
+        );
+    }
+
+    public static void validateBurrowCollisionProfile() {
+        double modelHalfWidthX = 35.0 / 32.0;
+        double modelHalfWidthZWithRails = 61.0 / 32.0;
+        double originalDiagonal = Math.sqrt(2.0) * (modelHalfWidthX + modelHalfWidthZWithRails);
+        double burrowDiagonal = originalDiagonal * BURROW_BODY_COLLISION_SCALE;
+        Vec3 scaled = scaleBurrowCrossSection(new Vec3(1.0, 2.0, 3.0));
+        if (originalDiagonal <= 3.0
+                || burrowDiagonal >= 3.0
+                || Math.abs(scaled.x - BURROW_BODY_COLLISION_SCALE) > 1.0E-7
+                || Math.abs(scaled.y - 2.0) > 1.0E-7
+                || Math.abs(scaled.z - 3.0 * BURROW_BODY_COLLISION_SCALE) > 1.0E-7) {
+            throw new IllegalStateException("Burrow collision proxy must fit a 3x3 shaft without shortening the body axis");
+        }
+    }
+
     private static WorldHitbox createHitbox(
             SegmentHitboxGroup group,
             int partIndex,
             WormGeometry.Cube cube,
             WormGeometry.Bone bone,
             BoneTransform transform,
+            BobbitWormEntity entity,
             VolumeType volumeType
     ) {
         Vec3 rawSize = cube.to().subtract(cube.from());
@@ -276,6 +628,13 @@ public final class WormHitboxRig {
         Vec3 pivotOffset = cube.origin().subtract(bone.origin()).scale(1.0 / 16.0);
         Vec3 localCubeCenter = cubeCenter.subtract(cube.origin()).scale(1.0 / 16.0);
         Vec3 localCenter = pivotOffset.add(rotate(localCubeCenter, cubeRotation));
+        boolean useBurrowCollisionProfile = volumeType == VolumeType.PHYSICAL
+                && entity.isInBurrow()
+                && bone.name().equals(group.name());
+        if (useBurrowCollisionProfile) {
+            localCenter = scaleBurrowCrossSection(localCenter);
+            size = scaleBurrowCrossSection(size);
+        }
         Vec3 worldCenter = transform.position().add(rotate(localCenter, transform.rotation()));
         Quaternionf worldRotation = new Quaternionf(transform.rotation()).mul(cubeRotation);
         String attachment = bone.name();
@@ -384,8 +743,23 @@ public final class WormHitboxRig {
                 if (pass > 0 && (first.isFlexible() || second.isFlexible())) {
                     continue;
                 }
+                WormBurrowDiagnostics.contact(
+                        entity,
+                        "SELF",
+                        "pass=" + pass
+                                + " first=" + first.segment() + "/" + first.attachment() + "/" + first.part()
+                                + "/node=" + first.contactNode() + "/" + first.kind()
+                                + " second=" + second.segment() + "/" + second.attachment() + "/" + second.part()
+                                + "/node=" + second.contactNode() + "/" + second.kind()
+                                + " depth=" + contactNumber(overlap.depth())
+                                + " normal=" + WormBurrowDiagnostics.formatVector(overlap.normal())
+                );
 
-                if (first.kind() == PartKind.BODY && second.kind() == PartKind.BODY) {
+                if (first.isShellCollider() && !second.isShellCollider() && !second.isFlexible()) {
+                    pushOtherSectionFromShell(entity, motion, second, overlap.normal(), overlap.depth());
+                } else if (second.isShellCollider() && !first.isShellCollider() && !first.isFlexible()) {
+                    pushOtherSectionFromShell(entity, motion, first, overlap.normal().scale(-1.0), overlap.depth());
+                } else if (first.kind() == PartKind.BODY && second.kind() == PartKind.BODY) {
                     double firstCompliance = first.directionalCompliance(overlap.normal());
                     double secondCompliance = second.directionalCompliance(overlap.normal().scale(-1.0));
                     double firstMobility = first.isRigidShell() ? 0.0 : firstCompliance;
@@ -443,7 +817,30 @@ public final class WormHitboxRig {
         }
     }
 
+    private static void pushOtherSectionFromShell(
+            BobbitWormEntity entity,
+            WormMotion motion,
+            WorldHitbox other,
+            Vec3 outward,
+            double penetrationDepth
+    ) {
+        double correction = Math.min(0.24, penetrationDepth + CONTACT_EPSILON);
+        motion.applyContact(
+                entity,
+                other.contactNode(),
+                outward.normalize().scale(correction),
+                other.directionalCompliance(outward)
+        );
+    }
+
     private static boolean shouldSkipSelfPair(WorldHitbox first, WorldHitbox second) {
+        if (first.isShellCollider() || second.isShellCollider()) {
+            if (first.isFlexible() || second.isFlexible()) {
+                return false;
+            }
+            return first.segmentIndex() == second.segmentIndex();
+        }
+
         if (first.kind() == PartKind.BODY && second.kind() == PartKind.BODY) {
             if (first.isRigidShell() && second.isRigidShell()) {
                 return first.segmentIndex() == second.segmentIndex();
@@ -510,13 +907,11 @@ public final class WormHitboxRig {
     ) {
     }
 
-    public static void resolveBlockContacts(BobbitWormEntity entity, WormMotion motion) {
-        if (!shouldResolveBlockContacts(entity.isCrawling())) {
-            return;
-        }
-        Map<Integer, BlockContact> deepestByNode = new HashMap<>();
-        Map<String, BlockContact> flexibleContacts = new HashMap<>();
+    public static boolean isBurrowAnchorClear(BobbitWormEntity entity) {
         for (WorldHitbox hitbox : transformPhysical(entity, 1.0F)) {
+            if (hitbox.contactNode() < 4 || hitbox.isFlexible()) {
+                continue;
+            }
             AABB bounds = hitbox.bounds();
             int minX = net.minecraft.util.Mth.floor(bounds.minX);
             int minY = net.minecraft.util.Mth.floor(bounds.minY);
@@ -526,68 +921,151 @@ public final class WormHitboxRig {
             int maxZ = net.minecraft.util.Mth.floor(bounds.maxZ);
 
             for (BlockPos mutable : BlockPos.betweenClosed(minX, minY, minZ, maxX, maxY, maxZ)) {
-                BlockPos blockPos = mutable.immutable();
-                BlockState state = entity.level().getBlockState(blockPos);
-                VoxelShape shape = state.getCollisionShape(
+                BlockPos position = mutable.immutable();
+                VoxelShape shape = entity.level().getBlockState(position).getCollisionShape(
                         entity.level(),
-                        blockPos,
+                        position,
                         CollisionContext.of(entity)
                 );
                 if (shape.isEmpty()) {
                     continue;
                 }
+                for (AABB local : shape.toAabbs()) {
+                    AABB world = local.move(position.getX(), position.getY(), position.getZ());
+                    if (bounds.intersects(world) && hitbox.penetration(world).isPresent()) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    private static double maxBurrowPenetrationDepth(BobbitWormEntity entity) {
+        return maxBurrowPenetrationDepth(entity, Integer.MAX_VALUE);
+    }
+
+    private static double maxBurrowPenetrationDepth(BobbitWormEntity entity, int maximumContactNode) {
+        double maximumDepth = 0.0;
+        for (WorldHitbox hitbox : transformPhysical(entity, 1.0F)) {
+            if (hitbox.isFlexible() || hitbox.contactNode() > maximumContactNode) {
+                continue;
+            }
+            AABB bounds = hitbox.bounds();
+            int minX = net.minecraft.util.Mth.floor(bounds.minX);
+            int minY = net.minecraft.util.Mth.floor(bounds.minY);
+            int minZ = net.minecraft.util.Mth.floor(bounds.minZ);
+            int maxX = net.minecraft.util.Mth.floor(bounds.maxX);
+            int maxY = net.minecraft.util.Mth.floor(bounds.maxY);
+            int maxZ = net.minecraft.util.Mth.floor(bounds.maxZ);
+            for (BlockPos mutable : BlockPos.betweenClosed(minX, minY, minZ, maxX, maxY, maxZ)) {
+                BlockPos position = mutable.immutable();
+                VoxelShape shape = entity.level().getBlockState(position).getCollisionShape(
+                        entity.level(),
+                        position,
+                        CollisionContext.of(entity)
+                );
+                if (shape.isEmpty()) {
+                    continue;
+                }
+                for (AABB local : shape.toAabbs()) {
+                    AABB world = local.move(position.getX(), position.getY(), position.getZ());
+                    if (!bounds.intersects(world)) {
+                        continue;
+                    }
+                    Optional<Penetration> penetration = hitbox.penetration(world);
+                    if (penetration.isPresent()) {
+                        maximumDepth = Math.max(maximumDepth, penetration.get().depth());
+                    }
+                }
+            }
+        }
+        return maximumDepth;
+    }
+
+    public static double burrowAnchorPenetrationDepth(BobbitWormEntity entity) {
+        return maxBurrowPenetrationDepth(entity);
+    }
+
+    public static double burrowEntryPenetrationDepth(BobbitWormEntity entity) {
+        return maxBurrowPenetrationDepth(entity);
+    }
+
+    public static double burrowLeadingBodyPenetrationDepth(BobbitWormEntity entity) {
+        return maxBurrowPenetrationDepth(entity, 3);
+    }
+
+    public static boolean isBurrowFeelerAttachment(String attachment) {
+        return attachment != null && attachment.startsWith("feel_");
+    }
+
+    public static void validateBurrowFeelerRouting() {
+        if (!isBurrowFeelerAttachment("feel_1")
+                || !isBurrowFeelerAttachment("feel_2_mid")
+                || !isBurrowFeelerAttachment("feel_3_tip")
+                || isBurrowFeelerAttachment("tail_tip")
+                || isBurrowFeelerAttachment("head")) {
+            throw new IllegalStateException("Burrow contact routing must keep only the three feeler chains interactive");
+        }
+    }
+
+    public static int resolveBurrowFeelerBlockContacts(BobbitWormEntity entity, WormMotion motion) {
+        if (!entity.isInBurrow() || entity.isBurrowDigging()) {
+            return 0;
+        }
+
+        Map<String, BlockContact> deepestByFeeler = new HashMap<>();
+        for (WorldHitbox hitbox : transformPhysical(entity, 1.0F)) {
+            if (!hitbox.isFlexible() || !isBurrowFeelerAttachment(hitbox.attachment())) {
+                continue;
+            }
+
+            AABB bounds = hitbox.bounds();
+            int minX = net.minecraft.util.Mth.floor(bounds.minX);
+            int minY = net.minecraft.util.Mth.floor(bounds.minY);
+            int minZ = net.minecraft.util.Mth.floor(bounds.minZ);
+            int maxX = net.minecraft.util.Mth.floor(bounds.maxX);
+            int maxY = net.minecraft.util.Mth.floor(bounds.maxY);
+            int maxZ = net.minecraft.util.Mth.floor(bounds.maxZ);
+            for (BlockPos mutable : BlockPos.betweenClosed(minX, minY, minZ, maxX, maxY, maxZ)) {
+                BlockPos blockPos = mutable.immutable();
+                BlockState state = entity.level().getBlockState(blockPos);
+                VoxelShape shape = state.getCollisionShape(
+                        entity.level(), blockPos, CollisionContext.of(entity)
+                );
+                if (shape.isEmpty()) continue;
 
                 for (AABB localShape : shape.toAabbs()) {
                     AABB worldShape = localShape.move(
-                            blockPos.getX(),
-                            blockPos.getY(),
-                            blockPos.getZ()
+                            blockPos.getX(), blockPos.getY(), blockPos.getZ()
                     );
-                    if (!bounds.intersects(worldShape)) {
-                        continue;
-                    }
-
+                    if (!bounds.intersects(worldShape)) continue;
                     Optional<Penetration> penetration = hitbox.penetration(worldShape);
-                    if (penetration.isEmpty()) {
-                        continue;
-                    }
-
-                    if (hitbox.isFlexible()) {
-                        BlockContact current = flexibleContacts.get(hitbox.attachment());
-                        if (current == null || penetration.get().depth() > current.penetration().depth()) {
-                            flexibleContacts.put(
-                                    hitbox.attachment(),
-                                    new BlockContact(hitbox, penetration.get())
-                            );
-                        }
-                    } else {
-                        BlockContact current = deepestByNode.get(hitbox.contactNode());
-                        if (current == null || penetration.get().depth() > current.penetration().depth()) {
-                            deepestByNode.put(
-                                    hitbox.contactNode(),
-                                    new BlockContact(hitbox, penetration.get())
-                            );
-                        }
+                    if (penetration.isEmpty()) continue;
+                    BlockContact current = deepestByFeeler.get(hitbox.attachment());
+                    if (current == null || penetration.get().depth() > current.penetration().depth()) {
+                        deepestByFeeler.put(
+                                hitbox.attachment(),
+                                new BlockContact(hitbox, penetration.get(), blockPos, state.toString())
+                        );
                     }
                 }
             }
         }
 
-        for (Map.Entry<Integer, BlockContact> entry : deepestByNode.entrySet()) {
-            BlockContact blockContact = entry.getValue();
-            Penetration contact = blockContact.penetration();
-            Vec3 correctionDirection = contact.normal().scale(-1.0);
-            double correction = Math.min(MAX_BLOCK_CORRECTION, contact.depth() + CONTACT_EPSILON);
-            motion.applyContact(
-                    entity,
-                    entry.getKey(),
-                    correctionDirection.scale(correction),
-                    blockContact.hitbox().directionalCompliance(correctionDirection)
-            );
-        }
-
-        for (BlockContact contact : flexibleContacts.values()) {
+        for (BlockContact contact : deepestByFeeler.values()) {
             Penetration penetration = contact.penetration();
+            WormBurrowDiagnostics.contact(
+                    entity,
+                    "BURROW_FEELER_BLOCK",
+                    "attachment=" + contact.hitbox().attachment()
+                            + " segment=" + contact.hitbox().segment()
+                            + " part=" + contact.hitbox().part()
+                            + " block=" + contact.blockPosition()
+                            + " state=" + contact.blockState()
+                            + " depth=" + contactNumber(penetration.depth())
+                            + " normal=" + WormBurrowDiagnostics.formatVector(penetration.normal())
+            );
             motion.applyFlexibleContact(
                     entity,
                     contact.hitbox().attachment(),
@@ -598,19 +1076,172 @@ public final class WormHitboxRig {
                     contact.hitbox().attachmentRotation()
             );
         }
+        if (!deepestByFeeler.isEmpty()) {
+            WormBurrowDiagnostics.event(
+                    entity,
+                    "WormHitboxRig.resolveBurrowFeelerBlockContacts",
+                    "contactCount=" + deepestByFeeler.size()
+                            + " feelers=" + deepestByFeeler.keySet()
+            );
+        }
+        return deepestByFeeler.size();
+    }
+
+    public static void resolveBlockContacts(BobbitWormEntity entity, WormMotion motion) {
+        if (entity.isInBurrow() || !shouldResolveBlockContacts(entity.isCrawling())) {
+            return;
+        }
+
+        int passes = entity.isInBurrow() ? 8 : 1;
+        for (int pass = 0; pass < passes; pass++) {
+            Map<Integer, BlockContact> deepestByNode = new HashMap<>();
+            Map<String, BlockContact> flexibleContacts = new HashMap<>();
+            for (WorldHitbox hitbox : transformPhysical(entity, 1.0F)) {
+                AABB bounds = hitbox.bounds();
+                int minX = net.minecraft.util.Mth.floor(bounds.minX);
+                int minY = net.minecraft.util.Mth.floor(bounds.minY);
+                int minZ = net.minecraft.util.Mth.floor(bounds.minZ);
+                int maxX = net.minecraft.util.Mth.floor(bounds.maxX);
+                int maxY = net.minecraft.util.Mth.floor(bounds.maxY);
+                int maxZ = net.minecraft.util.Mth.floor(bounds.maxZ);
+
+                for (BlockPos mutable : BlockPos.betweenClosed(minX, minY, minZ, maxX, maxY, maxZ)) {
+                    BlockPos blockPos = mutable.immutable();
+                    BlockState state = entity.level().getBlockState(blockPos);
+                    VoxelShape shape = state.getCollisionShape(
+                            entity.level(),
+                            blockPos,
+                            CollisionContext.of(entity)
+                    );
+                    if (shape.isEmpty()) {
+                        continue;
+                    }
+
+                    for (AABB localShape : shape.toAabbs()) {
+                        AABB worldShape = localShape.move(
+                                blockPos.getX(),
+                                blockPos.getY(),
+                                blockPos.getZ()
+                        );
+                        if (!bounds.intersects(worldShape)) {
+                            continue;
+                        }
+
+                        Optional<Penetration> penetration = hitbox.penetration(worldShape);
+                        if (penetration.isEmpty()) {
+                            continue;
+                        }
+
+                        if (hitbox.isFlexible()) {
+                            BlockContact current = flexibleContacts.get(hitbox.attachment());
+                            if (current == null || penetration.get().depth() > current.penetration().depth()) {
+                                flexibleContacts.put(
+                                        hitbox.attachment(),
+                                        new BlockContact(hitbox, penetration.get(), blockPos, state.toString())
+                                );
+                            }
+                        } else {
+                            int contactNode = hitbox.contactNode();
+                            if (entity.isInBurrow() && motion.isBurrowAnchorActive() && contactNode == 4) {
+                                contactNode = 3;
+                            }
+                            BlockContact current = deepestByNode.get(contactNode);
+                            if (current == null || penetration.get().depth() > current.penetration().depth()) {
+                                deepestByNode.put(
+                                        contactNode,
+                                        new BlockContact(hitbox, penetration.get(), blockPos, state.toString())
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (deepestByNode.isEmpty() && flexibleContacts.isEmpty()) {
+                break;
+            }
+
+            for (Map.Entry<Integer, BlockContact> entry : deepestByNode.entrySet()) {
+                BlockContact blockContact = entry.getValue();
+                Penetration contact = blockContact.penetration();
+                Vec3 correctionDirection = contact.normal().scale(-1.0);
+                double correction = Math.min(MAX_BLOCK_CORRECTION, contact.depth() + CONTACT_EPSILON);
+                WormBurrowDiagnostics.contact(
+                        entity,
+                        "BLOCK_NODE",
+                        "node=" + entry.getKey()
+                                + " segment=" + blockContact.hitbox().segment()
+                                + " attachment=" + blockContact.hitbox().attachment()
+                                + " part=" + blockContact.hitbox().part()
+                                + " block=" + blockContact.blockPosition()
+                                + " state=" + blockContact.blockState()
+                                + " depth=" + contactNumber(contact.depth())
+                                + " normal=" + WormBurrowDiagnostics.formatVector(contact.normal())
+                                + " correction=" + WormBurrowDiagnostics.formatVector(correctionDirection.scale(correction))
+                                + " compliance=" + WormBurrowDiagnostics.formatVector(blockContact.hitbox().compliance())
+                );
+                motion.applyContact(
+                        entity,
+                        entry.getKey(),
+                        correctionDirection.scale(correction),
+                        blockContact.hitbox().directionalCompliance(correctionDirection)
+                );
+            }
+
+            for (BlockContact contact : flexibleContacts.values()) {
+                Penetration penetration = contact.penetration();
+                WormBurrowDiagnostics.contact(
+                        entity,
+                        "BLOCK_FLEXIBLE",
+                        "attachment=" + contact.hitbox().attachment()
+                                + " segment=" + contact.hitbox().segment()
+                                + " part=" + contact.hitbox().part()
+                                + " block=" + contact.blockPosition()
+                                + " state=" + contact.blockState()
+                                + " depth=" + contactNumber(penetration.depth())
+                                + " normal=" + WormBurrowDiagnostics.formatVector(penetration.normal())
+                );
+                motion.applyFlexibleContact(
+                        entity,
+                        contact.hitbox().attachment(),
+                        penetration.normal().scale(-1.0),
+                        penetration.depth(),
+                        contact.hitbox().supportPoint(penetration.normal()),
+                        contact.hitbox().attachmentPivot(),
+                        contact.hitbox().attachmentRotation()
+                );
+            }
+        }
     }
 
     static boolean shouldResolveBlockContacts(boolean crawling) {
         return !crawling;
     }
 
-    private record BlockContact(WorldHitbox hitbox, Penetration penetration) {
+    private record BlockContact(
+            WorldHitbox hitbox,
+            Penetration penetration,
+            BlockPos blockPosition,
+            String blockState
+    ) {
+    }
+
+    private static String contactNumber(double value) {
+        return String.format(java.util.Locale.ROOT, "%.4f", value);
     }
 
     private static int countCubes(WormGeometry.Bone bone) {
         int count = bone.cubes().size();
         for (WormGeometry.Bone child : bone.children()) {
             count += countCubes(child);
+        }
+        return count;
+    }
+
+    private static int countCubesNamed(WormGeometry.Bone bone, String name) {
+        int count = (int) bone.cubes().stream().filter(cube -> name.equals(cube.name())).count();
+        for (WormGeometry.Bone child : bone.children()) {
+            count += countCubesNamed(child, name);
         }
         return count;
     }
@@ -658,7 +1289,33 @@ public final class WormHitboxRig {
     private record BoneTransform(Vec3 position, Quaternionf rotation) {
     }
 
-    public record RayHit(String segment, String part, double distance, Vec3 position) {
+    public record RayHit(
+            String segment,
+            String part,
+            String attachment,
+            DamageClass damageClass,
+            double distance,
+            Vec3 position
+    ) {
+    }
+
+    public record ExternalRepulsion(Vec3 vector, int contactCount, double deepestPenetration) {
+    }
+
+    public enum DamageClass {
+        IMMUNE(0.0F),
+        SHELL(3.0F),
+        DETAIL(1.0F);
+
+        private final float damage;
+
+        DamageClass(float damage) {
+            this.damage = damage;
+        }
+
+        public float damage() {
+            return damage;
+        }
     }
 
     public enum VolumeType {
@@ -682,6 +1339,7 @@ public final class WormHitboxRig {
         private final int partIndex;
         private final String part;
         private final String attachment;
+        private final DamageClass damageClass;
         private final PartKind kind;
         private final Vec3 compliance;
         private final VolumeType volumeType;
@@ -734,6 +1392,7 @@ public final class WormHitboxRig {
             this.partIndex = partIndex;
             this.part = part;
             this.attachment = attachment;
+            this.damageClass = classifyDamage(segment, attachment, part);
             this.kind = kind;
             this.compliance = compliance;
             this.volumeType = volumeType;
@@ -786,12 +1445,20 @@ public final class WormHitboxRig {
             return kind;
         }
 
+        public DamageClass damageClass() {
+            return damageClass;
+        }
+
         public String attachment() {
             return attachment;
         }
 
         public boolean isFlexible() {
             return kind == PartKind.FLEXIBLE;
+        }
+
+        public boolean isShellCollider() {
+            return "shell".equals(part);
         }
 
         public boolean isRigidShell() {
@@ -831,6 +1498,10 @@ public final class WormHitboxRig {
 
         public Vec3 halfExtents() {
             return halfExtents;
+        }
+
+        public Vec3 axis(int index) {
+            return axes[Math.max(0, Math.min(2, index))];
         }
 
         public Vec3 corner(int x, int y, int z) {

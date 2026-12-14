@@ -8,6 +8,8 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 public final class ModelValidationMain {
     private ModelValidationMain() {
@@ -15,25 +17,65 @@ public final class ModelValidationMain {
 
     public static void main(String[] args) throws IOException {
         WormGeometry.validate();
+        WormBurrowController.validateBurrowProfile();
+        WormBurrowController.validateSuspiciousPatchScatter();
+        validateBurrowPlanning();
+        validateCaptureTether();
+        validateBurrowPenetrationGuard();
+        validateTailFirstBurrowEntry();
+        if (!WormShellPhysics.validateConstraintProjectionVelocity()) {
+            throw new IllegalStateException("Constraint projection must preserve segment velocity instead of injecting solver jitter");
+        }
+        if (!WormShellPhysics.validateBurrowAnchorMath()) {
+            throw new IllegalStateException("Pinned burrow anchor must preserve both anchor nodes and all link lengths");
+        }
+        if (!WormShellPhysics.validateBurrowBendMath()) {
+            throw new IllegalStateException("Burrow body bends must remain inside the smooth articulation limit");
+        }
+        if (!WormMotion.validateBurrowHeadingSmoothing()) {
+            throw new IllegalStateException("Burrow heading must stay smooth even through a full reversal");
+        }
+        if (!WormMotion.validateBurrowExitAnchorPath()) {
+            throw new IllegalStateException("Burrow exit anchors must pull the final body links out without opening a gap");
+        }
+        if (!WormMotion.validateBurrowAttackAnchorPath()) {
+            throw new IllegalStateException("Attack anchors must release body slack without separating the rear links");
+        }
+        WormHitboxRig.validateBurrowFeelerRouting();
+        if (!WormShellPhysics.validateBurrowRestingPose()) {
+            throw new IllegalStateException("Resting burrow poses must preserve every body link while the head lowers into the shaft");
+        }
+        if (!WormShellPhysics.validateBurrowEntryConstraintPath()) {
+            throw new IllegalStateException("The actual tail-first entry interpolation must preserve the pinned articulated chain");
+        }
+        WormHitboxRig.validateJawContactMath();
+        WormHitboxRig.validateBurrowCollisionProfile();
+        validateMandiblePose();
         validateCrawlFrameGeometry();
         validateGlowFaceRouting();
         WormHitboxRig.validate();
         WormHitboxRig.validateSelfCollisionMath();
+        WormHitboxRig.validateExternalRepulsionMath();
+        WormHitboxRig.validateInteractionRayMath();
         validateContactResponse();
         validateSpringResponse();
         validateFlexibleContactTorque();
         validateSmoothMovement();
         validatePathFollowing();
         validateChunkAwareCourse();
+        validateStraightCrawlPlans();
         validateCrawlCoursePlanning();
         validateShellPhysics();
         validateCrawlShellPhysics();
+        validateSwimmingPlaneSolver();
         validateCrawlVerticalHold();
         validateCrawlingBlockContactRouting();
         validateCrawlTerrainFollowing();
         validateObstacleBashStages();
         validateIndividualMovementProfiles();
         validateBellyUpOrientation();
+        validateSwimBodyAxis();
+        validateTurnBank();
         validateSeafloorPlanningMath();
         validateHeadTurnSafety();
         if (WormMotion.springJointCount() != 7) {
@@ -89,6 +131,104 @@ public final class ModelValidationMain {
                 "Worm Womp Womp model validation passed: 23 bones, 45 cubes, seven shared segment-pose groups, 45 oriented hitboxes, stable contact response, independent shell physics, articulated spring joints, OBB self-collision and immutable snapshots, "
                         + segments.length + " articulated sections, and two readable 512x512 PNG textures."
         );
+    }
+
+    private static void validateCaptureTether() {
+        Vec3 current = Vec3.ZERO;
+        Vec3 target = new Vec3(50.0, 0.0, 0.0);
+        Vec3 velocity = WormCaptureController.playerTetherVelocity(current, target);
+        if (!Double.isFinite(velocity.length()) || velocity.length() > 0.280001
+                || velocity.length() >= target.distanceTo(current)) {
+            throw new IllegalStateException("Captured player tether must be speed-limited for arbitrary position error");
+        }
+        Vec3 nearby = WormCaptureController.playerTetherVelocity(current, new Vec3(0.01, 0.0, 0.0));
+        if (nearby.length() >= 0.01 || nearby.x <= 0.0) {
+            throw new IllegalStateException("The jaw tether must converge without overshooting");
+        }
+    }
+
+    private static void validateBurrowPenetrationGuard() {
+        if (!WormBurrowController.isSafePenetrationStep(0.0, 0.001)
+                || WormBurrowController.isSafePenetrationStep(0.0, 0.003)
+                || !WormBurrowController.isSafePenetrationStep(0.08, 0.07)
+                || !WormBurrowController.isSafePenetrationStep(0.08, 0.08)
+                || WormBurrowController.isSafePenetrationStep(0.08, 0.081)) {
+            throw new IllegalStateException("Burrow moves must not create or deepen block penetration");
+        }
+    }
+
+    private static void validateTailFirstBurrowEntry() {
+        Vec3 mouth = new Vec3(12.5, 64.0, -8.5);
+        Vec3 targetHead = WormMotion.tailFirstEntryHead(mouth);
+        Vec3 previousAnchor = WormMotion.tailFirstEntryAnchor(mouth, 0);
+        Vec3 previousTail = WormMotion.tailFirstEntryAnchor(mouth, 1);
+        double previousHeadProgress = 0.0;
+        for (int stage = 0; stage < WormMotion.NODE_COUNT - 1; stage++) {
+            Vec3 anchor = WormMotion.tailFirstEntryAnchor(mouth, stage);
+            Vec3 tail = WormMotion.tailFirstEntryAnchor(mouth, stage + 1);
+            if (Math.abs(anchor.distanceTo(tail) - WormMotion.REST_LENGTH) > 1.0E-8
+                    || anchor.distanceTo(previousAnchor) > WormMotion.REST_LENGTH + 1.0E-8
+                    || tail.distanceTo(previousTail) > WormMotion.REST_LENGTH + 1.0E-8) {
+                throw new IllegalStateException(
+                        "Tail-first entry must advance one connected segment at a time down the shaft"
+                );
+            }
+            double headProgress = (stage + 1.0) / (WormMotion.NODE_COUNT - 1);
+            if (headProgress <= previousHeadProgress
+                    || Math.abs(headProgress - previousHeadProgress - 1.0 / (WormMotion.NODE_COUNT - 1)) > 1.0E-8) {
+                throw new IllegalStateException("The head must back toward the opening one segment length per entry stage");
+            }
+            previousHeadProgress = headProgress;
+            previousAnchor = anchor;
+            previousTail = tail;
+        }
+
+        Vec3[] restingChain = WormMotion.straightBurrowChain(targetHead, previousTail);
+        if (targetHead.distanceTo(mouth) > 1.0E-8
+                || restingChain[4].distanceTo(previousAnchor) > 1.0E-8
+                || restingChain[5].distanceTo(previousTail) > 1.0E-8) {
+            throw new IllegalStateException("The head must remain at the opening while the tail is buried at the bottom of the chain");
+        }
+        for (int i = 0; i < restingChain.length - 1; i++) {
+            if (Math.abs(restingChain[i].distanceTo(restingChain[i + 1]) - WormMotion.REST_LENGTH) > 1.0E-8) {
+                throw new IllegalStateException("The resting burrow pose must keep all six model sections connected");
+            }
+        }
+        if (WormMotion.REST_LENGTH * 5.0 >= WormBurrowController.SHAFT_DEPTH
+                || previousTail.y >= mouth.y) {
+            throw new IllegalStateException("The complete six-node body must fit inside the planned 3x3 shaft");
+        }
+    }
+
+    private static void validateBurrowPlanning() {
+        if (WormBurrowController.SHAFT_WIDTH != 3
+                || WormBurrowController.SHAFT_DEPTH < 21
+                || WormBurrowController.SHAFT_RADIUS != 1
+                || WormBurrowController.BLOCKS_PER_LAYER != 9
+                || WormBurrowController.requiredWaterHeight(2) != 7
+                || WormBurrowController.requiredWaterHeight(3) != 10) {
+            throw new IllegalStateException("The burrow must use a 3x3 shaft and one-block incremental excavation");
+        }
+    }
+
+    private static void validateMandiblePose() {
+        double leftTucked = WormMotion.mandibleTuckAngle("jaw_l", 1.0, 0.0);
+        double rightTucked = WormMotion.mandibleTuckAngle("jaw_r", 1.0, 0.0);
+        double leftBiting = WormMotion.mandibleTuckAngle("jaw_l", 0.0, 1.0);
+        double rightBiting = WormMotion.mandibleTuckAngle("jaw_r", 0.0, 1.0);
+        double maxillaLeft = WormMotion.maxillaTuckAngle("max_l", 1.0);
+        double maxillaRight = WormMotion.maxillaTuckAngle("max_r", 1.0);
+
+        if (leftTucked <= 0.0 || rightTucked >= 0.0
+                || Math.abs(leftTucked + rightTucked) > 1.0E-8
+                || leftBiting <= 0.0 || rightBiting >= 0.0
+                || Math.abs(leftBiting + rightBiting) > 1.0E-8
+                || maxillaLeft <= 0.0 || maxillaRight >= 0.0
+                || Math.abs(maxillaLeft + maxillaRight) > 1.0E-8
+                || WormMotion.mandibleTuckAngle("jaw_l", 0.0, 0.0) != 0.0
+                || WormMotion.maxillaTuckAngle("max_l", 0.0) != 0.0) {
+            throw new IllegalStateException("Mandibles and maxillae must retract, open symmetrically and close symmetrically");
+        }
     }
 
     private static void validateContactResponse() {
@@ -420,24 +560,76 @@ public final class ModelValidationMain {
         }
     }
 
+    private static void validateStraightCrawlPlans() {
+        Vec3 start = new Vec3(7.5, 63.0, -12.5);
+        Vec3 heading = new Vec3(0.6, 0.0, 0.8).normalize();
+        List<ChunkAwareCourse.Plan> plans = ChunkAwareCourse.createCrawlPlans(
+                start, heading, -1, 0x5A17L, 4, 6.0, 1.08
+        );
+        if (plans.size() < 5) {
+            throw new IllegalStateException("Crawl routing must retain alternate obstacle routes");
+        }
+
+        ChunkAwareCourse.Plan primary = plans.get(0);
+        Vec3 expectedTarget = start.add(heading.scale(28.0));
+        if (primary.direction() != 0
+                || Math.abs(primary.arcDegrees()) > 1.0E-8
+                || Math.abs(primary.radius() - 28.0) > 1.0E-8
+                || primary.targetPosition().distanceTo(expectedTarget) > 1.0E-8
+                || primary.endHeading().subtract(heading).length() > 1.0E-8) {
+            throw new IllegalStateException("The first unobstructed seafloor route must preserve a straight heading");
+        }
+
+        List<Vec3> curve = ChunkAwareCourse.createCurve(start, heading, primary);
+        for (Vec3 point : curve) {
+            Vec3 offset = point.subtract(start);
+            double along = offset.dot(heading);
+            Vec3 lateral = offset.subtract(heading.scale(along));
+            if (along < -1.0E-8 || along > 28.0 + 1.0E-8
+                    || lateral.length() > 1.0E-7
+                    || Math.abs(point.y - start.y) > 1.0E-8) {
+                throw new IllegalStateException(
+                        "An unobstructed crawl course must remain on one straight horizontal line"
+                );
+            }
+        }
+        for (int i = 1; i < plans.size(); i++) {
+            if (plans.get(i).arcDegrees() <= 0.0) {
+                throw new IllegalStateException(
+                        "Turning routes must remain available only as later obstacle alternatives"
+                );
+            }
+        }
+    }
+
     private static void validateCrawlCoursePlanning() {
         Vec3 position = new Vec3(8.0, 24.0, 8.0);
         Vec3 heading = new Vec3(0.0, 0.0, 1.0);
         List<ChunkAwareCourse.Plan> plans = ChunkAwareCourse.createCrawlPlans(
                 position, heading, 1, 0x1234ABCDL, 7, 0.0, 1.0
         );
-        if (plans.size() < 6
+        if (plans.size() < 5
                 || Math.abs(WormSeafloorPathfinder.CRAWL_OBSTACLE_LOOKAHEAD - 15.0) > 1.0E-8) {
-            throw new IllegalStateException("Crawling must evaluate a minimum fifteen-block route horizon");
+            throw new IllegalStateException("Crawling must evaluate a minimum fifteen-block route horizon and retain four detours");
         }
 
-        for (ChunkAwareCourse.Plan plan : plans) {
+        ChunkAwareCourse.Plan direct = plans.get(0);
+        if (direct.direction() != 0
+                || Math.abs(direct.arcDegrees()) > 1.0E-8
+                || Math.abs(direct.radius() - 28.0) > 1.0E-8
+                || direct.targetPosition().distanceTo(position.add(heading.scale(28.0))) > 1.0E-8
+                || direct.endHeading().subtract(heading).length() > 1.0E-8) {
+            throw new IllegalStateException("The first seafloor route must be a straight 28-block course");
+        }
+
+        for (int i = 1; i < plans.size(); i++) {
+            ChunkAwareCourse.Plan plan = plans.get(i);
             double chord = position.distanceTo(plan.targetPosition());
-            if (plan.arcDegrees() < 18.0 || plan.arcDegrees() > 30.0
-                    || plan.radius() < 46.0 || plan.radius() > 56.0
-                    || chord < 15.0 || chord > 30.0) {
+            if (plan.arcDegrees() < 10.0 || plan.arcDegrees() > 20.0
+                    || plan.radius() < 24.0 || plan.radius() > 29.0
+                    || chord < 4.0 || chord > 12.0) {
                 throw new IllegalStateException(
-                        "Crawl detours must use long, gentle arcs beyond the obstacle recognition range"
+                        "Crawl detours must remain bounded alternatives after the straight route"
                 );
             }
             List<Vec3> curve = ChunkAwareCourse.createCurve(position, heading, plan);
@@ -445,7 +637,7 @@ public final class ModelValidationMain {
             Vec3 lastTangent = curve.get(curve.size() - 1)
                     .subtract(curve.get(curve.size() - 2)).normalize();
             if (firstTangent.dot(heading) < 0.995 || lastTangent.dot(plan.endHeading()) < 0.995) {
-                throw new IllegalStateException("Long-range crawl detours must preserve smooth entry and exit tangents");
+                throw new IllegalStateException("Crawl detours must preserve smooth entry and exit tangents");
             }
         }
     }
@@ -616,6 +808,33 @@ public final class ModelValidationMain {
         }
     }
 
+    private static void validateSwimmingPlaneSolver() {
+        Vec3[] positions = new Vec3[WormMotion.NODE_COUNT];
+        Vec3[] previousPositions = new Vec3[WormMotion.NODE_COUNT];
+        for (int i = 0; i < WormMotion.NODE_COUNT; i++) {
+            positions[i] = new Vec3(0.12 * i, 4.0 + i * 0.18, -WormMotion.REST_LENGTH * i);
+            previousPositions[i] = positions[i].subtract(new Vec3(0.0, 0.03 * i, 0.0));
+        }
+
+        Vec3 head = new Vec3(0.0, 4.0, 0.0);
+        Vec3 heading = new Vec3(0.0, 0.0, -1.0);
+        for (int tick = 0; tick < 120; tick++) {
+            WormShellPhysics.advance(
+                    positions, previousPositions, head, heading,
+                    true, false, 0.05, tick, 0.2
+            );
+            for (int i = 1; i < positions.length; i++) {
+                if (Math.abs(positions[i].y - head.y) > 1.0E-8
+                        || Math.abs(previousPositions[i].y - head.y) > 1.0E-8
+                        || Math.abs(positions[i].distanceTo(positions[i - 1]) - WormMotion.REST_LENGTH) > 0.002) {
+                    throw new IllegalStateException(
+                            "Open-water shell integration must remain level while maintaining each articulated link"
+                    );
+                }
+            }
+        }
+    }
+
     private static void validateCrawlVerticalHold() {
         double anchorY = 64.0;
         double y = anchorY - 1.5;
@@ -662,9 +881,12 @@ public final class ModelValidationMain {
             throw new IllegalStateException("Terrain anticipation or head pitch exceeded its smooth limit");
         }
         double descentPitch = WormCrawlController.terrainPitchRadians(65.0, 64.0, 1.65);
+        double fullSlopePitch = WormCrawlController.terrainPitchRadians(64.0, 65.0, 1.0);
         if (descentPitch >= 0.0
-                || Math.abs(descentPitch) > WormCrawlController.maximumTerrainPitchRadians()) {
-            throw new IllegalStateException("Head pitch must follow downward terrain as well as upward terrain");
+                || Math.abs(descentPitch) > WormCrawlController.maximumTerrainPitchRadians()
+                || Math.abs(WormCrawlController.maximumTerrainPitchRadians() - Math.toRadians(45.0)) > 1.0E-8
+                || Math.abs(fullSlopePitch - Math.toRadians(45.0)) > 1.0E-8) {
+            throw new IllegalStateException("Head pitch must follow terrain up to the intended 45-degree slope limit");
         }
     }
 
@@ -796,18 +1018,95 @@ public final class ModelValidationMain {
                 new Vec3(-1.0, 0.0, 0.0),
                 new Vec3(0.6, 0.0, -0.8)
         };
+        double[] crawlBlendValues = {0.0, 0.5, 1.0};
         for (Vec3 heading : headings) {
-            Vec3 neutral = WormMotion.dorsalDirection(heading, 0.0);
-            Vec3 halfRoll = WormMotion.dorsalDirection(heading, 0.5);
-            Vec3 bellyUp = WormMotion.dorsalDirection(heading, 1.0);
-            if (Math.abs(neutral.dot(worldUp)) > 0.015
-                    || halfRoll.dot(worldUp) < 0.60
-                    || halfRoll.dot(worldUp) > 0.82
-                    || bellyUp.dot(worldUp) < 0.999) {
+            for (double crawlBlend : crawlBlendValues) {
+                Vec3 dorsal = WormMotion.dorsalDirection(heading, crawlBlend);
+                if (dorsal.dot(worldUp) < 0.999) {
+                    throw new IllegalStateException(
+                            "The dorsal side must stay upright during swimming and crawling, independent of gait blending"
+                    );
+                }
+            }
+        }
+
+        Vec3[] slopedHeadings = {
+                new Vec3(0.0, 0.70710678, -0.70710678),
+                new Vec3(0.0, -0.70710678, -0.70710678),
+                new Vec3(0.5, 0.5, -0.70710678)
+        };
+        for (Vec3 heading : slopedHeadings) {
+            Vec3 forward = heading.normalize();
+            Vec3 expectedDorsal = worldUp.subtract(forward.scale(forward.dot(worldUp))).normalize();
+            for (double crawlBlend : crawlBlendValues) {
+                Vec3 actualDorsal = WormMotion.dorsalDirection(forward, crawlBlend);
+                if (actualDorsal.dot(expectedDorsal) < 0.999) {
+                    throw new IllegalStateException(
+                            "The belly-down crawl frame must keep the dorsal side on the upper side of sloped terrain"
+                    );
+                }
+            }
+        }
+    }
+
+    private static void validateSwimBodyAxis() {
+        Vec3 pitched = new Vec3(0.3, 0.8, -0.4);
+        Vec3 swimming = WormMotion.directionForMode(pitched, false);
+        Vec3 crawling = WormMotion.directionForMode(pitched, true);
+        Vec3 expectedSwimming = new Vec3(pitched.x, 0.0, pitched.z).normalize();
+        if (Math.abs(swimming.y) > 1.0E-8
+                || swimming.subtract(expectedSwimming).length() > 1.0E-8
+                || crawling.subtract(pitched.normalize()).length() > 1.0E-8) {
+            throw new IllegalStateException(
+                    "The swimming controller must remove pitch while seafloor crawling retains terrain pitch"
+            );
+        }
+
+        for (Vec3 heading : new Vec3[]{
+                new Vec3(0.0, 0.0, -1.0),
+                new Vec3(0.6, 0.0, 0.8).normalize(),
+                new Vec3(-0.7, 0.0, -0.3).normalize()
+        }) {
+            Quaternionf rotation = WormMotion.rotationFromForward(heading);
+            Vector3f transformedForward = rotation.transform(new Vector3f(0.0F, 1.0F, 0.0F));
+            Vec3 actualForward = new Vec3(
+                    transformedForward.x,
+                    transformedForward.y,
+                    transformedForward.z
+            );
+            if (actualForward.subtract(heading).length() > 1.0E-6
+                    || Math.abs(actualForward.y) > 1.0E-6) {
                 throw new IllegalStateException(
-                        "Crawl orientation must progressively roll the three-feeler dorsal side onto the creature's upper side"
+                        "The model's longitudinal axis must stay level in open water: target="
+                                + heading + ", actual=" + actualForward
+                                + ", rotation=" + rotation
                 );
             }
+        }
+    }
+
+    private static void validateTurnBank() {
+        Vec3 forward = new Vec3(0.0, 0.0, -1.0);
+        Vec3 leftTurn = new Vec3(-0.5, 0.0, -0.8660254038);
+        Vec3 rightTurn = new Vec3(0.5, 0.0, -0.8660254038);
+        double leftBank = WormMotion.turnBankRadians(forward, leftTurn);
+        double rightBank = WormMotion.turnBankRadians(forward, rightTurn);
+        double ninetyDegreeBank = WormMotion.turnBankRadians(
+                forward,
+                new Vec3(1.0, 0.0, 0.0)
+        );
+        if (Math.abs(leftBank) < Math.toRadians(30.0)
+                || Math.abs(leftBank) > WormMotion.maximumTurnBankRadians() + 1.0E-8
+                || Math.abs(rightBank) < Math.toRadians(30.0)
+                || Math.abs(leftBank + rightBank) > 1.0E-8
+                || Math.abs(ninetyDegreeBank) < Math.toRadians(40.0)
+                || Math.abs(ninetyDegreeBank - Math.copySign(
+                        WormMotion.maximumTurnBankRadians(), ninetyDegreeBank
+                )) > 1.0E-8
+                || Math.abs(WormMotion.turnBankRadians(forward, forward)) > 1.0E-8) {
+            throw new IllegalStateException(
+                    "Body yaw turns must propagate into a smooth, bounded 30-42 degree bank across each segment"
+            );
         }
     }
 
@@ -907,8 +1206,10 @@ public final class ModelValidationMain {
                 if (!WormGeometry.shouldRenderTipSideFace(boneName, "tip", faceName, 1.0, false)
                         || !WormGeometry.shouldRenderTipSideFace(boneName, "tip", faceName, 1.0, true)
                         || WormGeometry.shouldRenderTipSideFace(boneName, "tip", faceName, -1.0, false)
-                        || WormGeometry.shouldRenderTipSideFace(boneName, "tip", faceName, -1.0, true)) {
-                    throw new IllegalStateException("Only the camera-facing side of a thin feeler tip may be drawn");
+                        || !WormGeometry.shouldRenderTipSideFace(boneName, "tip", faceName, -1.0, true)) {
+                    throw new IllegalStateException(
+                            "The base face may be camera-filtered, but the full-bright glow pass must draw both sides"
+                    );
                 }
             }
         }
@@ -919,54 +1220,15 @@ public final class ModelValidationMain {
     }
 
     private static void validateTipGlowMask(BufferedImage image) {
-        int[][] expectedPixels = {
-                {138, 230, 93, 208, 217}, {139, 230, 92, 208, 221},
-                {138, 231, 92, 209, 215}, {139, 231, 92, 208, 219},
-                {68, 238, 93, 207, 223}, {69, 238, 95, 206, 221},
-                {68, 239, 93, 207, 219}, {69, 239, 95, 207, 219},
-                {62, 246, 95, 206, 221}, {63, 246, 95, 206, 221},
-                {62, 247, 93, 207, 219}, {63, 247, 95, 207, 219},
-                {244, 248, 92, 208, 219}, {245, 248, 92, 209, 213},
-                {244, 249, 92, 208, 221}, {245, 249, 93, 208, 215},
-                {98, 250, 84, 212, 219}, {99, 250, 53, 225, 233},
-                {100, 250, 53, 225, 233}, {101, 250, 84, 212, 219},
-                {98, 251, 82, 214, 215}, {99, 251, 52, 227, 229},
-                {100, 251, 52, 227, 229}, {101, 251, 82, 214, 215}
-        };
-        int[][] expectedTipFaces = {
-                {138, 230, 140, 259}, {68, 238, 70, 267},
-                {62, 246, 64, 268}, {244, 248, 246, 270},
-                {98, 250, 100, 272}, {100, 250, 102, 272}
-        };
-        int totalLitPixels = 0;
-
-        for (int[] pixel : expectedPixels) {
-            int actual = image.getRGB(pixel[0], pixel[1]);
-            int expected = (255 << 24) | (pixel[2] << 16) | (pixel[3] << 8) | pixel[4];
-            if (actual != expected) {
-                throw new IllegalStateException(
-                        "Original feeler glow pixel changed at " + pixel[0] + "," + pixel[1]
-                );
-            }
+        if (image.getWidth() != 512 || image.getHeight() != 512) {
+            throw new IllegalStateException("The supplied feeler overlay must remain a 512x512 texture");
         }
 
-        for (int[] face : expectedTipFaces) {
-            int count = 0;
-            for (int y = face[1]; y < face[3]; y++) {
-                for (int x = face[0]; x < face[2]; x++) {
-                    if (((image.getRGB(x, y) >>> 24) & 0xFF) > 0) {
-                        count++;
-                    }
-                }
-            }
-            if (count != 4) {
-                throw new IllegalStateException(
-                        "Each original tip UV face must contain exactly four luminous pixels; found " + count
-                );
-            }
-        }
-
+        boolean[][] expectedMask = new boolean[image.getHeight()][image.getWidth()];
+        int[] facePixelCounts = new int[6];
         String[] tipBones = {"feel_1_tip", "feel_2_tip", "feel_3_tip"};
+        int faceIndex = 0;
+        int expectedUvPixelCount = 0;
 
         for (String boneName : tipBones) {
             WormGeometry.Bone tip = WormGeometry.findBone(boneName);
@@ -978,46 +1240,64 @@ public final class ModelValidationMain {
             for (String faceName : new String[]{"north", "south"}) {
                 WormGeometry.Face face = cube.faces().get(faceName);
                 if (face == null) {
-                    throw new IllegalStateException("Missing " + faceName + " glow face for " + boneName);
+                    throw new IllegalStateException("Missing " + faceName + " overlay face for " + boneName);
                 }
 
                 int minU = (int) Math.floor(Math.min(face.u1(), face.u2()));
                 int maxU = (int) Math.ceil(Math.max(face.u1(), face.u2()));
                 int minV = (int) Math.floor(Math.min(face.v1(), face.v2()));
                 int maxV = (int) Math.ceil(Math.max(face.v1(), face.v2()));
-                int faceLitPixels = 0;
+
+                if (minU < 0 || minV < 0 || maxU > image.getWidth() || maxV > image.getHeight()) {
+                    throw new IllegalStateException("A feeler overlay UV face exceeds the texture bounds");
+                }
 
                 for (int y = minV; y < maxV; y++) {
                     for (int x = minU; x < maxU; x++) {
-                        if (((image.getRGB(x, y) >>> 24) & 0xFF) > 0) {
-                            faceLitPixels++;
+                        if (!expectedMask[y][x]) {
+                            expectedMask[y][x] = true;
+                            expectedUvPixelCount++;
+                        }
+                        int pixel = image.getRGB(x, y);
+                        if ((pixel >>> 24) != 0) {
+                            int red = (pixel >>> 16) & 255;
+                            int green = (pixel >>> 8) & 255;
+                            int blue = pixel & 255;
+                            if (red >= 125 || green < 190 || blue < 195) {
+                                throw new IllegalStateException("The supplied feeler overlay contains a non-cyan lit pixel");
+                            }
+                            facePixelCounts[faceIndex]++;
                         }
                     }
                 }
-
-                if (faceLitPixels != 4) {
-                    throw new IllegalStateException(
-                            boneName + " " + faceName + " must contain exactly four luminous pixels, found "
-                                    + faceLitPixels
-                    );
-                }
-                totalLitPixels += faceLitPixels;
+                faceIndex++;
             }
         }
 
         int imageLitPixels = 0;
         for (int y = 0; y < image.getHeight(); y++) {
             for (int x = 0; x < image.getWidth(); x++) {
-                if (((image.getRGB(x, y) >>> 24) & 0xFF) > 0) {
-                    imageLitPixels++;
+                if ((image.getRGB(x, y) >>> 24) == 0) {
+                    continue;
                 }
+                if (!expectedMask[y][x]) {
+                    throw new IllegalStateException("The supplied glow overlay contains lit pixels outside the six feeler-tip UV faces");
+                }
+                imageLitPixels++;
             }
         }
-        if (imageLitPixels != 24 || totalLitPixels != 24) {
+
+        if (expectedUvPixelCount != 292 || imageLitPixels != 24) {
             throw new IllegalStateException(
-                    "Glow mask must contain only the four-pixel marks on each side of all three tips; found "
-                            + imageLitPixels + " luminous pixels"
+                    "The supplied glow overlay must keep its 24 lit pixels inside the six original UV faces"
             );
+        }
+        for (int count : facePixelCounts) {
+            if (count != 4) {
+                throw new IllegalStateException(
+                        "Each of the six feeler-tip faces must keep exactly four supplied overlay pixels"
+                );
+            }
         }
     }
 

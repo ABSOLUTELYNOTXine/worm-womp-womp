@@ -353,6 +353,7 @@ public final class WormBurrowController {
             return false;
         }
         Set<BlockPos> checked = new HashSet<>();
+        Set<BlockPos> removable = new HashSet<>();
         for (int node = 0; node < WormMotion.NODE_COUNT; node++) {
             double distanceFromTail = WormMotion.REST_LENGTH * (WormMotion.NODE_COUNT - 1 - node);
             Vec3 center = WormShellPhysics.sampleTrailFromEnd(
@@ -404,8 +405,11 @@ public final class WormBurrowController {
                         || entity.level().getBlockEntity(position) != null) {
                     return false;
                 }
-                entity.level().setBlock(position, Blocks.AIR.defaultBlockState(), 3);
+                removable.add(position);
             }
+        }
+        for (BlockPos position : removable) {
+            entity.level().setBlock(position, Blocks.AIR.defaultBlockState(), 3);
         }
         return true;
     }

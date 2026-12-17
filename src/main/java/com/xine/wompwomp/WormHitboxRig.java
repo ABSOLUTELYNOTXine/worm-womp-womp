@@ -514,7 +514,7 @@ public final class WormHitboxRig {
     }
 
     public static void resolveBlockContacts(BobbitWormEntity entity, WormMotion motion) {
-        if (!shouldResolveBlockContacts(entity.isCrawling())) {
+        if (!shouldResolveBlockContacts(entity.isCrawling(), entity.isBurrowing())) {
             return;
         }
         Map<Integer, BlockContact> deepestByNode = new HashMap<>();
@@ -604,7 +604,11 @@ public final class WormHitboxRig {
     }
 
     static boolean shouldResolveBlockContacts(boolean crawling) {
-        return !crawling;
+        return shouldResolveBlockContacts(crawling, false);
+    }
+
+    static boolean shouldResolveBlockContacts(boolean crawling, boolean burrowing) {
+        return !crawling && !burrowing;
     }
 
     private record BlockContact(WorldHitbox hitbox, Penetration penetration) {

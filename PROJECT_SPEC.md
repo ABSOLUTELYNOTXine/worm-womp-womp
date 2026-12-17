@@ -220,6 +220,17 @@ The creature's maximum-health attribute remains set to 80 HP. Player attack targ
 
 Custom server simulation now exits when the entity is no longer alive, and failed open-water route searches advance their deterministic candidate sequence and preferred direction. Living-entity collision processing first checks each worm's immutable union hitbox bounds before examining individual OBBs. These changes do not alter the restored 0.4.8 seafloor controller or terrain-support behavior.
 
+### 0.5.3: tail-first procedural seafloor burrowing
+
+- The tail is the leading end during entry. The controller steers the tail backward along a curved descent, then levels the tunnel while the head follows at the articulated body's accumulated rest length.
+- The six-node shell uses a tail-led history of actual movement positions. Segment positions are sampled by distance along that path and constrained by the existing shell link and bend solver; the swimming/crawling gait is not used as a substitute for tunnel following.
+- Entry sites are considered only where the planned entrance floor is sand, red sand, gravel or ordinary dirt. The tunnel volume is checked against block collision shapes before movement.
+- Only those four explicit block types may be removed. The implementation respects mobGriefing, refuses block entities and does not remove suspicious sand or suspicious gravel.
+- Reaching the buried-body threshold transitions into a hidden interval. A failed or timed-out entry reverses along the current body path; timeout alone never marks the worm hidden.
+- The controller phase, path samples and steering state are saved with the entity. The articulated OBB rig remains the source for model collision and rendering.
+- This initial implementation covers seafloor entry only. Wall burrowing, suspicious-block archaeology preservation, target-triggered emergence and live multiplayer tuning remain open work.
+
+
 ## 8. Leaving an Unusable Burrow and Searching Again
 
 If the current hiding place becomes unsuitable, the creature emerges and searches for another valid one.

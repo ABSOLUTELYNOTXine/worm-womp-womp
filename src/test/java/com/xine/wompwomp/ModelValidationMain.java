@@ -518,13 +518,14 @@ public final class ModelValidationMain {
     }
 
     private static void validateBurrowMaterialPolicy() {
-        if (!WormBurrowMaterials.isDiggable(net.minecraft.world.level.block.Blocks.SAND.defaultBlockState())
-                || !WormBurrowMaterials.isDiggable(net.minecraft.world.level.block.Blocks.RED_SAND.defaultBlockState())
-                || !WormBurrowMaterials.isDiggable(net.minecraft.world.level.block.Blocks.GRAVEL.defaultBlockState())
-                || !WormBurrowMaterials.isDiggable(net.minecraft.world.level.block.Blocks.DIRT.defaultBlockState())
-                || WormBurrowMaterials.isDiggable(net.minecraft.world.level.block.Blocks.STONE.defaultBlockState())
-                || WormBurrowMaterials.isDiggable(net.minecraft.world.level.block.Blocks.SUSPICIOUS_SAND.defaultBlockState())
-                || WormBurrowMaterials.isDiggable(net.minecraft.world.level.block.Blocks.SUSPICIOUS_GRAVEL.defaultBlockState())) {
+        if (!WormBurrowMaterials.isDiggableId("minecraft:sand")
+                || !WormBurrowMaterials.isDiggableId("minecraft:red_sand")
+                || !WormBurrowMaterials.isDiggableId("minecraft:gravel")
+                || !WormBurrowMaterials.isDiggableId("minecraft:dirt")
+                || WormBurrowMaterials.isDiggableId("minecraft:stone")
+                || WormBurrowMaterials.isDiggableId("minecraft:suspicious_sand")
+                || WormBurrowMaterials.isDiggableId("minecraft:suspicious_gravel")
+                || WormBurrowMaterials.isDiggableId("example:custom_sand")) {
             throw new IllegalStateException("Burrowing must remove only the explicit safe terrain allowlist");
         }
     }

@@ -26,6 +26,7 @@ public final class BobbitWormEntity extends WaterAnimal {
     private static final double CRAWL_SPEED = 0.064;
     private static final double MAX_CRAWL_SPEED = 0.082;
     private final WormMotion motion = new WormMotion();
+    private final WormBurrowController burrowController = new WormBurrowController();
     private WormIndividuality individuality;
     private java.util.UUID individualityUuid;
     private boolean individualityStateInitialized;
@@ -94,16 +95,23 @@ public final class BobbitWormEntity extends WaterAnimal {
         if (this.waterEscapeCooldownTicks > 0) this.waterEscapeCooldownTicks--;
         if (this.crawlRouteScanTicks > 0) this.crawlRouteScanTicks--;
         if (this.obstacleBashCooldownTicks > 0) this.obstacleBashCooldownTicks--;
-        this.tickSwimBehavior();
+        if (this.burrowController.isActive()) {
+            this.burrowController.tick(this, this.motion);
+        } else {
+            this.tickSwimBehavior();
+        }
         float targetCrawlBlend = this.swimState == SwimState.CRAWLING ? 1.0F : 0.0F;
         this.crawlBlend = approach(this.crawlBlend, targetCrawlBlend, 0.05F);
         this.motion.tickServer(
                 this,
                 this.swimState == SwimState.SWIMMING,
                 this.swimState == SwimState.CRAWLING,
-                this.crawlBlend
+                this.crawlBlend,
+                this.burrowController.isActive() ? this.burrowController.bodyTrail() : null
         );
-        WormHitboxRig.resolveSelfContacts(this, this.motion);
+        if (!this.burrowController.isActive()) {
+            WormHitboxRig.resolveSelfContacts(this, this.motion);
+        }
         WormHitboxRig.resolveBlockContacts(this, this.motion);
         this.collisionSnapshot = WormHitboxRig.scan(this);
         this.entityData.set(MOTION_SYNC, this.motion.writeSyncData(this));
@@ -250,6 +258,10 @@ public final class BobbitWormEntity extends WaterAnimal {
         }
         this.missingFloorTicks = 0;
         double floorAnchorY = floor.anchor().y;
+
+        if (this.burrowController.tryBegin(this, this.motion)) {
+            return;
+        }
 
         if (this.swimPathFollower != null && this.crawlRouteScanTicks <= 0) {
             this.crawlRouteScanTicks = 8;
@@ -825,6 +837,7 @@ public final class BobbitWormEntity extends WaterAnimal {
         tag.putBoolean("Crawling", this.swimState == SwimState.CRAWLING);
         tag.putFloat("CrawlBlend", this.crawlBlend);
         tag.putInt("ObstacleBashCooldown", this.obstacleBashCooldownTicks);
+        this.burrowController.addAdditionalSaveData(tag);
     }
 
     @Override
@@ -856,10 +869,51 @@ public final class BobbitWormEntity extends WaterAnimal {
         this.obstacleBashPhase = BashPhase.NONE;
         this.obstacleBashTargets = List.of();
         this.waterEscapeCooldownTicks = 0;
+        this.burrowController.readAdditionalSaveData(tag);
+        if (this.burrowController.isActive()) {
+            this.swimState = SwimState.BURROWING;
+        }
     }
 
     public boolean isCrawling() {
         return this.swimState == SwimState.CRAWLING;
+    }
+
+    public boolean isBurrowing() {
+        return this.swimState == SwimState.BURROWING;
+    }
+
+    void beginBurrowingState() {
+        this.swimState = SwimState.BURROWING;
+        this.stateTicks = 0;
+        this.swimTarget = null;
+        this.swimPath = List.of();
+        this.swimPathFollower = null;
+        this.swimPathSegment = 0;
+        this.swimPathProgress = 0.0;
+        this.blockedTicks = 0;
+        this.missingFloorTicks = 0;
+        this.crawlRouteScanTicks = 0;
+        this.setDeltaMovement(Vec3.ZERO);
+    }
+
+    void finishBurrowingState() {
+        if (!this.isAlive()) {
+            return;
+        }
+        this.swimState = SwimState.CRAWLING;
+        this.swimTarget = null;
+        this.swimPath = List.of();
+        this.swimPathFollower = null;
+        this.swimPathSegment = 0;
+        this.swimPathProgress = 0.0;
+        this.blockedTicks = 0;
+        this.missingFloorTicks = 0;
+        this.crawlRouteScanTicks = 0;
+        this.setDeltaMovement(Vec3.ZERO);
+        if (!this.startSeafloorRoute()) {
+            this.stateTicks = 10;
+        }
     }
 
     public WormIndividuality individuality() {
@@ -898,6 +952,7 @@ public final class BobbitWormEntity extends WaterAnimal {
     private enum SwimState {
         IDLE,
         SWIMMING,
-        CRAWLING
+        CRAWLING,
+        BURROWING
     }
 }

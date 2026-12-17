@@ -4,7 +4,7 @@ A deep-ocean creature project for **Minecraft 1.20.1 Forge**.
 
 The creature is a large segmented marine ambush predator. The long-term design requires fully runtime-computed body movement, accurate articulated hitboxes, physical collision response, sensory feelers, burrowing and grabbing. Authored animation clips and keyframes are strictly prohibited.
 
-## Current prototype: 0.5.2 audited movement and collision safety
+## Current prototype: 0.5.3 procedural burrowing
 
 The first prototype establishes the creature in the world as a swimming entity.
 
@@ -47,6 +47,10 @@ The first prototype establishes the creature in the world as a swimming entity.
 - Crawling uses a 5.0–6.8 block individual path-following look-ahead and reduced yaw/pitch acceleration to avoid late, abrupt turns. Two-block ledges exceed the crawl step limit and are routed around rather than treated as climbable terrain
 - When a floor route is exhausted, the worm searches for a collision-clear upward water escape route before using its last-resort head strike. The escape lift uses a reduced initial clearance volume so the creature can leave its floor-supported posture without immediately colliding with the seabed
 - The creature gradually rolls its dorsal side, including all three feeler groups, upward as it transitions from swimming to crawling. The roll completes in about 20 ticks and is synchronized with continuously blended shell and feeler gait waves
+- Tail-first burrowing uses the tail as the leading path follower; the head and five articulated body nodes follow the recorded tunnel path at the model's physical segment spacing
+- The entry uses bounded turn-rate steering, gradual acceleration, a curved descent and a horizontal settling phase; no authored movement clips or fixed animation sequence are used
+- Tunnel excavation is limited to sand, red sand, gravel and ordinary dirt, respects mobGriefing and refuses block entities. Suspicious sand and suspicious gravel are excluded until their archaeology data can be preserved safely
+- An entry that fails to reach the buried-body threshold reverses along the recorded path; the movement timeout never marks the worm hidden
 - Verified rail pivots and feeler-tip pivot continuity at startup
 - No authored animation clips, keyframes or canned movement sequences
 
@@ -88,9 +92,9 @@ gradle --no-daemon build
 
 The GitHub Actions workflow builds on `windows-2022` with Java 17 and uploads the resulting mod JAR as a workflow artifact.
 
-## Still planned after 0.5.2
+## Still planned after 0.5.3
 
-Burrowing, wall hiding, terrain modification, the dedicated Abyss biome, marine snow, detection, attacks, grabbing and passenger capture remain planned work. Seafloor crawling is now implemented as a separate exposed-terrain locomotion mode; it does not yet dig into blocks or hide beneath the seabed. The current rig exposes exact OBB overlap and ray-segment queries from the same model geometry used by the renderer. Player and living-entity separation uses the immutable server snapshot. Block-contact correction uses segment-specific compliance and velocity response. Self-collision resolves non-adjacent OBB overlap, while flexible feelers and the tail tip receive spring impulses instead of pushing living entities away as rigid obstacles. Feelers expose a server-side recent-contact signal for future aggression logic, but the aggression/attack behavior is not connected yet. The terrain planner, bilateral floor settling and staged obstacle response still need live-client tuning on stepped, sloped and enclosed underwater terrain. Vanilla crosshair selection and damage routing through individual OBBs are not yet connected. This still needs in-game and multiplayer testing and tuning.
+Wall hiding, suspicious-block archaeology preservation, the dedicated Abyss biome, marine snow, detection, attacks, grabbing and passenger capture remain planned work. Basic tail-first seafloor burrowing into the explicit safe-material allowlist is implemented in 0.5.3; wall entry and target-driven emergence are not yet implemented. The current rig exposes exact OBB overlap and ray-segment queries from the same model geometry used by the renderer. Player and living-entity separation uses the immutable server snapshot. Block-contact correction uses segment-specific compliance and velocity response. Self-collision resolves non-adjacent OBB overlap, while flexible feelers and the tail tip receive spring impulses instead of pushing living entities away as rigid obstacles. Feelers expose a server-side recent-contact signal for future aggression logic, but the aggression/attack behavior is not connected yet. The terrain planner, bilateral floor settling and staged obstacle response still need live-client tuning on stepped, sloped and enclosed underwater terrain. Vanilla crosshair selection and damage routing through individual OBBs are not yet connected. This still needs in-game and multiplayer testing and tuning.
 
 ## Project specification
 

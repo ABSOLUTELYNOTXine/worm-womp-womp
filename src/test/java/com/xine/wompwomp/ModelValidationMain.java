@@ -27,6 +27,8 @@ public final class ModelValidationMain {
         validateChunkAwareCourse();
         validateCrawlCoursePlanning();
         validateShellPhysics();
+        validateBurrowTrailFollowing();
+        validateBurrowMaterialPolicy();
         validateCrawlShellPhysics();
         validateCrawlVerticalHold();
         validateCrawlingBlockContactRouting();
@@ -450,6 +452,84 @@ public final class ModelValidationMain {
         }
     }
 
+    private static void validateBurrowTrailFollowing() {
+        Vec3[] positions = new Vec3[WormMotion.NODE_COUNT];
+        Vec3[] previous = new Vec3[WormMotion.NODE_COUNT];
+        List<Vec3> trail = new ArrayList<>();
+        for (int i = 0; i < WormMotion.NODE_COUNT; i++) {
+            Vec3 position = new Vec3(0.0, 0.0, -WormMotion.REST_LENGTH * i);
+            positions[i] = position;
+            previous[i] = position;
+            trail.add(position);
+        }
+
+        Vec3 head = positions[0];
+        Vec3 tail = positions[positions.length - 1];
+        Vec3 forward = new Vec3(0.0, 0.0, 1.0);
+        double maximumHeadStep = 0.0;
+        for (int tick = 0; tick < 240; tick++) {
+            Vec3 previousHead = positions[0];
+            Vec3 tailDirection = new Vec3(
+                    Math.sin(tick * 0.018) * 0.12,
+                    -0.08,
+                    -1.0
+            ).normalize();
+            tail = tail.add(tailDirection.scale(0.14));
+            trail.add(tail);
+            head = WormShellPhysics.sampleTrailFromEnd(
+                    trail,
+                    WormMotion.REST_LENGTH * (WormMotion.NODE_COUNT - 1),
+                    head
+            );
+            WormShellPhysics.advanceAlongTailTrail(
+                    positions,
+                    previous,
+                    head,
+                    forward,
+                    trail,
+                    0.14
+            );
+
+            maximumHeadStep = Math.max(maximumHeadStep, positions[0].distanceTo(previousHead));
+            if (positions[0].distanceTo(head) > 1.0E-8) {
+                throw new IllegalStateException("Tail-led body following moved the head away from its sampled path position");
+            }
+            for (int i = 1; i < positions.length; i++) {
+                Vec3 position = positions[i];
+                if (!Double.isFinite(position.x) || !Double.isFinite(position.y) || !Double.isFinite(position.z)) {
+                    throw new IllegalStateException("Tail-led burrow solver produced a non-finite body node");
+                }
+                double linkLength = position.distanceTo(positions[i - 1]);
+                if (Math.abs(linkLength - WormMotion.REST_LENGTH) > 0.025) {
+                    throw new IllegalStateException("Tail-led burrow solver broke segment spacing: " + linkLength);
+                }
+            }
+        }
+
+        Vec3 limited = WormBurrowController.rotateToward(
+                new Vec3(0.0, 0.0, -1.0),
+                new Vec3(1.0, 0.0, 0.0),
+                0.10
+        );
+        double turn = Math.acos(Math.max(-1.0, Math.min(1.0, limited.dot(new Vec3(0.0, 0.0, -1.0)))));
+        if (maximumHeadStep > 0.35 || turn > 0.10001 || turn < 0.09) {
+            throw new IllegalStateException("Tail-led burrowing introduced a discontinuous body step or turn-rate violation");
+        }
+    }
+
+    private static void validateBurrowMaterialPolicy() {
+        if (!WormBurrowMaterials.isDiggableId("minecraft:sand")
+                || !WormBurrowMaterials.isDiggableId("minecraft:red_sand")
+                || !WormBurrowMaterials.isDiggableId("minecraft:gravel")
+                || !WormBurrowMaterials.isDiggableId("minecraft:dirt")
+                || WormBurrowMaterials.isDiggableId("minecraft:stone")
+                || WormBurrowMaterials.isDiggableId("minecraft:suspicious_sand")
+                || WormBurrowMaterials.isDiggableId("minecraft:suspicious_gravel")
+                || WormBurrowMaterials.isDiggableId("example:custom_sand")) {
+            throw new IllegalStateException("Burrowing must remove only the explicit safe terrain allowlist");
+        }
+    }
+
     private static void validateShellPhysics() {
         Vec3[] positions = new Vec3[WormMotion.NODE_COUNT];
         Vec3[] previousPositions = new Vec3[WormMotion.NODE_COUNT];
@@ -670,9 +750,12 @@ public final class ModelValidationMain {
 
     private static void validateCrawlingBlockContactRouting() {
         if (WormHitboxRig.shouldResolveBlockContacts(true)
-                || !WormHitboxRig.shouldResolveBlockContacts(false)) {
+                || !WormHitboxRig.shouldResolveBlockContacts(false)
+                || WormHitboxRig.shouldResolveBlockContacts(false, true)
+                || WormHitboxRig.shouldResolveBlockContacts(true, true)
+                || !WormHitboxRig.shouldResolveBlockContacts(false, false)) {
             throw new IllegalStateException(
-                    "Block collision must be fully disabled while crawling and restored while swimming"
+                    "Rigid block correction must be disabled while crawling or burrowing and restored while swimming"
             );
         }
     }

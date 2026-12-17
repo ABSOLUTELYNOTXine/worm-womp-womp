@@ -5,6 +5,8 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
+import java.util.List;
+
 public final class WormMotion {
     public static final int NODE_COUNT = 6;
     public static final double REST_LENGTH = 37.0 / 16.0;
@@ -50,6 +52,16 @@ public final class WormMotion {
     }
 
     public void tickServer(BobbitWormEntity entity, boolean swimming, boolean crawling, float crawlBlend) {
+        this.tickServer(entity, swimming, crawling, crawlBlend, null);
+    }
+
+    public void tickServer(
+            BobbitWormEntity entity,
+            boolean swimming,
+            boolean crawling,
+            float crawlBlend,
+            List<Vec3> tailTrail
+    ) {
         ensureInitialized(entity);
         previousHeading = currentHeading;
         currentHeading = normalizeDirection(entity.getLookAngle());
@@ -57,11 +69,22 @@ public final class WormMotion {
         currentCrawlBlend = Math.max(0.0F, Math.min(1.0F, crawlBlend));
         WormIndividuality individuality = entity.individuality();
         tickSpringJoints(entity, swimming, currentCrawlBlend, individuality);
-        WormShellPhysics.advance(
-                entity, positions, previousPositions, entity.position(), currentHeading,
-                swimming, currentCrawlBlend, entity.getDeltaMovement().length(), entity.tickCount,
-                individuality.gaitPhase(), individuality.gaitFrequencyScale(), individuality.gaitAmplitudeScale()
-        );
+        if (tailTrail != null && tailTrail.size() >= NODE_COUNT) {
+            WormShellPhysics.advanceAlongTailTrail(
+                    positions,
+                    previousPositions,
+                    entity.position(),
+                    currentHeading,
+                    tailTrail,
+                    entity.getDeltaMovement().length()
+            );
+        } else {
+            WormShellPhysics.advance(
+                    entity, positions, previousPositions, entity.position(), currentHeading,
+                    swimming, currentCrawlBlend, entity.getDeltaMovement().length(), entity.tickCount,
+                    individuality.gaitPhase(), individuality.gaitFrequencyScale(), individuality.gaitAmplitudeScale()
+            );
+        }
     }
 
     public void applyContact(BobbitWormEntity entity, int nodeIndex, Vec3 correction) {

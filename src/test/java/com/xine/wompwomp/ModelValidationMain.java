@@ -750,9 +750,12 @@ public final class ModelValidationMain {
 
     private static void validateCrawlingBlockContactRouting() {
         if (WormHitboxRig.shouldResolveBlockContacts(true)
-                || !WormHitboxRig.shouldResolveBlockContacts(false)) {
+                || !WormHitboxRig.shouldResolveBlockContacts(false)
+                || WormHitboxRig.shouldResolveBlockContacts(false, true)
+                || WormHitboxRig.shouldResolveBlockContacts(true, true)
+                || !WormHitboxRig.shouldResolveBlockContacts(false, false)) {
             throw new IllegalStateException(
-                    "Block collision must be fully disabled while crawling and restored while swimming"
+                    "Rigid block correction must be disabled while crawling or burrowing and restored while swimming"
             );
         }
     }

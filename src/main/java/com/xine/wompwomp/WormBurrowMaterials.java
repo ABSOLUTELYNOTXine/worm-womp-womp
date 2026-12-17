@@ -1,6 +1,7 @@
 package com.xine.wompwomp;
 
-import net.minecraft.world.level.block.Blocks;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.state.BlockState;
 
 public final class WormBurrowMaterials {
@@ -8,11 +9,17 @@ public final class WormBurrowMaterials {
     }
 
     public static boolean isDiggable(BlockState state) {
-        return state != null && (
-                state.is(Blocks.SAND)
-                        || state.is(Blocks.RED_SAND)
-                        || state.is(Blocks.GRAVEL)
-                        || state.is(Blocks.DIRT)
-        );
+        if (state == null) {
+            return false;
+        }
+        ResourceLocation key = BuiltInRegistries.BLOCK.getKey(state.getBlock());
+        return key != null && isDiggableId(key.toString());
+    }
+
+    static boolean isDiggableId(String id) {
+        return "minecraft:sand".equals(id)
+                || "minecraft:red_sand".equals(id)
+                || "minecraft:gravel".equals(id)
+                || "minecraft:dirt".equals(id);
     }
 }

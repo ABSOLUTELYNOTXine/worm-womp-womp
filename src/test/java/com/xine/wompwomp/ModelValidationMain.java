@@ -468,6 +468,7 @@ public final class ModelValidationMain {
         Vec3 forward = new Vec3(0.0, 0.0, 1.0);
         double maximumHeadStep = 0.0;
         for (int tick = 0; tick < 240; tick++) {
+            Vec3 previousHead = positions[0];
             Vec3 tailDirection = new Vec3(
                     Math.sin(tick * 0.018) * 0.12,
                     -0.08,
@@ -489,7 +490,7 @@ public final class ModelValidationMain {
                     0.14
             );
 
-            maximumHeadStep = Math.max(maximumHeadStep, positions[0].distanceTo(previous[0]));
+            maximumHeadStep = Math.max(maximumHeadStep, positions[0].distanceTo(previousHead));
             if (positions[0].distanceTo(head) > 1.0E-8) {
                 throw new IllegalStateException("Tail-led body following moved the head away from its sampled path position");
             }

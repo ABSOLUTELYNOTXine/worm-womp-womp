@@ -343,6 +343,9 @@ public final class WormHitboxRig {
     }
 
     public static void resolveSelfContacts(BobbitWormEntity entity, WormMotion motion) {
+        if (entity.isBurrowing()) {
+            return;
+        }
         for (int pass = 0; pass < 2; pass++) {
             List<WorldHitbox> hitboxes = transformPhysical(entity, 1.0F);
             Map<ContactPair, SelfContact> deepestContacts = new HashMap<>();

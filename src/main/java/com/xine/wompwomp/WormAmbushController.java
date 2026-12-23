@@ -862,10 +862,23 @@ public final class WormAmbushController {
 
         if (this.cachedTarget == null) {
             if (!this.reportedNoEligiblePrey) {
+                long creativePlayersInRange = level.players().stream()
+                        .filter(Player::isCreative)
+                        .filter(player -> this.isInsideTargetScan(entity, player))
+                        .count();
+                Player nearestPlayer = level.players().stream()
+                        .min(Comparator.comparingDouble(entity::distanceToSqr))
+                        .orElse(null);
+                double nearestDistance = nearestPlayer == null
+                        ? Double.NaN
+                        : Math.sqrt(entity.distanceToSqr(nearestPlayer));
                 LOGGER.info(
-                        "Bobbit worm {} is not burrowing: no eligible prey in its {}x{}x{} scan. " +
-                                "This behavior targets non-creative players only (PREY_PLAYERS_ONLY=true).",
-                        entity.getId(), TARGET_HORIZONTAL_RANGE, TARGET_VERTICAL_RANGE, TARGET_HORIZONTAL_RANGE
+                        "Bobbit worm {} is not burrowing: no eligible prey in {}x{}x{} scan; " +
+                                "creativePlayersInRange={}, nearestPlayer={}, nearestDistance={}",
+                        entity.getId(), TARGET_HORIZONTAL_RANGE, TARGET_VERTICAL_RANGE, TARGET_HORIZONTAL_RANGE,
+                        creativePlayersInRange,
+                        nearestPlayer == null ? "none" : nearestPlayer.getName().getString(),
+                        nearestDistance
                 );
                 this.reportedNoEligiblePrey = true;
             }
@@ -876,6 +889,13 @@ public final class WormAmbushController {
             }
             this.reportedNoEligiblePrey = false;
         }
+    }
+
+    private boolean isInsideTargetScan(BobbitWormEntity entity, Player player) {
+        Vec3 delta = player.position().subtract(entity.position());
+        return Math.abs(delta.x) <= TARGET_HORIZONTAL_RANGE
+                && Math.abs(delta.z) <= TARGET_HORIZONTAL_RANGE
+                && Math.abs(delta.y) <= TARGET_VERTICAL_RANGE;
     }
 
     private void updateNightFactor(ServerLevel level, boolean force) {

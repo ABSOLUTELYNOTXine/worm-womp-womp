@@ -85,11 +85,6 @@ public final class BobbitWormEntity extends WaterAnimal {
     }
 
     @Override
-    protected int getMaxPassengers() {
-        return 1;
-    }
-
-    @Override
     protected boolean canAddPassenger(Entity passenger) {
         return this.getPassengers().isEmpty()
                 && this.ambushController.canAcceptCapturePassenger(passenger)
@@ -97,9 +92,14 @@ public final class BobbitWormEntity extends WaterAnimal {
     }
 
     @Override
-    public Vec3 getPassengerRidingPosition(Entity passenger) {
-        return this.ambushController.capturePassengerPosition(this, passenger)
-                .orElseGet(() -> super.getPassengerRidingPosition(passenger));
+    protected void positionRider(Entity passenger, Entity.MoveFunction moveFunction) {
+        var capturePosition = this.ambushController.capturePassengerPosition(this, passenger);
+        if (capturePosition.isPresent()) {
+            Vec3 position = capturePosition.get();
+            moveFunction.accept(passenger, position.x, position.y, position.z);
+        } else {
+            super.positionRider(passenger, moveFunction);
+        }
     }
 
     /**
@@ -115,7 +115,11 @@ public final class BobbitWormEntity extends WaterAnimal {
         if (!this.ambushController.isHeldPassenger(passenger)) {
             return;
         }
-        Vec3 position = this.getPassengerRidingPosition(passenger);
+        var capturePosition = this.ambushController.capturePassengerPosition(this, passenger);
+        if (capturePosition.isEmpty()) {
+            return;
+        }
+        Vec3 position = capturePosition.get();
         passenger.setPos(position.x, position.y, position.z);
         passenger.setDeltaMovement(Vec3.ZERO);
     }

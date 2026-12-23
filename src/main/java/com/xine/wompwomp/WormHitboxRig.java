@@ -148,6 +148,34 @@ public final class WormHitboxRig {
         return interactionPartCount();
     }
 
+    /**
+     * Exact world-space midpoint between the two articulated jaw tips. The
+     * capture point is derived from the same model OBB transforms used by
+     * rendering and collision, not from the entity root or a guessed offset.
+     */
+    public static Optional<Vec3> mouthCapturePoint(BobbitWormEntity entity, float partialTick) {
+        WorldHitbox leftTip = null;
+        WorldHitbox rightTip = null;
+        for (WorldHitbox hitbox : transform(entity, partialTick)) {
+            if (!"tip".equals(hitbox.part())) {
+                continue;
+            }
+            if ("jaw_l".equals(hitbox.attachment())) {
+                leftTip = hitbox;
+            } else if ("jaw_r".equals(hitbox.attachment())) {
+                rightTip = hitbox;
+            }
+        }
+        if (leftTip == null || rightTip == null) {
+            return Optional.empty();
+        }
+        Vec3 between = rightTip.center().subtract(leftTip.center());
+        if (between.lengthSqr() < 1.0E-8) {
+            return Optional.empty();
+        }
+        return Optional.of(leftTip.center().add(rightTip.center()).scale(0.5));
+    }
+
     public static List<WorldHitbox> transform(BobbitWormEntity entity, float partialTick) {
         return transform(entity, partialTick, VolumeType.INTERACTION);
     }

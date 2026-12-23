@@ -4,6 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobType;
 import net.minecraft.world.damagesource.DamageSource;
@@ -75,6 +76,42 @@ public final class BobbitWormEntity extends WaterAnimal {
 
     @Override
     public void travel(Vec3 travelVector) {
+    }
+
+    @Override
+    protected int getMaxPassengers() {
+        return 1;
+    }
+
+    @Override
+    protected boolean canAddPassenger(Entity passenger) {
+        return this.getPassengers().isEmpty()
+                && this.ambushController.canAcceptCapturePassenger(passenger)
+                && super.canAddPassenger(passenger);
+    }
+
+    @Override
+    public Vec3 getPassengerRidingPosition(Entity passenger) {
+        return this.ambushController.capturePassengerPosition(this, passenger)
+                .orElseGet(() -> super.getPassengerRidingPosition(passenger));
+    }
+
+    /**
+     * Reapply the current model-derived jaw midpoint after the articulated
+     * motion solver moves the head. The passenger's bounding-box centre stays
+     * between the jaw tips while the worm pulls it into the burrow.
+     */
+    public void repositionCapturePassenger() {
+        if (this.level().isClientSide || this.getPassengers().isEmpty()) {
+            return;
+        }
+        Entity passenger = this.getPassengers().get(0);
+        if (!this.ambushController.isHeldPassenger(passenger)) {
+            return;
+        }
+        Vec3 position = this.getPassengerRidingPosition(passenger);
+        passenger.setPos(position.x, position.y, position.z);
+        passenger.setDeltaMovement(Vec3.ZERO);
     }
 
     @Override

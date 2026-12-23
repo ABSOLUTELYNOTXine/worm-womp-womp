@@ -2,6 +2,8 @@ package com.xine.wompwomp;
 
 import net.minecraft.world.phys.Vec3;
 
+import java.util.List;
+
 public final class WormShellPhysics {
     private static final int CONSTRAINT_PASSES = 12;
     private static final int CRAWL_CONSTRAINT_PASSES = 24;
@@ -132,6 +134,72 @@ public final class WormShellPhysics {
                 floorTargets,
                 blend
         );
+    }
+
+    static void advanceAlongTailTrail(
+            Vec3[] positions,
+            Vec3[] previousPositions,
+            Vec3 head,
+            Vec3 forward,
+            List<Vec3> headToTailTrail,
+            double speed
+    ) {
+        if (positions == null || previousPositions == null
+                || positions.length != WormMotion.NODE_COUNT
+                || previousPositions.length != WormMotion.NODE_COUNT) {
+            throw new IllegalArgumentException("Tail-trail following requires exactly six current and previous nodes");
+        }
+        if (headToTailTrail == null || headToTailTrail.size() < 2) {
+            positions[0] = head;
+            previousPositions[0] = head;
+            return;
+        }
+
+        Vec3 safeForward = normalizeOr(forward, new Vec3(0.0, 0.0, -1.0));
+        double speedCap = Math.max(0.57, Math.max(0.0, speed) * 1.5);
+        positions[0] = head;
+        previousPositions[0] = head;
+
+        for (int i = positions.length - 1; i >= 1; i--) {
+            double distanceBehindHead = i * WormMotion.REST_LENGTH;
+            Vec3 target = sampleTrailFromHead(headToTailTrail, distanceBehindHead, positions[i]);
+            Vec3 current = positions[i];
+            Vec3 displacement = target.subtract(current);
+            double distance = displacement.length();
+            if (distance > speedCap) {
+                displacement = displacement.scale(speedCap / distance);
+            }
+            previousPositions[i] = current;
+            positions[i] = current.add(displacement);
+        }
+
+        solveShellConstraints(positions, previousPositions, head, safeForward, null, 0.0);
+    }
+
+    static Vec3 sampleTrailFromHead(List<Vec3> trail, double requestedDistance, Vec3 fallback) {
+        if (trail == null || trail.isEmpty()) {
+            return fallback;
+        }
+        Vec3 start = trail.get(0);
+        double remaining = Math.max(0.0, requestedDistance);
+        if (remaining <= 1.0E-9) {
+            return start;
+        }
+
+        Vec3 a = start;
+        for (int i = 1; i < trail.size(); i++) {
+            Vec3 b = trail.get(i);
+            double segmentLength = a.distanceTo(b);
+            if (segmentLength > 1.0E-9) {
+                if (remaining <= segmentLength) {
+                    double amount = remaining / segmentLength;
+                    return a.add(b.subtract(a).scale(amount));
+                }
+                remaining -= segmentLength;
+            }
+            a = b;
+        }
+        return trail.get(trail.size() - 1);
     }
 
     static void solveShellConstraints(

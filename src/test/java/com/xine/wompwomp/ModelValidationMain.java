@@ -42,6 +42,7 @@ public final class ModelValidationMain {
         validateCollisionSnapshot();
         validateAmbushRailSampling();
         validateAmbushSensoryRadius();
+        validateBurrowTargetScan();
         if (WormHitboxRig.groupCount() != 7
                 || WormHitboxRig.interactionPartCount() != 45
                 || WormHitboxRig.physicalPartCount() != 45) {
@@ -1087,6 +1088,22 @@ public final class ModelValidationMain {
                 || Math.abs(clampedHigh - nightRadius) > 1.0E-8
                 || Math.abs(clampedLow - dayRadius) > 1.0E-8) {
             throw new IllegalStateException("Ambush feeler radius lost its source day/night scaling or bounds");
+        }
+    }
+
+    private static void validateBurrowTargetScan() {
+        Vec3 origin = new Vec3(0.0, -48.0, 0.0);
+        if (!WormAmbushController.isInsideTargetScan(origin, new Vec3(0.0, 80.0, 0.0))) {
+            throw new IllegalStateException("Deep-ocean target scan rejected a player at the 128-block radius boundary");
+        }
+        if (!WormAmbushController.isInsideTargetScan(origin, new Vec3(64.0, 0.0, 64.0))) {
+            throw new IllegalStateException("Deep-ocean target scan rejected a diagonal player within its spherical range");
+        }
+        if (WormAmbushController.isInsideTargetScan(origin, new Vec3(128.01, -48.0, 0.0))) {
+            throw new IllegalStateException("Deep-ocean target scan accepted a player beyond its horizontal range");
+        }
+        if (WormAmbushController.isInsideTargetScan(origin, new Vec3(0.0, 80.01, 0.0))) {
+            throw new IllegalStateException("Deep-ocean target scan accepted a player beyond its vertical range");
         }
     }
 

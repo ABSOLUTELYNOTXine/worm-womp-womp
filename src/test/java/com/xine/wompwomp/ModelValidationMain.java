@@ -41,6 +41,7 @@ public final class ModelValidationMain {
         }
         validateCollisionSnapshot();
         validateAmbushRailSampling();
+        validateAmbushSensoryRadius();
         if (WormHitboxRig.groupCount() != 7
                 || WormHitboxRig.interactionPartCount() != 45
                 || WormHitboxRig.physicalPartCount() != 45) {
@@ -1073,6 +1074,19 @@ public final class ModelValidationMain {
             if (path.endsWith("bobbit_worm_glow.png")) {
                 validateTipGlowMask(image);
             }
+        }
+    }
+
+    private static void validateAmbushSensoryRadius() {
+        double dayRadius = WormAmbushController.feelerContactRadius(0.0);
+        double nightRadius = WormAmbushController.feelerContactRadius(1.0);
+        double clampedHigh = WormAmbushController.feelerContactRadius(2.0);
+        double clampedLow = WormAmbushController.feelerContactRadius(-1.0);
+        if (Math.abs(dayRadius - 0.45) > 1.0E-8
+                || Math.abs(nightRadius - 0.5625) > 1.0E-8
+                || Math.abs(clampedHigh - nightRadius) > 1.0E-8
+                || Math.abs(clampedLow - dayRadius) > 1.0E-8) {
+            throw new IllegalStateException("Ambush feeler radius lost its source day/night scaling or bounds");
         }
     }
 

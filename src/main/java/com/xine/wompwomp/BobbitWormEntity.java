@@ -22,6 +22,11 @@ public final class BobbitWormEntity extends WaterAnimal {
                     BobbitWormEntity.class,
                     net.minecraft.network.syncher.EntityDataSerializers.COMPOUND_TAG
             );
+    private static final net.minecraft.network.syncher.EntityDataAccessor<Boolean> AMBUSH_SUBSURFACE =
+            net.minecraft.network.syncher.SynchedEntityData.defineId(
+                    BobbitWormEntity.class,
+                    net.minecraft.network.syncher.EntityDataSerializers.BOOLEAN
+            );
 
     private static final double SWIM_SPEED = 0.16;
     private static final double MAX_SPEED = 0.19;
@@ -68,6 +73,7 @@ public final class BobbitWormEntity extends WaterAnimal {
     protected void defineSynchedData() {
         super.defineSynchedData();
         this.entityData.define(MOTION_SYNC, new CompoundTag());
+        this.entityData.define(AMBUSH_SUBSURFACE, false);
     }
 
     @Override
@@ -147,6 +153,7 @@ public final class BobbitWormEntity extends WaterAnimal {
             this.ambushController.tick(this, this.motion);
         }
         boolean ambushActive = this.ambushController.isActive();
+        this.entityData.set(AMBUSH_SUBSURFACE, this.ambushController.isSubsurface());
         float targetCrawlBlend = this.swimState == SwimState.CRAWLING && !ambushActive ? 1.0F : 0.0F;
         this.crawlBlend = approach(this.crawlBlend, targetCrawlBlend, 0.05F);
         this.motion.tickServer(
@@ -858,6 +865,10 @@ public final class BobbitWormEntity extends WaterAnimal {
 
     public WormAmbushController ambushController() {
         return this.ambushController;
+    }
+
+    public boolean isAmbushSubsurface() {
+        return this.entityData.get(AMBUSH_SUBSURFACE);
     }
 
     public void faceAmbush(Vec3 direction) {

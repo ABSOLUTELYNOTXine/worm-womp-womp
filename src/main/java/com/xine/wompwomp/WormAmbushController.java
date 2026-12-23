@@ -80,6 +80,8 @@ public final class WormAmbushController {
     private static final double TRAIL_RESET_DISTANCE = 4.0;
     private static final double HEAD_SWAY_FALLOFF = 3.0;
     private static final int TARGET_SCAN_INTERVAL = 10;
+    private static final double TARGET_HORIZONTAL_RANGE = 64.0;
+    private static final double TARGET_VERTICAL_RANGE = 128.0;
     private static final int FEELER_CHECK_INTERVAL = 2;
     private static final boolean PREY_PLAYERS_ONLY = true;
     private static final Vec3 UP = new Vec3(0.0, 1.0, 0.0);
@@ -382,7 +384,7 @@ public final class WormAmbushController {
         this.phase = Phase.BURROWING;
         this.stateTicks = 0;
         this.headSwayX = 0.0;
-        LOGGER.debug("Bobbit worm {} began burrowing at {},{} (surface={}, depth={}, knee={})",
+        LOGGER.info("Bobbit worm {} began burrowing at {},{} (surface={}, depth={}, knee={})",
                 entity.getId(), mouthX, mouthZ, surface, depth, knee);
         this.headSwayZ = 0.0;
         entity.setDeltaMovement(Vec3.ZERO);
@@ -405,6 +407,8 @@ public final class WormAmbushController {
 
     private void tickBurrowing(BobbitWormEntity entity, ServerLevel level) {
         if (this.railSize < 2) {
+            LOGGER.error("Bobbit worm {} aborted burrowing: transition rail has fewer than two points",
+                    entity.getId());
             this.leaveBurrow();
             return;
         }
@@ -840,7 +844,12 @@ public final class WormAmbushController {
             return;
         }
         this.targetScanCooldown = TARGET_SCAN_INTERVAL;
-        AABB search = entity.getBoundingBox().inflate(16.0, 10.0, 16.0);
+        // This creature lives far below the sea surface. A narrow vertical box
+        // made it blind to players swimming above it, even when they were close
+        // horizontally. Search a bounded ocean column without force-loading chunks.
+        AABB search = entity.getBoundingBox().inflate(
+                TARGET_HORIZONTAL_RANGE, TARGET_VERTICAL_RANGE, TARGET_HORIZONTAL_RANGE
+        );
         List<LivingEntity> candidates = level.getEntitiesOfClass(
                 LivingEntity.class,
                 search,
@@ -854,9 +863,9 @@ public final class WormAmbushController {
         if (this.cachedTarget == null) {
             if (!this.reportedNoEligiblePrey) {
                 LOGGER.info(
-                        "Bobbit worm {} is not burrowing: no eligible prey in its 16x10x16 scan. " +
+                        "Bobbit worm {} is not burrowing: no eligible prey in its {}x{}x{} scan. " +
                                 "This behavior targets non-creative players only (PREY_PLAYERS_ONLY=true).",
-                        entity.getId()
+                        entity.getId(), TARGET_HORIZONTAL_RANGE, TARGET_VERTICAL_RANGE, TARGET_HORIZONTAL_RANGE
                 );
                 this.reportedNoEligiblePrey = true;
             }

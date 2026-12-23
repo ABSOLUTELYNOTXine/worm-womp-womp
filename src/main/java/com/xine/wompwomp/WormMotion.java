@@ -478,6 +478,9 @@ public final class WormMotion {
         float blend = entity.level().isClientSide
                 ? previousCrawlBlend + (currentCrawlBlend - previousCrawlBlend) * partialTick
                 : currentCrawlBlend;
+        if (entity.ambushController().isSubsurface()) {
+            return rotationFromForward(direction, ambushDorsalSide(entity));
+        }
         return bellyUpRotation(direction, blend);
     }
 
@@ -583,11 +586,15 @@ public final class WormMotion {
         Vec3 forward = direction.lengthSqr() > 1.0E-8
                 ? direction.scale(-1.0).normalize()
                 : currentHeading;
-        Quaternionf rotation = rotationFromForward(forward);
-        float blend = entity.level().isClientSide
-                ? previousCrawlBlend + (currentCrawlBlend - previousCrawlBlend) * partialTick
-                : currentCrawlBlend;
-        rotation = rollDorsalSideUp(rotation, forward, blend);
+        Quaternionf rotation;
+        if (entity.ambushController().isSubsurface()) {
+            rotation = rotationFromForward(forward, ambushDorsalSide(entity));
+        } else {
+            rotation = rollDorsalSideUp(rotationFromForward(forward), forward,
+                    entity.level().isClientSide
+                            ? previousCrawlBlend + (currentCrawlBlend - previousCrawlBlend) * partialTick
+                            : currentCrawlBlend);
+        }
         return new SegmentPose(start, end, rotation);
     }
 
@@ -732,18 +739,39 @@ public final class WormMotion {
     }
 
     public static Quaternionf rotationFromForward(Vec3 forward) {
-        Vec3 safe = forward.lengthSqr() < 1.0E-8
-                ? new Vec3(0.0, 0.0, -1.0)
-                : forward.normalize();
+        Vec3 safe = normalizeDirection(forward);
+        Vec3 referenceUp = Math.abs(safe.y) > 0.92
+                ? new Vec3(0.0, 0.0, 1.0)
+                : new Vec3(0.0, 1.0, 0.0);
+        Vec3 preferredSide = safe.cross(referenceUp);
+        if (preferredSide.lengthSqr() < 1.0E-8) {
+            preferredSide = safe.cross(new Vec3(1.0, 0.0, 0.0));
+        }
+        return rotationFromForward(safe, preferredSide);
+    }
+
+    /**
+     * Builds a complete model frame using an externally stable dorsal-side
+     * reference. Ambush mode uses the entity's persistent horizontal yaw axis,
+     * so near-vertical head and first-link vectors cannot flip 90 degrees when
+     * crossing an arbitrary world-up threshold.
+     */
+    public static Quaternionf rotationFromForward(Vec3 forward, Vec3 preferredDorsalSide) {
+        Vec3 safe = normalizeDirection(forward);
         Quaternionf base = new Quaternionf().rotationTo(
                 new Vector3f(0.0F, 1.0F, 0.0F),
                 new Vector3f((float) safe.x, (float) safe.y, (float) safe.z)
         );
 
-        Vec3 referenceUp = Math.abs(safe.y) > 0.92
-                ? new Vec3(0.0, 0.0, 1.0)
-                : new Vec3(0.0, 1.0, 0.0);
-        Vec3 desiredSide = safe.cross(referenceUp);
+        Vec3 desiredSide = preferredDorsalSide.subtract(
+                safe.scale(preferredDorsalSide.dot(safe))
+        );
+        if (desiredSide.lengthSqr() < 1.0E-8) {
+            Vec3 fallback = Math.abs(safe.y) > 0.92
+                    ? new Vec3(0.0, 0.0, 1.0)
+                    : new Vec3(0.0, 1.0, 0.0);
+            desiredSide = safe.cross(fallback);
+        }
         if (desiredSide.lengthSqr() < 1.0E-8) {
             desiredSide = safe.cross(new Vec3(1.0, 0.0, 0.0));
         }
@@ -763,6 +791,18 @@ public final class WormMotion {
                 (float) safe.z
         );
         return rollCorrection.mul(base);
+    }
+
+    static Vec3 dorsalDirectionForPreferredSide(Vec3 forward, Vec3 preferredDorsalSide) {
+        return rotate(
+                new Vec3(0.84654718, 0.0, 0.53231370),
+                rotationFromForward(forward, preferredDorsalSide)
+        );
+    }
+
+    private static Vec3 ambushDorsalSide(BobbitWormEntity entity) {
+        double yaw = Math.toRadians(entity.getYRot());
+        return new Vec3(Math.cos(yaw), 0.0, Math.sin(yaw));
     }
 
     public static double smoothNoise(double value) {

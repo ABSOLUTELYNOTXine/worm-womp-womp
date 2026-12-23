@@ -220,6 +220,16 @@ The creature's maximum-health attribute remains set to 80 HP. Player attack targ
 
 Custom server simulation now exits when the entity is no longer alive, and failed open-water route searches advance their deterministic candidate sequence and preferred direction. Living-entity collision processing first checks each worm's immutable union hitbox bounds before examining individual OBBs. These changes do not alter the restored 0.4.8 seafloor controller or terrain-support behavior.
 
+### Implemented in 0.5.3: procedural burrowing and ambush
+
+- Once the worm has entered its seafloor locomotion mode, it waits before attempting to establish a burrow. A site is checked in loaded chunks before the controller commits to it.
+- The current passage profile uses a 3×3 vertical shaft and, when needed, a horizontal lower turn. The sampled passage must contain only sand, red sand, gravel or ordinary dirt. Suspicious sand/gravel and archaeological blocks are excluded.
+- This revision does not remove, replace or mutate terrain blocks. The validated soft-material passage is traversed by the controller's rail-driven body mode; ordinary swimming/crawling physics are restored after the ambush sequence ends.
+- Burrowing is tail-first. The old body path is joined to a shaft rail, and the existing six-node WormMotion/WormShellPhysics solver follows that rail with the existing segment constraints. The same 45 model-derived OBBs remain the source of feeler, jaw and body geometry.
+- Hidden behavior includes gradual day/night collar exposure, a limited proximity alert and low-amplitude procedural head movement. A strike begins only after an actual overlap with a feeler OBB; a bite is accepted only after overlap with a jaw OBB.
+- A strike uses a bounded rail extension. A confirmed bite applies one initial damage event, then a time- and distance-bounded pull with timed chew damage. The target is not yet attached as a passenger, and the stun/rescue system is not implemented.
+- Burrow rail and controller state are saved in entity NBT. If the world is saved during a strike, drag or retraction, loading restores the creature to a safe hidden rail pose and discards the transient prey reference.
+
 ## 8. Leaving an Unusable Burrow and Searching Again
 
 If the current hiding place becomes unsuitable, the creature emerges and searches for another valid one.

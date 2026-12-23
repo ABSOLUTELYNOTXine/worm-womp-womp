@@ -79,6 +79,29 @@ public final class WormHitboxRig {
                 throw new IllegalStateException("Missing shared SegmentPose mapping for " + group.name());
             }
         }
+        validateMouthCaptureGeometry();
+    }
+
+    public static void validateMouthCaptureGeometry() {
+        for (String jaw : new String[]{"jaw_l", "jaw_r"}) {
+            WormGeometry.Bone bone = WormGeometry.findBone(jaw);
+            if (bone == null || bone.cubes().stream().noneMatch(cube -> "tip".equals(cube.name()))) {
+                throw new IllegalStateException("Both jaw assemblies must provide a model-derived tip OBB: " + jaw);
+            }
+        }
+        if (midpointBetweenJawTips(new Vec3(-1.0, 2.0, 0.0), new Vec3(1.0, 2.0, 0.0))
+                .map(point -> point.distanceTo(new Vec3(0.0, 2.0, 0.0)) > 1.0E-8)
+                .orElse(true)) {
+            throw new IllegalStateException("Capture point must be the midpoint between both jaw tips");
+        }
+    }
+
+    static Optional<Vec3> midpointBetweenJawTips(Vec3 leftTip, Vec3 rightTip) {
+        Vec3 separation = rightTip.subtract(leftTip);
+        if (separation.lengthSqr() < 1.0E-8) {
+            return Optional.empty();
+        }
+        return Optional.of(leftTip.add(rightTip).scale(0.5));
     }
 
     public static void validateSelfCollisionMath() {
@@ -169,11 +192,7 @@ public final class WormHitboxRig {
         if (leftTip == null || rightTip == null) {
             return Optional.empty();
         }
-        Vec3 between = rightTip.center().subtract(leftTip.center());
-        if (between.lengthSqr() < 1.0E-8) {
-            return Optional.empty();
-        }
-        return Optional.of(leftTip.center().add(rightTip.center()).scale(0.5));
+        return midpointBetweenJawTips(leftTip.center(), rightTip.center());
     }
 
     public static List<WorldHitbox> transform(BobbitWormEntity entity, float partialTick) {

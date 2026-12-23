@@ -311,6 +311,8 @@ public final class WormAmbushController {
         double mouthZ = tail.z + back.z * BURY_MOUTH_OFFSET;
         BlockPos mouthColumn = BlockPos.containing(mouthX, tail.y, mouthZ);
         if (!level.hasChunkAt(mouthColumn)) {
+            LOGGER.info("Bobbit worm {} skipped burrow: mouth is in an unloaded chunk at {}",
+                    entity.getId(), mouthColumn);
             return false;
         }
 
@@ -322,7 +324,7 @@ public final class WormAmbushController {
         int mouthZBlock = Mth.floor(mouthZ);
         double sampledSurface = this.safeOceanFloorY(level, mouthXBlock, mouthZBlock);
         if (!Double.isFinite(sampledSurface)) {
-            LOGGER.debug("Bobbit worm {} skipped burrow: ocean-floor chunk is unavailable at {},{}",
+            LOGGER.info("Bobbit worm {} skipped burrow: ocean-floor chunk is unavailable at {},{}",
                     entity.getId(), mouthXBlock, mouthZBlock);
             return false;
         }
@@ -338,14 +340,14 @@ public final class WormAmbushController {
                 surface - (level.getMinBuildHeight() + 2.0)
         );
         if (depth < BURROW_MIN_DEPTH) {
-            LOGGER.debug("Bobbit worm {} skipped burrow: insufficient vertical depth (surface={}, tailY={}, depth={})",
+            LOGGER.info("Bobbit worm {} skipped burrow: insufficient vertical depth (surface={}, tailY={}, depth={})",
                     entity.getId(), sampledSurface, tail.y, depth);
             return false;
         }
         double knee = Math.max(0.0, requiredLength - depth);
         BlockPos kneeColumn = BlockPos.containing(mouthX + back.x * knee, surface - depth, mouthZ + back.z * knee);
         if (!level.hasChunkAt(kneeColumn)) {
-            LOGGER.debug("Bobbit worm {} skipped burrow: lower knee would enter an unloaded chunk at {}",
+            LOGGER.info("Bobbit worm {} skipped burrow: lower knee would enter an unloaded chunk at {}",
                     entity.getId(), kneeColumn);
             return false;
         }

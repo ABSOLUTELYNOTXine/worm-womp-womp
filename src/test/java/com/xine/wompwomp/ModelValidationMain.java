@@ -44,6 +44,8 @@ public final class ModelValidationMain {
         validateAmbushRailSampling();
         validateAmbushSensoryRadius();
         validateBurrowTargetScan();
+        validateAutonomousBurrowTrigger();
+        WormHitboxRig.validateMouthCaptureGeometry();
         if (WormHitboxRig.groupCount() != 7
                 || WormHitboxRig.interactionPartCount() != 45
                 || WormHitboxRig.physicalPartCount() != 45) {
@@ -1136,6 +1138,18 @@ public final class ModelValidationMain {
         }
         if (WormAmbushController.isInsideTargetScan(origin, new Vec3(0.0, 80.01, 0.0))) {
             throw new IllegalStateException("Deep-ocean target scan accepted a player beyond its vertical range");
+        }
+    }
+
+    private static void validateAutonomousBurrowTrigger() {
+        if (WormAmbushController.shouldAttemptAutonomousBurrow(false, 200, 0)
+                || WormAmbushController.shouldAttemptAutonomousBurrow(true, 79, 0)
+                || WormAmbushController.shouldAttemptAutonomousBurrow(true, 80, 1)
+                || !WormAmbushController.shouldAttemptAutonomousBurrow(true, 80, 0)
+                || !WormAmbushController.shouldAttemptAutonomousBurrow(true, 140, 0)) {
+            throw new IllegalStateException(
+                    "Burrow must begin autonomously after 80 crawl ticks and must not depend on prey or player game mode"
+            );
         }
     }
 

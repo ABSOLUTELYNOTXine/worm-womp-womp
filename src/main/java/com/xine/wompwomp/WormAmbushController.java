@@ -366,6 +366,7 @@ public final class WormAmbushController {
         this.railHeadArc = this.buryArcStart;
         this.burrowReady = false;
         this.phase = Phase.BURROWING;
+        this.stateTicks = 0;
         this.headSwayX = 0.0;
         this.headSwayZ = 0.0;
         entity.setDeltaMovement(Vec3.ZERO);
@@ -783,6 +784,7 @@ public final class WormAmbushController {
 
     public void leaveBurrow() {
         this.phase = Phase.IDLE;
+        this.stateTicks = 0;
         this.burrowReady = false;
         this.burrowMouthX = 0.0;
         this.burrowMouthZ = 0.0;

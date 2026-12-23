@@ -865,6 +865,9 @@ public final class WormAmbushController {
         tag.putDouble("WormAmbushKneeDirZ", this.kneeDirZ);
         tag.putDouble("WormAmbushCollar", this.collarHeight);
         tag.putDouble("WormAmbushArc", this.railHeadArc);
+        tag.putDouble("WormAmbushBuryArcStart", this.buryArcStart);
+        tag.putDouble("WormAmbushBuryArcEnd", this.buryArcEnd);
+        tag.putDouble("WormAmbushBuryRestCollar", this.buryRestCollar);
         tag.putBoolean("WormAmbushLowered", this.ambushLowered);
         tag.putBoolean("WormAmbushReady", this.burrowReady);
 
@@ -899,6 +902,9 @@ public final class WormAmbushController {
         this.kneeDirZ = tag.getDouble("WormAmbushKneeDirZ");
         this.collarHeight = tag.getDouble("WormAmbushCollar");
         this.railHeadArc = Math.max(0.0, tag.getDouble("WormAmbushArc"));
+        this.buryArcStart = tag.getDouble("WormAmbushBuryArcStart");
+        this.buryArcEnd = tag.getDouble("WormAmbushBuryArcEnd");
+        this.buryRestCollar = tag.getDouble("WormAmbushBuryRestCollar");
         this.ambushLowered = tag.getBoolean("WormAmbushLowered");
         this.burrowReady = tag.getBoolean("WormAmbushReady")
                 || this.burrowBottomY < this.burrowSurfaceY;
@@ -908,6 +914,15 @@ public final class WormAmbushController {
         for (int i = 0; i < points.size() && i < this.railX.length; i++) {
             CompoundTag point = points.getCompound(i);
             this.railAdd(point.getDouble("x"), point.getDouble("y"), point.getDouble("z"));
+        }
+        if (this.phase == Phase.BURROWING
+                && (!Double.isFinite(this.buryArcStart)
+                || !Double.isFinite(this.buryArcEnd)
+                || this.buryArcStart <= this.buryArcEnd
+                || this.railSize < 2)) {
+            this.phase = Phase.IDLE;
+            this.burrowReady = false;
+            this.railReset();
         }
         boolean restoreFromAttack = tag.getBoolean("WormAmbushWasAttacking");
         if (this.phase == Phase.HIDDEN && this.burrowSurfaceY > this.burrowBottomY

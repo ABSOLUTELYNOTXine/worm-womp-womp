@@ -80,8 +80,8 @@ public final class WormAmbushController {
     private static final double TRAIL_RESET_DISTANCE = 4.0;
     private static final double HEAD_SWAY_FALLOFF = 3.0;
     private static final int TARGET_SCAN_INTERVAL = 10;
-    private static final double TARGET_HORIZONTAL_RANGE = 64.0;
-    private static final double TARGET_VERTICAL_RANGE = 128.0;
+    private static final double TARGET_SCAN_RADIUS = 128.0;
+    private static final double TARGET_SCAN_RADIUS_SQR = TARGET_SCAN_RADIUS * TARGET_SCAN_RADIUS;
     private static final int FEELER_CHECK_INTERVAL = 2;
     private static final boolean PREY_PLAYERS_ONLY = true;
     private static final Vec3 UP = new Vec3(0.0, 1.0, 0.0);
@@ -844,17 +844,14 @@ public final class WormAmbushController {
             return;
         }
         this.targetScanCooldown = TARGET_SCAN_INTERVAL;
-        // This creature lives far below the sea surface. A narrow vertical box
-        // made it blind to players swimming above it, even when they were close
-        // horizontally. Search a bounded ocean column without force-loading chunks.
-        AABB search = entity.getBoundingBox().inflate(
-                TARGET_HORIZONTAL_RANGE, TARGET_VERTICAL_RANGE, TARGET_HORIZONTAL_RANGE
-        );
-        List<LivingEntity> candidates = level.getEntitiesOfClass(
-                LivingEntity.class,
-                search,
-                prey -> this.isValidPrey(prey, entity)
-        );
+        // This creature lives deep below the sea surface. Search the server's
+        // player list in a bounded 128-block sphere so players above the seabed
+        // and worms spawned near the edge of the normal player spawn radius are
+        // both visible. This only iterates connected players and never loads chunks.
+        List<Player> candidates = level.players().stream()
+                .filter(prey -> this.isValidPrey(prey, entity))
+                .filter(prey -> isInsideTargetScan(entity.position(), prey.position()))
+                .toList();
         LivingEntity previousTarget = this.cachedTarget;
         this.cachedTarget = candidates.stream()
                 .min(Comparator.comparingDouble(entity::distanceToSqr))
@@ -873,9 +870,9 @@ public final class WormAmbushController {
                         ? Double.NaN
                         : Math.sqrt(entity.distanceToSqr(nearestPlayer));
                 LOGGER.info(
-                        "Bobbit worm {} is not burrowing: no eligible prey in {}x{}x{} scan; " +
+                        "Bobbit worm {} is not burrowing: no eligible prey within {} blocks; " +
                                 "creativePlayersInRange={}, nearestPlayer={}, nearestDistance={}",
-                        entity.getId(), TARGET_HORIZONTAL_RANGE, TARGET_VERTICAL_RANGE, TARGET_HORIZONTAL_RANGE,
+                        entity.getId(), TARGET_SCAN_RADIUS,
                         creativePlayersInRange,
                         nearestPlayer == null ? "none" : nearestPlayer.getName().getString(),
                         nearestDistance
@@ -892,10 +889,7 @@ public final class WormAmbushController {
     }
 
     static boolean isInsideTargetScan(Vec3 origin, Vec3 candidate) {
-        Vec3 delta = candidate.subtract(origin);
-        return Math.abs(delta.x) <= TARGET_HORIZONTAL_RANGE
-                && Math.abs(delta.z) <= TARGET_HORIZONTAL_RANGE
-                && Math.abs(delta.y) <= TARGET_VERTICAL_RANGE;
+        return origin.distanceToSqr(candidate) <= TARGET_SCAN_RADIUS_SQR;
     }
 
     private void updateNightFactor(ServerLevel level, boolean force) {

@@ -515,7 +515,7 @@ public final class WormAmbushController {
             return null;
         }
 
-        double contactRadius = FEELER_CONTACT_RADIUS * (1.0 + 0.25 * this.nightFactor);
+        double contactRadius = feelerContactRadius(this.nightFactor);
         List<WormHitboxRig.WorldHitbox> feelers = new ArrayList<>(9);
         AABB search = null;
         for (WormHitboxRig.WorldHitbox hitbox : entity.collisionSnapshot().hitboxes()) {
@@ -546,6 +546,11 @@ public final class WormAmbushController {
             }
         }
         return null;
+    }
+
+    static double feelerContactRadius(double nightFactor) {
+        double night = Mth.clamp(nightFactor, 0.0, 1.0);
+        return FEELER_CONTACT_RADIUS * (1.0 + 0.25 * night);
     }
 
     private boolean isValidPrey(LivingEntity prey, BobbitWormEntity entity) {

@@ -1,6 +1,6 @@
 # 0.5.6 — Deep-ocean target acquisition
 
-- Replaced the 16 × 10 × 16 prey scan with a bounded 64 × 128 × 64 scan. The earlier vertical range could not see a player swimming near the ocean surface while the worm was at deep-ocean depth.
+- Replaced the 16 × 10 × 16 prey scan with a 128-block spherical scan over the connected server-player list. The earlier vertical range could not see a player swimming near the ocean surface while the worm was at deep-ocean depth.
 - Kept the source's player-only prey policy and its exclusion of creative players.
 - Improved no-target diagnostics: server logs now include nearest player name/distance and the count of creative players within the scan.
 - Successful burrow start and all site rejection reasons are visible at INFO level.

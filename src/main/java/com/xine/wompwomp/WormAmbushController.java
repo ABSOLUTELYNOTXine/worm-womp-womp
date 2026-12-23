@@ -96,6 +96,8 @@ public final class WormAmbushController {
     }
 
     private Phase phase = Phase.IDLE;
+    private int stateTicks;
+    private boolean burrowReady;
     private final double[] railX = new double[256];
     private final double[] railY = new double[256];
     private final double[] railZ = new double[256];
@@ -279,6 +281,7 @@ public final class WormAmbushController {
         }
         this.buryArcStart = this.railArc[this.railSize - 1];
         this.railHeadArc = this.buryArcStart;
+        this.burrowReady = false;
         this.phase = Phase.BURROWING;
         this.crawlSearchTicks = 0;
         this.headSwayX = 0.0;
@@ -310,6 +313,7 @@ public final class WormAmbushController {
         this.alertLevel = 0.0;
         this.ambushLowered = false;
         this.ambushCooldown = ARM_DELAY_TICKS;
+        this.burrowReady = true;
         this.phase = Phase.HIDDEN;
         this.stateTicks = 0;
         this.moveHeadToRail(entity, 0.6, false);
@@ -636,6 +640,7 @@ public final class WormAmbushController {
 
     public void leaveBurrow() {
         this.phase = Phase.IDLE;
+        this.burrowReady = false;
         this.burrowMouthX = 0.0;
         this.burrowMouthZ = 0.0;
         this.railReset();
@@ -702,7 +707,7 @@ public final class WormAmbushController {
     }
 
     private boolean burrowReady() {
-        return this.burrowSurfaceY > 0.0 || this.burrowBottomY < this.burrowSurfaceY;
+        return this.burrowReady && this.burrowBottomY < this.burrowSurfaceY;
     }
 
     private void railReset() {
@@ -819,6 +824,7 @@ public final class WormAmbushController {
         tag.putDouble("WormAmbushCollar", this.collarHeight);
         tag.putDouble("WormAmbushArc", this.railHeadArc);
         tag.putBoolean("WormAmbushLowered", this.ambushLowered);
+        tag.putBoolean("WormAmbushReady", this.burrowReady);
 
         ListTag points = new ListTag();
         for (int i = 0; i < this.railSize; i++) {
@@ -852,6 +858,8 @@ public final class WormAmbushController {
         this.collarHeight = tag.getDouble("WormAmbushCollar");
         this.railHeadArc = Math.max(0.0, tag.getDouble("WormAmbushArc"));
         this.ambushLowered = tag.getBoolean("WormAmbushLowered");
+        this.burrowReady = tag.getBoolean("WormAmbushReady")
+                || this.burrowBottomY < this.burrowSurfaceY;
 
         this.railReset();
         ListTag points = tag.getList("WormAmbushRail", Tag.TAG_COMPOUND);

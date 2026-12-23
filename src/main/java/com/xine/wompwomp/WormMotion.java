@@ -61,6 +61,17 @@ public final class WormMotion {
             float crawlBlend,
             List<Vec3> headToTailTrail
     ) {
+        this.tickServer(entity, swimming, crawling, crawlBlend, headToTailTrail, Double.NaN);
+    }
+
+    public void tickServer(
+            BobbitWormEntity entity,
+            boolean swimming,
+            boolean crawling,
+            float crawlBlend,
+            List<Vec3> headToTailTrail,
+            double trailSpeedCap
+    ) {
         ensureInitialized(entity);
         previousHeading = currentHeading;
         currentHeading = normalizeDirection(entity.getLookAngle());
@@ -69,10 +80,17 @@ public final class WormMotion {
         WormIndividuality individuality = entity.individuality();
         tickSpringJoints(entity, swimming, currentCrawlBlend, individuality);
         if (headToTailTrail != null && headToTailTrail.size() >= 2) {
-            WormShellPhysics.advanceAlongTailTrail(
-                    positions, previousPositions, entity.position(), currentHeading,
-                    headToTailTrail, entity.getDeltaMovement().length()
-            );
+            if (Double.isFinite(trailSpeedCap)) {
+                WormShellPhysics.advanceAlongTailTrailWithSpeedCap(
+                        positions, previousPositions, entity.position(), currentHeading,
+                        headToTailTrail, trailSpeedCap
+                );
+            } else {
+                WormShellPhysics.advanceAlongTailTrail(
+                        positions, previousPositions, entity.position(), currentHeading,
+                        headToTailTrail, entity.getDeltaMovement().length()
+                );
+            }
         } else {
             WormShellPhysics.advance(
                     entity, positions, previousPositions, entity.position(), currentHeading,

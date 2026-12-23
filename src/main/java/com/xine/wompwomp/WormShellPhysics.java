@@ -169,25 +169,52 @@ public final class WormShellPhysics {
             return;
         }
 
-        Vec3 safeForward = normalizeOr(forward, new Vec3(0.0, 0.0, -1.0));
+        /*
+         * This is the source fragment's driveChain() adapted to the project's
+         * six-node Verlet representation. The parent node's predicted position
+         * is used for the next link, each link targets its own cumulative arc
+         * distance, and both spacing tolerance and movement cap are applied
+         * before committing the node. No later PBD projection is allowed to
+         * invalidate the speed cap.
+         */
+        double minimumSpacing = WormMotion.REST_LENGTH * 0.80;
+        double maximumSpacing = WormMotion.REST_LENGTH * 1.02;
         double maxNodeStep = Math.max(0.0, speedCap);
+        Vec3 safeForward = normalizeOr(forward, new Vec3(0.0, 0.0, -1.0));
+
         positions[0] = head;
         previousPositions[0] = head;
+        Vec3 parentNext = head;
+        Vec3 fallbackDirection = safeForward.scale(-1.0);
 
-        for (int i = positions.length - 1; i >= 1; i--) {
-            double distanceBehindHead = i * WormMotion.REST_LENGTH;
-            Vec3 target = sampleTrailFromHead(headToTailTrail, distanceBehindHead, positions[i]);
+        for (int i = 1; i < positions.length; i++) {
             Vec3 current = positions[i];
-            Vec3 displacement = target.subtract(current);
-            double distance = displacement.length();
-            if (distance > maxNodeStep) {
-                displacement = displacement.scale(maxNodeStep / distance);
+            Vec3 target = sampleTrailFromHead(
+                    headToTailTrail,
+                    i * WormMotion.REST_LENGTH,
+                    current
+            );
+            Vec3 parentToTarget = target.subtract(parentNext);
+            double desiredSpacing = parentToTarget.length();
+            Vec3 direction = normalizeOr(parentToTarget, fallbackDirection);
+            double constrainedSpacing = clamp(desiredSpacing, minimumSpacing, maximumSpacing);
+            Vec3 constrainedTarget = parentNext.add(direction.scale(constrainedSpacing));
+
+            Vec3 displacement = constrainedTarget.subtract(current);
+            double displacementLength = displacement.length();
+            if (displacementLength > maxNodeStep && displacementLength > 1.0E-9) {
+                displacement = displacement.scale(maxNodeStep / displacementLength);
             }
+
             previousPositions[i] = current;
             positions[i] = current.add(displacement);
-        }
+            parentNext = positions[i];
 
-        solveShellConstraints(positions, previousPositions, head, safeForward, null, 0.0);
+            Vec3 linkDirection = positions[i - 1].subtract(positions[i]);
+            if (linkDirection.lengthSqr() > 1.0E-8) {
+                fallbackDirection = linkDirection.normalize().scale(-1.0);
+            }
+        }
     }
 
     static Vec3 sampleTrailFromHead(List<Vec3> trail, double requestedDistance, Vec3 fallback) {

@@ -55,6 +55,7 @@ public final class WormAmbushController {
     private static final int ARM_DELAY_TICKS = 40;
 
     private static final double FEELER_WAKE_RANGE = 8.0;
+    private static final double FEELER_CONTACT_RADIUS = 0.45;
     private static final double STRIKE_REACH = 5.0;
     private static final double STRIKE_SPEED = 0.9;
     private static final double STRIKE_LEAD_TICKS = 2.0;
@@ -292,7 +293,10 @@ public final class WormAmbushController {
     }
 
     private boolean beginBurying(BobbitWormEntity entity, WormMotion motion, ServerLevel level) {
-        Vec3 head = motion.nodePosition(entity, 0, 1.0F);
+        // The entity root has already moved in tickSwimBehavior(), while the
+        // motion array is advanced later in the same entity tick. Use the current
+        // root for node 0 and the last committed shell positions for the tail.
+        Vec3 head = entity.position();
         Vec3 tail = motion.nodePosition(entity, WormMotion.NODE_COUNT - 1, 1.0F);
         Vec3 beforeTail = motion.nodePosition(entity, WormMotion.NODE_COUNT - 2, 1.0F);
         Vec3 back = horizontalDirection(
@@ -355,7 +359,7 @@ public final class WormAmbushController {
         this.railAdd(mouthX, restY, mouthZ);
         this.buryArcEnd = this.railArc[this.railSize - 1];
         for (int i = WormMotion.NODE_COUNT - 1; i >= 0; i--) {
-            Vec3 p = motion.nodePosition(entity, i, 1.0F);
+            Vec3 p = i == 0 ? entity.position() : motion.nodePosition(entity, i, 1.0F);
             this.railAdd(p.x, p.y, p.z);
         }
         this.buryArcStart = this.railArc[this.railSize - 1];
@@ -478,14 +482,6 @@ public final class WormAmbushController {
         double axisZ = this.alertLookZ * 0.35 * this.alertLevel;
         double inverseLength = 1.0 / Math.sqrt(axisX * axisX + 1.0 + axisZ * axisZ);
         entity.faceAmbush(new Vec3(axisX * inverseLength, inverseLength, axisZ * inverseLength));
-        if (!this.ambushLowered && this.ambushCooldown <= 0 && --this.feelerCheckCooldown <= 0) {
-            this.feelerCheckCooldown = FEELER_CHECK_INTERVAL;
-            LivingEntity touched = this.findFeelerContact(entity);
-            if (touched != null) {
-                entity.recordFeelerEntityContact();
-                this.beginStrike(entity, level, touched);
-            }
-        }
     }
 
     private void updateAlert(BobbitWormEntity entity) {
@@ -519,6 +515,7 @@ public final class WormAmbushController {
             return null;
         }
 
+        double contactRadius = FEELER_CONTACT_RADIUS * (1.0 + 0.25 * this.nightFactor);
         List<WormHitboxRig.WorldHitbox> feelers = new ArrayList<>(9);
         AABB search = null;
         for (WormHitboxRig.WorldHitbox hitbox : entity.collisionSnapshot().hitboxes()) {
@@ -533,12 +530,17 @@ public final class WormAmbushController {
         }
 
         Predicate<LivingEntity> filter = prey -> this.isValidPrey(prey, entity);
-        List<LivingEntity> candidates = entity.level().getEntitiesOfClass(LivingEntity.class, search.inflate(0.02), filter);
+        List<LivingEntity> candidates = entity.level().getEntitiesOfClass(
+                LivingEntity.class, search.inflate(contactRadius + 0.02), filter
+        );
         candidates.sort(Comparator.comparingDouble(entity::distanceToSqr));
         for (LivingEntity prey : candidates) {
-            AABB bounds = prey.getBoundingBox();
+            // Preserve the source's sensory radius while using the exact model
+            // OBB as the sensor's shape instead of reducing each feeler to a point.
+            AABB sensedBounds = prey.getBoundingBox().inflate(contactRadius);
             for (WormHitboxRig.WorldHitbox hitbox : feelers) {
-                if (hitbox.bounds().intersects(bounds) && hitbox.penetration(bounds).isPresent()) {
+                if (hitbox.bounds().intersects(sensedBounds)
+                        && hitbox.penetration(sensedBounds).isPresent()) {
                     return prey;
                 }
             }
@@ -630,6 +632,38 @@ public final class WormAmbushController {
         this.railHeadArc = Math.min(this.strikeEndArc, this.railHeadArc + STRIKE_SPEED);
         this.moveHeadToRail(entity, STRIKE_SPEED * 1.6, false);
         entity.faceAmbush(this.tangentAtArc(this.railHeadArc));
+
+        // OBB hit confirmation is deferred until after WormMotion advances the
+        // current rail pose for this tick.
+        
+    }
+
+    /**
+     * Runs after the shell solver and collision snapshot have been updated for the
+     * current tick. This keeps feeler and jaw contacts aligned with the pose that
+     * was actually moved along the rail, rather than the previous tick's nodes.
+     */
+    public void afterMotionTick(BobbitWormEntity entity) {
+        if (!(entity.level() instanceof ServerLevel level) || !entity.isAlive()) {
+            return;
+        }
+
+        if (this.phase == Phase.HIDDEN
+                && !this.ambushLowered
+                && this.ambushCooldown <= 0
+                && --this.feelerCheckCooldown <= 0) {
+            this.feelerCheckCooldown = FEELER_CHECK_INTERVAL;
+            LivingEntity touched = this.findFeelerContact(entity);
+            if (touched != null) {
+                entity.recordFeelerEntityContact();
+                this.beginStrike(entity, level, touched);
+            }
+            return;
+        }
+
+        if (this.phase != Phase.STRIKING) {
+            return;
+        }
 
         LivingEntity prey = this.strikePrey;
         if (prey != null && this.isValidPrey(prey, entity) && this.jawTouches(entity, prey)) {
@@ -751,6 +785,7 @@ public final class WormAmbushController {
         this.strikePrey = null;
         this.heldPrey = null;
         this.cachedTarget = null;
+        this.feelerCheckCooldown = 0;
         this.ambushLowered = false;
         this.ambushCooldown = 0;
         this.alertLevel = 0.0;

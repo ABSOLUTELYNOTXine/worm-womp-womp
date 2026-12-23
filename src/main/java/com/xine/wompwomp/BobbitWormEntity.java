@@ -130,6 +130,13 @@ public final class BobbitWormEntity extends WaterAnimal {
         }
 
         this.initializeIndividualMovement();
+        // Active captures are intentionally transient across world saves. If a
+        // stale passenger was restored while the controller safely returned to
+        // HIDDEN, release it instead of leaving it attached to a non-capturing worm.
+        if (!this.getPassengers().isEmpty()
+                && !this.ambushController.isHeldPassenger(this.getPassengers().get(0))) {
+            this.ejectPassengers();
+        }
         if (this.waterEscapeCooldownTicks > 0) this.waterEscapeCooldownTicks--;
         if (this.crawlRouteScanTicks > 0) this.crawlRouteScanTicks--;
         if (this.obstacleBashCooldownTicks > 0) this.obstacleBashCooldownTicks--;

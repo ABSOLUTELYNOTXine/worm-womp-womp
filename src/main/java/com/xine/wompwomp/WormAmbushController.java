@@ -11,6 +11,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.player.Player;
@@ -22,6 +23,7 @@ import net.minecraft.world.phys.Vec3;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Predicate;
 import org.slf4j.Logger;
 
@@ -45,6 +47,7 @@ public final class WormAmbushController {
     private static final double MAX_BURROW_DEPTH = 6.0;
     private static final double BURROW_MAX_SURFACE_DELTA = 6.0;
     private static final int BURY_RETRY_TICKS = 100;
+    private static final int CRAWL_SEARCH_DELAY_TICKS = 80;
 
     private static final double COLLAR_TO_HEAD = 0.5;
     private static final double COLLAR_DAY = 0.0;
@@ -139,6 +142,7 @@ public final class WormAmbushController {
     private int targetScanCooldown;
     private int nightCheckCooldown;
     private int buryRetryCooldown;
+    private int crawlSearchTicks;
     private int feelerCheckCooldown;
     private BlockParticleOption sandParticle;
 
@@ -215,15 +219,20 @@ public final class WormAmbushController {
     private void tickCruising(BobbitWormEntity entity, WormMotion motion, ServerLevel level) {
         this.refreshTarget(entity, level);
         this.updateCruiseTrail(entity, motion);
-        if (this.buryRetryCooldown > 0) {
-            this.buryRetryCooldown--;
+        if (!entity.isCrawling()) {
+            this.crawlSearchTicks = 0;
+            return;
         }
 
-        LivingEntity target = this.cachedTarget;
-        if (target != null
-                && this.isValidPrey(target, entity)
-                && this.buryRetryCooldown == 0
-                && !this.beginBurying(entity, motion, level)) {
+        this.crawlSearchTicks++;
+        if (this.buryRetryCooldown > 0) {
+            this.buryRetryCooldown--;
+            return;
+        }
+        if (this.crawlSearchTicks < CRAWL_SEARCH_DELAY_TICKS) {
+            return;
+        }
+        if (!this.beginBurying(entity, motion, level)) {
             this.buryRetryCooldown = BURY_RETRY_TICKS;
         }
     }
@@ -383,6 +392,7 @@ public final class WormAmbushController {
         this.burrowReady = false;
         this.phase = Phase.BURROWING;
         this.stateTicks = 0;
+        this.crawlSearchTicks = 0;
         this.headSwayX = 0.0;
         LOGGER.info("Bobbit worm {} began burrowing at {},{} (surface={}, depth={}, knee={})",
                 entity.getId(), mouthX, mouthZ, surface, depth, knee);
@@ -688,6 +698,11 @@ public final class WormAmbushController {
             return;
         }
 
+        if (this.phase == Phase.DRAGGING) {
+            entity.repositionCapturePassenger();
+            return;
+        }
+
         if (this.phase == Phase.HIDDEN
                 && !this.ambushLowered
                 && this.ambushCooldown <= 0
@@ -717,6 +732,15 @@ public final class WormAmbushController {
             this.grabTicks = 0;
             this.phase = Phase.DRAGGING;
             this.stateTicks = 0;
+            if (!prey.startRiding(entity, true)) {
+                this.heldPrey = null;
+                this.phase = Phase.RETRACTING;
+                this.stateTicks = 0;
+                LOGGER.warn("Bobbit worm {} reached prey with its jaws but could not mount the capture passenger",
+                        entity.getId());
+                return;
+            }
+            entity.repositionCapturePassenger();
             return;
         }
 
@@ -728,17 +752,24 @@ public final class WormAmbushController {
     }
 
     private boolean jawTouches(BobbitWormEntity entity, LivingEntity prey) {
-        AABB bounds = prey.getBoundingBox();
-        for (WormHitboxRig.WorldHitbox hitbox : WormHitboxRig.transform(entity, 1.0F)) {
-            String attachment = hitbox.attachment();
-            if (!("jaw_l".equals(attachment) || "jaw_r".equals(attachment))) {
-                continue;
-            }
-            if (hitbox.bounds().intersects(bounds) && hitbox.penetration(bounds).isPresent()) {
-                return true;
-            }
+        Optional<Vec3> mouth = WormHitboxRig.mouthCapturePoint(entity, 1.0F);
+        return mouth.filter(point -> prey.getBoundingBox().inflate(0.10).contains(point)).isPresent();
+    }
+
+    public boolean canAcceptCapturePassenger(Entity passenger) {
+        return this.phase == Phase.DRAGGING && this.heldPrey == passenger;
+    }
+
+    public boolean isHeldPassenger(Entity passenger) {
+        return this.phase == Phase.DRAGGING && this.heldPrey == passenger;
+    }
+
+    public Optional<Vec3> capturePassengerPosition(BobbitWormEntity entity, Entity passenger) {
+        if (!this.isHeldPassenger(passenger)) {
+            return Optional.empty();
         }
-        return false;
+        return WormHitboxRig.mouthCapturePoint(entity, 1.0F)
+                .map(point -> point.add(0.0, -passenger.getBbHeight() * 0.5, 0.0));
     }
 
     private void tickDragging(BobbitWormEntity entity, ServerLevel level) {
@@ -751,9 +782,8 @@ public final class WormAmbushController {
         LivingEntity prey = this.heldPrey;
         if (prey == null
                 || !this.isValidPrey(prey, entity)
-                || this.grabTicks > GRAB_MAX_TICKS
-                || distance(prey.position(), new Vec3(this.burrowMouthX, this.burrowSurfaceY, this.burrowMouthZ))
-                        > MAX_HOLD_DISTANCE) {
+                || prey.getVehicle() != entity
+                || this.grabTicks > GRAB_MAX_TICKS) {
             this.endStrike(level, true);
             return;
         }
@@ -761,20 +791,7 @@ public final class WormAmbushController {
         this.railHeadArc = Math.max(this.strikeHomeArc, this.railHeadArc - DRAG_SPEED);
         this.moveHeadToRail(entity, 1.0, false);
         entity.faceAmbush(this.tangentAtArc(this.railHeadArc));
-
-        Vec3 head = entity.position();
-        Vec3 pull = new Vec3(
-                (head.x - prey.getX()) * 0.4,
-                (head.y - 0.5 - prey.getY()) * 0.4,
-                (head.z - prey.getZ()) * 0.4
-        );
-        double length = pull.length();
-        if (length > 0.8) {
-            pull = pull.scale(0.8 / length);
-        }
-        prey.setDeltaMovement(pull);
-        prey.hurtMarked = true;
-        prey.resetFallDistance();
+        entity.repositionCapturePassenger();
 
         if (this.grabTicks % CHEW_INTERVAL == 0) {
             prey.hurt(level.damageSources().mobAttack(entity), CHEW_DAMAGE);
@@ -796,6 +813,9 @@ public final class WormAmbushController {
     }
 
     private void endStrike(ServerLevel level, boolean hit) {
+        if (this.heldPrey != null && this.heldPrey.getVehicle() instanceof BobbitWormEntity) {
+            this.heldPrey.stopRiding();
+        }
         this.buildAmbushRail();
         this.railHeadArc = this.strikeHomeArc;
         this.strikePrey = null;
@@ -817,9 +837,13 @@ public final class WormAmbushController {
     }
 
     public void leaveBurrow() {
+        if (this.heldPrey != null && this.heldPrey.getVehicle() instanceof BobbitWormEntity) {
+            this.heldPrey.stopRiding();
+        }
         this.reportedNoEligiblePrey = false;
         this.phase = Phase.IDLE;
         this.stateTicks = 0;
+        this.crawlSearchTicks = 0;
         this.burrowReady = false;
         this.burrowMouthX = 0.0;
         this.burrowMouthZ = 0.0;
@@ -870,7 +894,7 @@ public final class WormAmbushController {
                         ? Double.NaN
                         : Math.sqrt(entity.distanceToSqr(nearestPlayer));
                 LOGGER.info(
-                        "Bobbit worm {} is not burrowing: no eligible prey within {} blocks; " +
+                        "Bobbit worm {} has no eligible ambush target within {} blocks; " +
                                 "creativePlayersInRange={}, nearestPlayer={}, nearestDistance={}",
                         entity.getId(), TARGET_SCAN_RADIUS,
                         creativePlayersInRange,

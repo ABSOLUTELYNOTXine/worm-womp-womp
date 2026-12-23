@@ -849,10 +849,11 @@ public final class WormAmbushController {
     }
 
     public void addAdditionalSaveData(CompoundTag tag) {
-        Phase savePhase = this.phase;
-        if (savePhase == Phase.STRIKING || savePhase == Phase.DRAGGING || savePhase == Phase.RETRACTING) {
-            savePhase = Phase.HIDDEN;
-        }
+        boolean wasAttacking = this.phase == Phase.STRIKING
+                || this.phase == Phase.DRAGGING
+                || this.phase == Phase.RETRACTING;
+        Phase savePhase = wasAttacking ? Phase.HIDDEN : this.phase;
+        tag.putBoolean("WormAmbushWasAttacking", wasAttacking);
         tag.putInt("WormAmbushPhase", savePhase.ordinal());
         tag.putInt("WormAmbushTicks", this.stateTicks);
         tag.putInt("WormAmbushCooldown", this.ambushCooldown);
@@ -911,9 +912,14 @@ public final class WormAmbushController {
             CompoundTag point = points.getCompound(i);
             this.railAdd(point.getDouble("x"), point.getDouble("y"), point.getDouble("z"));
         }
-        if (this.phase == Phase.HIDDEN && this.railSize < 2 && this.burrowSurfaceY > this.burrowBottomY) {
+        boolean restoreFromAttack = tag.getBoolean("WormAmbushWasAttacking");
+        if (this.phase == Phase.HIDDEN && this.burrowSurfaceY > this.burrowBottomY
+                && (restoreFromAttack || this.railSize < 2)) {
+            this.burrowReady = true;
             this.buildAmbushRail();
             this.railHeadArc = this.shaftArc(this.burrowSurfaceY + this.collarHeight + COLLAR_TO_HEAD);
+            this.ambushLowered = false;
+            this.ambushCooldown = Math.max(this.ambushCooldown, ARM_DELAY_TICKS);
         }
         if (this.phase != Phase.IDLE && this.railSize < 2) {
             this.phase = Phase.IDLE;

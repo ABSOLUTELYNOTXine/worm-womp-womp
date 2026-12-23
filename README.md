@@ -12,7 +12,7 @@ The 0.5.6 update widens prey acquisition through the deep-ocean water column and
 - Registered Bobbit Worm entity and a creative-tab spawn egg
 - Natural spawning in deep-ocean biomes, below Y = -30
 - Maximum health: 80 HP
-- The worm scans a 64-block horizontal by 128-block vertical water column for eligible players. This avoids making a deep-ocean creature blind to players above the seabed. The source behavior intentionally excludes creative players; server logs report the nearest player and how many creative players were excluded
+- The worm scans a 128-block spherical range for eligible players. This avoids making a deep-ocean creature blind to players above the seabed. The source behavior intentionally excludes creative players; server logs report the nearest player and how many creative players were excluded
 - Burrows are planned tail-first from the `OCEAN_FLOOR` heightmap and available depth in loaded chunks, without the crawl pathfinder's extra open-water clearance gate. The head rotates gradually toward vertical during the final fifth of entry. The entity uses its existing no-physics movement path to pass through terrain; no blocks are destroyed or replaced and the whole tunnel is not restricted to a soft-block whitelist
 - Ordinary locomotion records a bounded head trail. The six-node rail follower applies the source spacing band and per-node speed cap as part of the chain step, without a later PBD projection undoing that cap; burrow, hidden, strike, drag and retract use the same rail mechanism
 - The hidden state uses the source day/night collar profile, night-scaled detection radius, vertical detection bound, gradual alert response, upright head axis and procedural sway

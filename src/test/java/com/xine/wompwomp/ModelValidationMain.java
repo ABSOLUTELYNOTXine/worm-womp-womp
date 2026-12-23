@@ -34,6 +34,7 @@ public final class ModelValidationMain {
         validateObstacleBashStages();
         validateIndividualMovementProfiles();
         validateBellyUpOrientation();
+        validateAmbushOrientationContinuity();
         validateSeafloorPlanningMath();
         validateHeadTurnSafety();
         if (WormMotion.springJointCount() != 7) {
@@ -811,6 +812,37 @@ public final class ModelValidationMain {
                         "Crawl orientation must progressively roll the three-feeler dorsal side onto the creature's upper side"
                 );
             }
+        }
+    }
+
+    private static void validateAmbushOrientationContinuity() {
+        Vec3 preferredSide = new Vec3(1.0, 0.0, 0.0);
+        Vec3 beforeThreshold = new Vec3(0.0, 0.919, -Math.sqrt(1.0 - 0.919 * 0.919));
+        Vec3 afterThreshold = new Vec3(0.0, 0.921, -Math.sqrt(1.0 - 0.921 * 0.921));
+        Vec3 firstLink = new Vec3(0.003, 0.925, -Math.sqrt(1.0 - 0.925 * 0.925));
+
+        Vec3 dorsalBefore = WormMotion.dorsalDirectionForPreferredSide(beforeThreshold, preferredSide);
+        Vec3 dorsalAfter = WormMotion.dorsalDirectionForPreferredSide(afterThreshold, preferredSide);
+        Vec3 dorsalFirstLink = WormMotion.dorsalDirectionForPreferredSide(firstLink, preferredSide);
+
+        Vec3 projectedSideBefore = preferredSide.subtract(
+                beforeThreshold.scale(preferredSide.dot(beforeThreshold))
+        ).normalize();
+        Vec3 projectedSideAfter = preferredSide.subtract(
+                afterThreshold.scale(preferredSide.dot(afterThreshold))
+        ).normalize();
+        Vec3 projectedSideFirstLink = preferredSide.subtract(
+                firstLink.scale(preferredSide.dot(firstLink))
+        ).normalize();
+
+        if (dorsalBefore.dot(projectedSideBefore) < 0.999
+                || dorsalAfter.dot(projectedSideAfter) < 0.999
+                || dorsalFirstLink.dot(projectedSideFirstLink) < 0.999
+                || dorsalBefore.dot(dorsalAfter) < 0.995
+                || dorsalAfter.dot(dorsalFirstLink) < 0.995) {
+            throw new IllegalStateException(
+                    "Subsurface head and first body link must keep one continuous yaw-stable dorsal frame near vertical"
+            );
         }
     }
 

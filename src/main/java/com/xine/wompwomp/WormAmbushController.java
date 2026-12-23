@@ -3,6 +3,7 @@ package com.xine.wompwomp;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
+import com.mojang.logging.LogUtils;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -22,6 +23,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.function.Predicate;
+import org.slf4j.Logger;
 
 /**
  * Server-authoritative burrow, ambush and capture controller.
@@ -32,6 +34,7 @@ import java.util.function.Predicate;
  * solver, segment spacing and model-derived OBB rig authoritative.
  */
 public final class WormAmbushController {
+    private static final Logger LOGGER = LogUtils.getLogger();
     private static final int BURY_DURATION_TICKS = 240;
     private static final int BURY_PULSE_INTERVAL = 40;
     private static final double BURY_AREA = 15.0;
@@ -310,16 +313,20 @@ public final class WormAmbushController {
             return false;
         }
 
-        WormSeafloorPathfinder.FloorSample floor = WormSeafloorPathfinder.findFloorNearPosition(
-                entity,
-                new Vec3(mouthX, tail.y, mouthZ),
-                10.0
-        );
-        if (floor == null) {
+        // Burrow planning must use the actual ocean-floor heightmap, just like
+        // the source's safeSurfaceY()/getSurfaceY() hook. The crawl pathfinder is
+        // intentionally stricter: it rejects sites lacking a full crawl-clearance
+        // water column, which is not a requirement for a no-clip burrow.
+        int mouthXBlock = Mth.floor(mouthX);
+        int mouthZBlock = Mth.floor(mouthZ);
+        double sampledSurface = this.safeOceanFloorY(level, mouthXBlock, mouthZBlock);
+        if (!Double.isFinite(sampledSurface)) {
+            LOGGER.debug("Bobbit worm {} skipped burrow: ocean-floor chunk is unavailable at {},{}",
+                    entity.getId(), mouthXBlock, mouthZBlock);
             return false;
         }
         double surface = Mth.clamp(
-                floor.surfaceY(),
+                sampledSurface,
                 tail.y - BURROW_MAX_SURFACE_DELTA,
                 tail.y + BURROW_MAX_SURFACE_DELTA
         );
@@ -330,11 +337,15 @@ public final class WormAmbushController {
                 surface - (level.getMinBuildHeight() + 2.0)
         );
         if (depth < BURROW_MIN_DEPTH) {
+            LOGGER.debug("Bobbit worm {} skipped burrow: insufficient vertical depth (surface={}, tailY={}, depth={})",
+                    entity.getId(), sampledSurface, tail.y, depth);
             return false;
         }
         double knee = Math.max(0.0, requiredLength - depth);
         BlockPos kneeColumn = BlockPos.containing(mouthX + back.x * knee, surface - depth, mouthZ + back.z * knee);
         if (!level.hasChunkAt(kneeColumn)) {
+            LOGGER.debug("Bobbit worm {} skipped burrow: lower knee would enter an unloaded chunk at {}",
+                    entity.getId(), kneeColumn);
             return false;
         }
 
@@ -368,9 +379,25 @@ public final class WormAmbushController {
         this.phase = Phase.BURROWING;
         this.stateTicks = 0;
         this.headSwayX = 0.0;
+        LOGGER.debug("Bobbit worm {} began burrowing at {},{} (surface={}, depth={}, knee={})",
+                entity.getId(), mouthX, mouthZ, surface, depth, knee);
         this.headSwayZ = 0.0;
         entity.setDeltaMovement(Vec3.ZERO);
         return true;
+    }
+
+    /**
+     * Equivalent to the source fragment's getSurfaceY() adapter. OCEAN_FLOOR
+     * ignores the water surface and returns the top of the supporting seabed.
+     * The chunk check is performed before reading the heightmap so no chunk is
+     * force-loaded by an ambush attempt.
+     */
+    private static double safeOceanFloorY(ServerLevel level, int x, int z) {
+        if (!level.hasChunkAt(new BlockPos(x, level.getMinBuildHeight(), z))) {
+            return Double.NaN;
+        }
+        int surface = level.getHeight(Heightmap.Types.OCEAN_FLOOR, x, z);
+        return surface <= level.getMinBuildHeight() ? Double.NaN : surface;
     }
 
     private void tickBurrowing(BobbitWormEntity entity, ServerLevel level) {

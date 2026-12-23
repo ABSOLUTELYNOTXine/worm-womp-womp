@@ -175,6 +175,21 @@ public final class WormAmbushController {
         return this.bodyTrailScratch;
     }
 
+    /**
+     * Source-defined per-state cap for how quickly articulated nodes may catch up
+     * to their path targets. Cruising scales with head speed; ambush phases use
+     * their explicit behavior caps.
+     */
+    public double bodyTrailSpeedCap(BobbitWormEntity entity) {
+        return switch (this.phase) {
+            case IDLE -> Math.max(0.6, entity.getDeltaMovement().length() * 1.5);
+            case BURROWING, HIDDEN -> 0.6;
+            case STRIKING -> STRIKE_SPEED * 1.6;
+            case DRAGGING -> 1.0;
+            case RETRACTING -> RETRACT_SPEED * 1.6;
+        };
+    }
+
     public void tick(BobbitWormEntity entity, WormMotion motion) {
         if (!(entity.level() instanceof ServerLevel level) || !entity.isAlive()) {
             return;
@@ -354,12 +369,18 @@ public final class WormAmbushController {
     }
 
     private void tickBurrowing(BobbitWormEntity entity, ServerLevel level) {
+        if (this.railSize < 2) {
+            this.leaveBurrow();
+            return;
+        }
         this.stateTicks++;
         double t = this.stateTicks / (double) BURY_DURATION_TICKS;
         this.railHeadArc = this.buryArcStart
                 + (this.buryArcEnd - this.buryArcStart) * smoothStep(t);
         this.moveHeadToRail(entity, 0.6, false);
-        entity.faceAmbush(this.tangentAtArc(this.railHeadArc));
+        Vec3 tangent = this.tangentAtArc(this.railHeadArc);
+        Vec3 facing = tangent.lerp(UP, smoothStep((t - 0.8) / 0.2)).normalize();
+        entity.faceAmbush(facing);
 
         if (this.stateTicks % BURY_PULSE_INTERVAL == 1) {
             this.emitBuryPulse(level);
@@ -601,6 +622,10 @@ public final class WormAmbushController {
     }
 
     private void tickStriking(BobbitWormEntity entity, ServerLevel level) {
+        if (!this.burrowReady() || this.railSize < 2) {
+            this.leaveBurrow();
+            return;
+        }
         this.stateTicks++;
         this.railHeadArc = Math.min(this.strikeEndArc, this.railHeadArc + STRIKE_SPEED);
         this.moveHeadToRail(entity, STRIKE_SPEED * 1.6, false);
@@ -643,6 +668,10 @@ public final class WormAmbushController {
     }
 
     private void tickDragging(BobbitWormEntity entity, ServerLevel level) {
+        if (!this.burrowReady() || this.railSize < 2) {
+            this.leaveBurrow();
+            return;
+        }
         this.stateTicks++;
         this.grabTicks++;
         LivingEntity prey = this.heldPrey;
@@ -679,6 +708,10 @@ public final class WormAmbushController {
     }
 
     private void tickRetracting(BobbitWormEntity entity, ServerLevel level) {
+        if (!this.burrowReady() || this.railSize < 2) {
+            this.leaveBurrow();
+            return;
+        }
         this.stateTicks++;
         this.railHeadArc = Math.max(this.strikeHomeArc, this.railHeadArc - RETRACT_SPEED);
         this.moveHeadToRail(entity, RETRACT_SPEED * 1.6, false);

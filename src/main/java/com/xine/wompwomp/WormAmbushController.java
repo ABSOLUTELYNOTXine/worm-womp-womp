@@ -848,7 +848,7 @@ public final class WormAmbushController {
         // player list in a bounded 128-block sphere so players above the seabed
         // and worms spawned near the edge of the normal player spawn radius are
         // both visible. This only iterates connected players and never loads chunks.
-        List<Player> candidates = level.players().stream()
+        List<? extends Player> candidates = level.players().stream()
                 .filter(prey -> this.isValidPrey(prey, entity))
                 .filter(prey -> isInsideTargetScan(entity.position(), prey.position()))
                 .toList();

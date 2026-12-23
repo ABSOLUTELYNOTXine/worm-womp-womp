@@ -438,6 +438,7 @@ public final class WormAmbushController {
             this.feelerCheckCooldown = FEELER_CHECK_INTERVAL;
             LivingEntity touched = this.findFeelerContact(entity);
             if (touched != null) {
+                entity.recordFeelerEntityContact();
                 this.beginStrike(entity, level, touched);
             }
         }

@@ -251,7 +251,8 @@ public final class WormAmbushController {
         }
         double knee = Math.max(0.0, requiredLength - depth);
         BlockPos kneeColumn = BlockPos.containing(mouthX + back.x * knee, surface - depth, mouthZ + back.z * knee);
-        if (!level.hasChunkAt(kneeColumn)) {
+        if (!level.hasChunkAt(kneeColumn)
+                || !this.isPassageDiggable(level, mouthX, mouthZ, back, surface, surface - depth, knee)) {
             return false;
         }
 
@@ -287,6 +288,47 @@ public final class WormAmbushController {
         this.headSwayX = 0.0;
         this.headSwayZ = 0.0;
         entity.setDeltaMovement(Vec3.ZERO);
+        return true;
+    }
+
+    private boolean isPassageDiggable(
+            ServerLevel level,
+            double mouthX,
+            double mouthZ,
+            Vec3 direction,
+            double surfaceY,
+            double bottomY,
+            double kneeLength
+    ) {
+        int minY = Mth.floor(bottomY + 0.05);
+        int maxY = Mth.floor(surfaceY - 0.05);
+        for (int y = minY; y <= maxY; y++) {
+            for (int offsetX = -1; offsetX <= 1; offsetX++) {
+                for (int offsetZ = -1; offsetZ <= 1; offsetZ++) {
+                    BlockPos position = BlockPos.containing(mouthX + offsetX, y, mouthZ + offsetZ);
+                    if (!level.hasChunkAt(position)
+                            || !WormBurrowMaterials.isDiggable(level.getBlockState(position))) {
+                        return false;
+                    }
+                }
+            }
+        }
+
+        int steps = Math.max(1, Mth.ceil(kneeLength / 0.5));
+        for (int step = 0; step <= steps; step++) {
+            double distance = kneeLength * step / (double) steps;
+            double x = mouthX + direction.x * distance;
+            double z = mouthZ + direction.z * distance;
+            for (int offsetX = -1; offsetX <= 1; offsetX++) {
+                for (int offsetZ = -1; offsetZ <= 1; offsetZ++) {
+                    BlockPos position = BlockPos.containing(x + offsetX, bottomY + 0.5, z + offsetZ);
+                    if (!level.hasChunkAt(position)
+                            || !WormBurrowMaterials.isDiggable(level.getBlockState(position))) {
+                        return false;
+                    }
+                }
+            }
+        }
         return true;
     }
 
@@ -389,7 +431,9 @@ public final class WormAmbushController {
         this.headSwayZ = Math.cos(phase * 0.83 + 0.7) * HEAD_SWAY_AMPLITUDE * swayScale;
 
         this.moveHeadToRail(entity, 0.12, true);
-        entity.faceAmbush(UP);
+        entity.faceAmbush(this.alertLevel > 0.1
+                ? new Vec3(this.alertLookX, 0.25, this.alertLookZ).normalize()
+                : UP);
         if (this.ambushCooldown <= 0 && --this.feelerCheckCooldown <= 0) {
             this.feelerCheckCooldown = FEELER_CHECK_INTERVAL;
             LivingEntity touched = this.findFeelerContact(entity);

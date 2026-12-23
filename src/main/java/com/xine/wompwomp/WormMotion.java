@@ -2,6 +2,7 @@ package com.xine.wompwomp;
 
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.phys.Vec3;
+import java.util.List;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -50,6 +51,16 @@ public final class WormMotion {
     }
 
     public void tickServer(BobbitWormEntity entity, boolean swimming, boolean crawling, float crawlBlend) {
+        this.tickServer(entity, swimming, crawling, crawlBlend, null);
+    }
+
+    public void tickServer(
+            BobbitWormEntity entity,
+            boolean swimming,
+            boolean crawling,
+            float crawlBlend,
+            List<Vec3> headToTailTrail
+    ) {
         ensureInitialized(entity);
         previousHeading = currentHeading;
         currentHeading = normalizeDirection(entity.getLookAngle());
@@ -57,11 +68,18 @@ public final class WormMotion {
         currentCrawlBlend = Math.max(0.0F, Math.min(1.0F, crawlBlend));
         WormIndividuality individuality = entity.individuality();
         tickSpringJoints(entity, swimming, currentCrawlBlend, individuality);
-        WormShellPhysics.advance(
-                entity, positions, previousPositions, entity.position(), currentHeading,
-                swimming, currentCrawlBlend, entity.getDeltaMovement().length(), entity.tickCount,
-                individuality.gaitPhase(), individuality.gaitFrequencyScale(), individuality.gaitAmplitudeScale()
-        );
+        if (headToTailTrail != null && headToTailTrail.size() >= 2) {
+            WormShellPhysics.advanceAlongTailTrail(
+                    positions, previousPositions, entity.position(), currentHeading,
+                    headToTailTrail, entity.getDeltaMovement().length()
+            );
+        } else {
+            WormShellPhysics.advance(
+                    entity, positions, previousPositions, entity.position(), currentHeading,
+                    swimming, currentCrawlBlend, entity.getDeltaMovement().length(), entity.tickCount,
+                    individuality.gaitPhase(), individuality.gaitFrequencyScale(), individuality.gaitAmplitudeScale()
+            );
+        }
     }
 
     public void applyContact(BobbitWormEntity entity, int nodeIndex, Vec3 correction) {

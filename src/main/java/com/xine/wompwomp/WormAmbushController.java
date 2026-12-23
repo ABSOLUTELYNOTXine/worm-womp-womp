@@ -319,12 +319,14 @@ public final class WormAmbushController {
             double distance = kneeLength * step / (double) steps;
             double x = mouthX + direction.x * distance;
             double z = mouthZ + direction.z * distance;
-            for (int offsetX = -1; offsetX <= 1; offsetX++) {
-                for (int offsetZ = -1; offsetZ <= 1; offsetZ++) {
-                    BlockPos position = BlockPos.containing(x + offsetX, bottomY + 0.5, z + offsetZ);
-                    if (!level.hasChunkAt(position)
-                            || !WormBurrowMaterials.isDiggable(level.getBlockState(position))) {
-                        return false;
+            for (int offsetY = 0; offsetY < 3; offsetY++) {
+                for (int offsetX = -1; offsetX <= 1; offsetX++) {
+                    for (int offsetZ = -1; offsetZ <= 1; offsetZ++) {
+                        BlockPos position = BlockPos.containing(x + offsetX, bottomY + 0.5 + offsetY, z + offsetZ);
+                        if (!level.hasChunkAt(position)
+                                || !WormBurrowMaterials.isDiggable(level.getBlockState(position))) {
+                            return false;
+                        }
                     }
                 }
             }

@@ -761,9 +761,10 @@ public final class WormAmbushController {
 
     private void refreshTarget(BobbitWormEntity entity, ServerLevel level) {
         if (--this.targetScanCooldown > 0) {
-            if (this.cachedTarget != null && this.isValidPrey(this.cachedTarget, entity)) {
-                return;
+            if (this.cachedTarget != null && !this.isValidPrey(this.cachedTarget, entity)) {
+                this.cachedTarget = null;
             }
+            return;
         }
         this.targetScanCooldown = TARGET_SCAN_INTERVAL;
         AABB search = entity.getBoundingBox().inflate(16.0, 10.0, 16.0);

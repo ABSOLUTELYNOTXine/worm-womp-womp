@@ -6,6 +6,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobType;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.animal.WaterAnimal;
 import net.minecraft.world.level.Level;
@@ -26,6 +27,7 @@ public final class BobbitWormEntity extends WaterAnimal {
     private static final double CRAWL_SPEED = 0.064;
     private static final double MAX_CRAWL_SPEED = 0.082;
     private final WormMotion motion = new WormMotion();
+    private final WormAmbushController ambushController = new WormAmbushController();
     private WormIndividuality individuality;
     private java.util.UUID individualityUuid;
     private boolean individualityStateInitialized;
@@ -94,17 +96,27 @@ public final class BobbitWormEntity extends WaterAnimal {
         if (this.waterEscapeCooldownTicks > 0) this.waterEscapeCooldownTicks--;
         if (this.crawlRouteScanTicks > 0) this.crawlRouteScanTicks--;
         if (this.obstacleBashCooldownTicks > 0) this.obstacleBashCooldownTicks--;
-        this.tickSwimBehavior();
+        if (this.ambushController.isActive()) {
+            this.ambushController.tick(this, this.motion);
+        } else {
+            this.tickSwimBehavior();
+            this.ambushController.tick(this, this.motion);
+        }
         float targetCrawlBlend = this.swimState == SwimState.CRAWLING ? 1.0F : 0.0F;
         this.crawlBlend = approach(this.crawlBlend, targetCrawlBlend, 0.05F);
         this.motion.tickServer(
                 this,
                 this.swimState == SwimState.SWIMMING,
                 this.swimState == SwimState.CRAWLING,
-                this.crawlBlend
+                this.crawlBlend,
+                this.ambushController.bodyTrail()
         );
-        WormHitboxRig.resolveSelfContacts(this, this.motion);
-        WormHitboxRig.resolveBlockContacts(this, this.motion);
+        if (!this.ambushController.isSubsurface()) {
+            WormHitboxRig.resolveSelfContacts(this, this.motion);
+        }
+        if (!this.ambushController.isActive()) {
+            WormHitboxRig.resolveBlockContacts(this, this.motion);
+        }
         this.collisionSnapshot = WormHitboxRig.scan(this);
         this.entityData.set(MOTION_SYNC, this.motion.writeSyncData(this));
     }
@@ -797,6 +809,35 @@ public final class BobbitWormEntity extends WaterAnimal {
         return this.motion;
     }
 
+    public WormAmbushController ambushController() {
+        return this.ambushController;
+    }
+
+    public void faceAmbush(Vec3 direction) {
+        if (direction.lengthSqr() < 1.0E-8) {
+            return;
+        }
+        double horizontal = Math.sqrt(direction.x * direction.x + direction.z * direction.z);
+        float targetYaw = (float) (Mth.atan2(direction.z, direction.x) * (180.0 / Math.PI)) - 90.0F;
+        float targetPitch = (float) (-(Mth.atan2(direction.y, horizontal) * (180.0 / Math.PI)));
+        targetPitch = Mth.clamp(targetPitch, -88.0F, 88.0F);
+        float yawError = Mth.wrapDegrees(targetYaw - this.getYRot());
+        float pitchError = Mth.wrapDegrees(targetPitch - this.getXRot());
+        this.yawVelocity = WormMotion.smoothTurnVelocity(this.yawVelocity, yawError, 5.0F, 0.30F);
+        this.pitchVelocity = WormMotion.smoothTurnVelocity(this.pitchVelocity, pitchError, 3.2F, 0.22F);
+        this.setYRot(this.getYRot() + this.yawVelocity);
+        this.setXRot(Mth.clamp(this.getXRot() + this.pitchVelocity, -88.0F, 88.0F));
+    }
+
+    @Override
+    public boolean hurt(DamageSource source, float amount) {
+        boolean damaged = super.hurt(source, amount);
+        if (damaged) {
+            this.ambushController.flinch();
+        }
+        return damaged;
+    }
+
     public boolean hasRecentFeelerContact(int maximumAgeTicks) {
         return this.motion.hasRecentFeelerContact(this, maximumAgeTicks);
     }
@@ -825,6 +866,7 @@ public final class BobbitWormEntity extends WaterAnimal {
         tag.putBoolean("Crawling", this.swimState == SwimState.CRAWLING);
         tag.putFloat("CrawlBlend", this.crawlBlend);
         tag.putInt("ObstacleBashCooldown", this.obstacleBashCooldownTicks);
+        this.ambushController.addAdditionalSaveData(tag);
     }
 
     @Override
@@ -856,6 +898,7 @@ public final class BobbitWormEntity extends WaterAnimal {
         this.obstacleBashPhase = BashPhase.NONE;
         this.obstacleBashTargets = List.of();
         this.waterEscapeCooldownTicks = 0;
+        this.ambushController.readAdditionalSaveData(tag);
     }
 
     public boolean isCrawling() {

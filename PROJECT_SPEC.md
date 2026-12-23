@@ -230,6 +230,20 @@ Custom server simulation now exits when the entity is no longer alive, and faile
 - A strike uses a bounded rail extension. A confirmed bite applies one initial damage event, then a time- and distance-bounded pull with timed chew damage. The target is not yet attached as a passenger, and the stun/rescue system is not implemented.
 - Burrow rail and controller state are saved in entity NBT. If the world is saved during a strike, drag or retraction, loading restores the creature to a safe hidden rail pose and discards the transient prey reference.
 
+### Implemented in 0.5.4: complete source behavior integration
+
+This revision reconciles the 0.5.3 adaptation with the supplied `WormAmbush.java` fragment and completes the behavior that belongs to that source.
+
+- Burrow attempts now require an acquired, valid prey target and respect the source retry interval. The source fragment refers to a host `shouldBurrow(target)` predicate that does not exist in this repository; the integration uses the existing prey-validity and nearby-target scan instead of inventing an undocumented second AI rule.
+- Burrow planning keeps the source tail-first geometry, loaded-chunk checks, depth calculation and lower knee. It does not require every block along the passage to be a whitelisted soft material. The entity already uses the project's no-physics movement path, so it can pass through terrain without destroying or replacing blocks.
+- Ordinary movement now records the head's world-space trail and feeds it to the existing six-node shell solver. A temporary sub-step endpoint remains available until the later solver consumes it, then is rolled back unless the source trail-step threshold has been reached. The trail is trimmed in batches and resets after a displacement above the source reset distance.
+- Rail-driven shell movement retains the source minimum cruising cap and explicit phase-specific caps for burrowing, hidden, strike, drag and retract while preserving this project's fixed six-node layout, link constraints and bend solver. The head orientation blends toward vertical during the final fifth of burrowing. No child segment entities are introduced.
+- Hidden behavior now follows the source collar speeds, day/night height, night-scaled alert radius, vertical target bound, sneaking radius, upright head axis and procedural sway. The feelers remain model-derived OBBs rather than replacing them with the source fragment's approximate point spheres; jaw confirmation likewise uses jaw OBBs.
+- Strike origin is derived from the head's position on the burrow rail. Strike reach, lead, maximum duration, retract, drag, chew intervals, cooldowns, flinch and safe NBT restoration remain tied to the supplied behavior.
+- The implementation uses the project's entity and model architecture where the fragment assumes host methods such as `segmentNodes`, `shouldBurrow`, `getSurfaceY`, `getSegmentSpacing` and `onHeadFacing`. These are mapped to the current floor sampler, six-node solver, collision rig and smoothed entity orientation.
+
+The deterministic validation still checks the rail sampler and articulated shell solver. Full live-client and multiplayer behavior remain to be tested.
+
 ## 8. Leaving an Unusable Burrow and Searching Again
 
 If the current hiding place becomes unsuitable, the creature emerges and searches for another valid one.

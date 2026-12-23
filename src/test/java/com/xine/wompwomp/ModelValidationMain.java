@@ -1101,13 +1101,13 @@ public final class ModelValidationMain {
             positions[i] = new Vec3(0.0, 8.0, -i * WormMotion.REST_LENGTH);
             previous[i] = positions[i];
         }
-        WormShellPhysics.advanceAlongTailTrail(
+        WormShellPhysics.advanceAlongTailTrailWithSpeedCap(
                 positions,
                 previous,
                 rail.get(0),
                 new Vec3(0.0, 0.0, -1.0),
                 rail,
-                0.2
+                0.6
         );
         if (positions[0].distanceTo(rail.get(0)) > 1.0E-8) {
             throw new IllegalStateException("Rail-driven shell solver moved the authoritative head");

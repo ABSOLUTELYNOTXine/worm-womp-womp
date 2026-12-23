@@ -144,6 +144,20 @@ public final class WormShellPhysics {
             List<Vec3> headToTailTrail,
             double speed
     ) {
+        double speedCap = Math.max(0.6, Math.max(0.0, speed) * 1.5);
+        advanceAlongTailTrailWithSpeedCap(
+                positions, previousPositions, head, forward, headToTailTrail, speedCap
+        );
+    }
+
+    static void advanceAlongTailTrailWithSpeedCap(
+            Vec3[] positions,
+            Vec3[] previousPositions,
+            Vec3 head,
+            Vec3 forward,
+            List<Vec3> headToTailTrail,
+            double speedCap
+    ) {
         if (positions == null || previousPositions == null
                 || positions.length != WormMotion.NODE_COUNT
                 || previousPositions.length != WormMotion.NODE_COUNT) {
@@ -156,7 +170,7 @@ public final class WormShellPhysics {
         }
 
         Vec3 safeForward = normalizeOr(forward, new Vec3(0.0, 0.0, -1.0));
-        double speedCap = Math.max(0.57, Math.max(0.0, speed) * 1.5);
+        double maxNodeStep = Math.max(0.0, speedCap);
         positions[0] = head;
         previousPositions[0] = head;
 
@@ -166,8 +180,8 @@ public final class WormShellPhysics {
             Vec3 current = positions[i];
             Vec3 displacement = target.subtract(current);
             double distance = displacement.length();
-            if (distance > speedCap) {
-                displacement = displacement.scale(speedCap / distance);
+            if (distance > maxNodeStep) {
+                displacement = displacement.scale(maxNodeStep / distance);
             }
             previousPositions[i] = current;
             positions[i] = current.add(displacement);

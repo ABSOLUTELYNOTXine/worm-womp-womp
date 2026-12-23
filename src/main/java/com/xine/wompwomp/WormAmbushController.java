@@ -42,7 +42,6 @@ public final class WormAmbushController {
     private static final double MAX_BURROW_DEPTH = 6.0;
     private static final double BURROW_MAX_SURFACE_DELTA = 6.0;
     private static final int BURY_RETRY_TICKS = 100;
-    private static final int CRAWL_SEARCH_DELAY_TICKS = 80;
 
     private static final double COLLAR_TO_HEAD = 0.5;
     private static final double COLLAR_DAY = 0.0;
@@ -74,8 +73,8 @@ public final class WormAmbushController {
     private static final int FLINCH_COOLDOWN = 100;
 
     private static final double RAIL_SAMPLE_STEP = 0.20;
+    private static final double TRAIL_RESET_DISTANCE = 4.0;
     private static final double HEAD_SWAY_FALLOFF = 3.0;
-    private static final double HEAD_SWAY_AMPLITUDE = 0.035;
     private static final int TARGET_SCAN_INTERVAL = 10;
     private static final int FEELER_CHECK_INTERVAL = 2;
     private static final boolean PREY_PLAYERS_ONLY = true;
@@ -98,6 +97,7 @@ public final class WormAmbushController {
     private final double[] railZ = new double[256];
     private final double[] railArc = new double[256];
     private int railSize;
+    private boolean trailHasPreview;
     private double railHeadArc;
 
     private double burrowMouthX;
@@ -132,7 +132,6 @@ public final class WormAmbushController {
     private int targetScanCooldown;
     private int nightCheckCooldown;
     private int buryRetryCooldown;
-    private int crawlSearchTicks;
     private int feelerCheckCooldown;
     private BlockParticleOption sandParticle;
 
@@ -151,20 +150,44 @@ public final class WormAmbushController {
      * distance from the first point so every node follows the same rail.
      */
     public List<Vec3> bodyTrail() {
-        if (!this.isActive() || this.railSize < 2) {
+        if (this.railSize < 2) {
             return null;
         }
         this.bodyTrailScratch.clear();
         double bodyLength = WormMotion.REST_LENGTH * (WormMotion.NODE_COUNT - 1);
         double startArc = Math.max(0.0, this.railHeadArc - bodyLength - RAIL_SAMPLE_STEP);
         double arc = this.railHeadArc;
+        boolean applySway = this.isActive();
         while (arc > startArc) {
             double behind = this.railHeadArc - arc;
-            this.bodyTrailScratch.add(this.sampleRail(arc).add(this.swayOffset(behind)));
+            Vec3 point = this.sampleRail(arc);
+            if (applySway) {
+                point = point.add(this.swayOffset(behind));
+            }
+            this.bodyTrailScratch.add(point);
             arc -= RAIL_SAMPLE_STEP;
         }
-        this.bodyTrailScratch.add(this.sampleRail(startArc).add(this.swayOffset(this.railHeadArc - startArc)));
+        Vec3 tailPoint = this.sampleRail(startArc);
+        if (applySway) {
+            tailPoint = tailPoint.add(this.swayOffset(this.railHeadArc - startArc));
+        }
+        this.bodyTrailScratch.add(tailPoint);
         return this.bodyTrailScratch;
+    }
+
+    /**
+     * Source-defined per-state cap for how quickly articulated nodes may catch up
+     * to their path targets. Cruising scales with head speed; ambush phases use
+     * their explicit behavior caps.
+     */
+    public double bodyTrailSpeedCap(BobbitWormEntity entity) {
+        return switch (this.phase) {
+            case IDLE -> Math.max(0.6, entity.getDeltaMovement().length() * 1.5);
+            case BURROWING, HIDDEN -> 0.6;
+            case STRIKING -> STRIKE_SPEED * 1.6;
+            case DRAGGING -> 1.0;
+            case RETRACTING -> RETRACT_SPEED * 1.6;
+        };
     }
 
     public void tick(BobbitWormEntity entity, WormMotion motion) {
@@ -184,20 +207,87 @@ public final class WormAmbushController {
 
     private void tickCruising(BobbitWormEntity entity, WormMotion motion, ServerLevel level) {
         this.refreshTarget(entity, level);
-        if (!entity.isCrawling()) {
-            this.crawlSearchTicks = 0;
-            return;
-        }
-        this.crawlSearchTicks++;
+        this.updateCruiseTrail(entity, motion);
         if (this.buryRetryCooldown > 0) {
             this.buryRetryCooldown--;
-            return;
         }
-        if (this.crawlSearchTicks < CRAWL_SEARCH_DELAY_TICKS) {
-            return;
-        }
-        if (!this.beginBurying(entity, motion, level)) {
+
+        LivingEntity target = this.cachedTarget;
+        if (target != null
+                && this.isValidPrey(target, entity)
+                && this.buryRetryCooldown == 0
+                && !this.beginBurying(entity, motion, level)) {
             this.buryRetryCooldown = BURY_RETRY_TICKS;
+        }
+    }
+
+    /**
+     * Record the head's predicted next position, then let the six-node shell solver
+     * place each segment by distance along that history. This is the normal-motion
+     * counterpart of the ambush rail and prevents the tail from cutting corners.
+     */
+    private void updateCruiseTrail(BobbitWormEntity entity, WormMotion motion) {
+        // Roll back the prior tick's temporary sub-step sample. It is retained
+        // through bodyTrail() so the external shell solver can consume it first.
+        if (this.trailHasPreview && this.railSize > 0) {
+            this.railSize--;
+        }
+        this.trailHasPreview = false;
+
+        Vec3 head = motion.nodePosition(entity, 0, 1.0F);
+        Vec3 velocity = entity.getDeltaMovement();
+        double nextX = head.x + velocity.x;
+        double nextY = head.y + velocity.y;
+        double nextZ = head.z + velocity.z;
+
+        double moved = this.railSize > 0
+                ? distance(
+                        new Vec3(
+                                this.railX[this.railSize - 1],
+                                this.railY[this.railSize - 1],
+                                this.railZ[this.railSize - 1]
+                        ),
+                        new Vec3(nextX, nextY, nextZ)
+                )
+                : Double.MAX_VALUE;
+
+        if (this.railSize == 0 || moved > TRAIL_RESET_DISTANCE) {
+            this.railReset();
+            for (int i = WormMotion.NODE_COUNT - 1; i >= 0; i--) {
+                Vec3 point = motion.nodePosition(entity, i, 1.0F);
+                this.railAdd(point.x, point.y, point.z);
+            }
+            moved = distance(head, new Vec3(nextX, nextY, nextZ));
+        }
+
+        // Unlike the source's inline driveChain(), the project runs its shell
+        // solver after this controller returns. Keep a temporary endpoint in the
+        // rail for this tick; the next tick rolls it back unless it crossed TRAIL_STEP.
+        this.railAdd(nextX, nextY, nextZ);
+        this.railHeadArc = this.railArc[this.railSize - 1];
+        this.trailHasPreview = moved < RAIL_SAMPLE_STEP;
+
+        this.headSwayX = 0.0;
+        this.headSwayZ = 0.0;
+        this.trimTrail(
+                this.railHeadArc,
+                WormMotion.REST_LENGTH * (WormMotion.NODE_COUNT - 1)
+        );
+    }
+
+    private void trimTrail(double headArc, double bodyLength) {
+        double minimumArc = headArc - bodyLength - RAIL_SAMPLE_STEP * 4.0;
+        int drop = 0;
+        while (drop < this.railSize - 2 && this.railArc[drop + 1] < minimumArc) {
+            drop++;
+        }
+        if (drop >= 32) {
+            int keep = this.railSize - drop;
+            System.arraycopy(this.railX, drop, this.railX, 0, keep);
+            System.arraycopy(this.railY, drop, this.railY, 0, keep);
+            System.arraycopy(this.railZ, drop, this.railZ, 0, keep);
+            System.arraycopy(this.railArc, drop, this.railArc, 0, keep);
+            this.railSize = keep;
         }
     }
 
@@ -224,11 +314,6 @@ public final class WormAmbushController {
         if (floor == null) {
             return false;
         }
-        BlockPos substrate = BlockPos.containing(floor.x() + 0.5, floor.surfaceY() - 0.05, floor.z() + 0.5);
-        if (!level.hasChunkAt(substrate) || !WormBurrowMaterials.isDiggable(level.getBlockState(substrate))) {
-            return false;
-        }
-
         double surface = Mth.clamp(
                 floor.surfaceY(),
                 tail.y - BURROW_MAX_SURFACE_DELTA,
@@ -245,8 +330,7 @@ public final class WormAmbushController {
         }
         double knee = Math.max(0.0, requiredLength - depth);
         BlockPos kneeColumn = BlockPos.containing(mouthX + back.x * knee, surface - depth, mouthZ + back.z * knee);
-        if (!level.hasChunkAt(kneeColumn)
-                || !this.isPassageDiggable(level, mouthX, mouthZ, back, surface, surface - depth, knee)) {
+        if (!level.hasChunkAt(kneeColumn)) {
             return false;
         }
 
@@ -278,63 +362,25 @@ public final class WormAmbushController {
         this.railHeadArc = this.buryArcStart;
         this.burrowReady = false;
         this.phase = Phase.BURROWING;
-        this.crawlSearchTicks = 0;
         this.headSwayX = 0.0;
         this.headSwayZ = 0.0;
         entity.setDeltaMovement(Vec3.ZERO);
         return true;
     }
 
-    private boolean isPassageDiggable(
-            ServerLevel level,
-            double mouthX,
-            double mouthZ,
-            Vec3 direction,
-            double surfaceY,
-            double bottomY,
-            double kneeLength
-    ) {
-        int minY = Mth.floor(bottomY + 0.05);
-        int maxY = Mth.floor(surfaceY - 0.05);
-        for (int y = minY; y <= maxY; y++) {
-            for (int offsetX = -1; offsetX <= 1; offsetX++) {
-                for (int offsetZ = -1; offsetZ <= 1; offsetZ++) {
-                    BlockPos position = BlockPos.containing(mouthX + offsetX, y, mouthZ + offsetZ);
-                    if (!level.hasChunkAt(position)
-                            || !WormBurrowMaterials.isDiggable(level.getBlockState(position))) {
-                        return false;
-                    }
-                }
-            }
-        }
-
-        int steps = Math.max(1, Mth.ceil(kneeLength / 0.5));
-        for (int step = 0; step <= steps; step++) {
-            double distance = kneeLength * step / (double) steps;
-            double x = mouthX + direction.x * distance;
-            double z = mouthZ + direction.z * distance;
-            for (int offsetY = 0; offsetY < 3; offsetY++) {
-                for (int offsetX = -1; offsetX <= 1; offsetX++) {
-                    for (int offsetZ = -1; offsetZ <= 1; offsetZ++) {
-                        BlockPos position = BlockPos.containing(x + offsetX, bottomY + 0.5 + offsetY, z + offsetZ);
-                        if (!level.hasChunkAt(position)
-                                || !WormBurrowMaterials.isDiggable(level.getBlockState(position))) {
-                            return false;
-                        }
-                    }
-                }
-            }
-        }
-        return true;
-    }
-
     private void tickBurrowing(BobbitWormEntity entity, ServerLevel level) {
+        if (this.railSize < 2) {
+            this.leaveBurrow();
+            return;
+        }
         this.stateTicks++;
         double t = this.stateTicks / (double) BURY_DURATION_TICKS;
         this.railHeadArc = this.buryArcStart
                 + (this.buryArcEnd - this.buryArcStart) * smoothStep(t);
         this.moveHeadToRail(entity, 0.6, false);
-        entity.faceAmbush(this.tangentAtArc(this.railHeadArc));
+        Vec3 tangent = this.tangentAtArc(this.railHeadArc);
+        Vec3 facing = tangent.lerp(UP, smoothStep((t - 0.8) / 0.2)).normalize();
+        entity.faceAmbush(facing);
 
         if (this.stateTicks % BURY_PULSE_INTERVAL == 1) {
             this.emitBuryPulse(level);
@@ -416,21 +462,23 @@ public final class WormAmbushController {
         this.collarHeight = approach(
                 this.collarHeight,
                 targetCollar,
-                this.ambushLowered ? HIDE_SPEED : EXPOSE_SPEED,
-                this.ambushLowered ? HIDE_SPEED : EXPOSE_SPEED
+                EXPOSE_SPEED,
+                HIDE_SPEED
         );
         this.railHeadArc = this.shaftArc(this.burrowSurfaceY + this.collarHeight + COLLAR_TO_HEAD);
 
-        double phase = this.stateTicks * 0.035 + (entity.getUUID().getLeastSignificantBits() & 0xFFFFL) * 0.00011;
-        double swayScale = this.ambushLowered ? 0.15 : 1.0 + this.alertLevel * 0.25;
-        this.headSwayX = Math.sin(phase) * HEAD_SWAY_AMPLITUDE * swayScale;
-        this.headSwayZ = Math.cos(phase * 0.83 + 0.7) * HEAD_SWAY_AMPLITUDE * swayScale;
+        double swayAmplitude = this.ambushLowered
+                ? 0.0
+                : 0.04 + 0.06 * this.nightFactor + 0.05 * this.alertLevel;
+        this.headSwayX = Math.sin(this.stateTicks * 0.09) * swayAmplitude;
+        this.headSwayZ = Math.cos(this.stateTicks * 0.07) * swayAmplitude;
 
-        this.moveHeadToRail(entity, 0.12, true);
-        entity.faceAmbush(this.alertLevel > 0.1
-                ? new Vec3(this.alertLookX, 0.25, this.alertLookZ).normalize()
-                : UP);
-        if (this.ambushCooldown <= 0 && --this.feelerCheckCooldown <= 0) {
+        this.moveHeadToRail(entity, 0.6, true);
+        double axisX = this.alertLookX * 0.35 * this.alertLevel;
+        double axisZ = this.alertLookZ * 0.35 * this.alertLevel;
+        double inverseLength = 1.0 / Math.sqrt(axisX * axisX + 1.0 + axisZ * axisZ);
+        entity.faceAmbush(new Vec3(axisX * inverseLength, inverseLength, axisZ * inverseLength));
+        if (!this.ambushLowered && this.ambushCooldown <= 0 && --this.feelerCheckCooldown <= 0) {
             this.feelerCheckCooldown = FEELER_CHECK_INTERVAL;
             LivingEntity touched = this.findFeelerContact(entity);
             if (touched != null) {
@@ -443,13 +491,16 @@ public final class WormAmbushController {
     private void updateAlert(BobbitWormEntity entity) {
         double goal = 0.0;
         LivingEntity target = this.cachedTarget;
-        if (target != null && target.isAlive()) {
+        if (target != null
+                && !this.ambushLowered
+                && target.isAlive()
+                && Math.abs(target.getY() - this.burrowSurfaceY) < 4.0) {
             double dx = target.getX() - this.burrowMouthX;
             double dz = target.getZ() - this.burrowMouthZ;
             double distanceSquared = dx * dx + dz * dz;
             double radius = target instanceof Player player && player.isShiftKeyDown()
                     ? ALERT_RADIUS_SNEAK
-                    : ALERT_RADIUS;
+                    : ALERT_RADIUS * (1.0 + 0.5 * this.nightFactor);
             if (distanceSquared <= radius * radius) {
                 goal = 1.0;
                 double distance = Math.sqrt(Math.max(1.0E-8, distanceSquared));
@@ -506,7 +557,7 @@ public final class WormAmbushController {
     }
 
     private void beginStrike(BobbitWormEntity entity, ServerLevel level, LivingEntity prey) {
-        double h0y = entity.getY();
+        double h0y = this.burrowBottomY + (this.railHeadArc - this.burrowKnee);
         Vec3 center = prey.getBoundingBox().getCenter();
         Vec3 velocity = prey.getDeltaMovement();
         double tx = center.x + velocity.x * STRIKE_LEAD_TICKS;
@@ -571,6 +622,10 @@ public final class WormAmbushController {
     }
 
     private void tickStriking(BobbitWormEntity entity, ServerLevel level) {
+        if (!this.burrowReady() || this.railSize < 2) {
+            this.leaveBurrow();
+            return;
+        }
         this.stateTicks++;
         this.railHeadArc = Math.min(this.strikeEndArc, this.railHeadArc + STRIKE_SPEED);
         this.moveHeadToRail(entity, STRIKE_SPEED * 1.6, false);
@@ -613,6 +668,10 @@ public final class WormAmbushController {
     }
 
     private void tickDragging(BobbitWormEntity entity, ServerLevel level) {
+        if (!this.burrowReady() || this.railSize < 2) {
+            this.leaveBurrow();
+            return;
+        }
         this.stateTicks++;
         this.grabTicks++;
         LivingEntity prey = this.heldPrey;
@@ -649,6 +708,10 @@ public final class WormAmbushController {
     }
 
     private void tickRetracting(BobbitWormEntity entity, ServerLevel level) {
+        if (!this.burrowReady() || this.railSize < 2) {
+            this.leaveBurrow();
+            return;
+        }
         this.stateTicks++;
         this.railHeadArc = Math.max(this.strikeHomeArc, this.railHeadArc - RETRACT_SPEED);
         this.moveHeadToRail(entity, RETRACT_SPEED * 1.6, false);
@@ -691,15 +754,17 @@ public final class WormAmbushController {
         this.ambushLowered = false;
         this.ambushCooldown = 0;
         this.alertLevel = 0.0;
-        this.crawlSearchTicks = 0;
+        this.headSwayX = 0.0;
+        this.headSwayZ = 0.0;
         this.buryRetryCooldown = BURY_RETRY_TICKS;
     }
 
     private void refreshTarget(BobbitWormEntity entity, ServerLevel level) {
         if (--this.targetScanCooldown > 0) {
-            if (this.cachedTarget != null && this.isValidPrey(this.cachedTarget, entity)) {
-                return;
+            if (this.cachedTarget != null && !this.isValidPrey(this.cachedTarget, entity)) {
+                this.cachedTarget = null;
             }
+            return;
         }
         this.targetScanCooldown = TARGET_SCAN_INTERVAL;
         AABB search = entity.getBoundingBox().inflate(16.0, 10.0, 16.0);
@@ -753,6 +818,7 @@ public final class WormAmbushController {
 
     private void railReset() {
         this.railSize = 0;
+        this.trailHasPreview = false;
     }
 
     private void railAdd(double x, double y, double z) {

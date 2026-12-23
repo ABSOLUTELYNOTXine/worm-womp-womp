@@ -110,7 +110,8 @@ public final class BobbitWormEntity extends WaterAnimal {
                 this.swimState == SwimState.SWIMMING && !ambushActive,
                 this.swimState == SwimState.CRAWLING && !ambushActive,
                 this.crawlBlend,
-                this.ambushController.bodyTrail()
+                this.ambushController.bodyTrail(),
+                this.ambushController.bodyTrailSpeedCap(this)
         );
         if (!this.ambushController.isSubsurface()) {
             WormHitboxRig.resolveSelfContacts(this, this.motion);

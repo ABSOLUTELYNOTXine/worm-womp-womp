@@ -216,6 +216,10 @@ public final class WormAmbushController {
         }
     }
 
+    static boolean shouldAttemptAutonomousBurrow(boolean crawling, int crawlTicks, int retryCooldown) {
+        return crawling && crawlTicks >= CRAWL_SEARCH_DELAY_TICKS && retryCooldown <= 0;
+    }
+
     private void tickCruising(BobbitWormEntity entity, WormMotion motion, ServerLevel level) {
         this.refreshTarget(entity, level);
         this.updateCruiseTrail(entity, motion);
@@ -765,7 +769,10 @@ public final class WormAmbushController {
     }
 
     public Optional<Vec3> capturePassengerPosition(BobbitWormEntity entity, Entity passenger) {
-        if (!this.isHeldPassenger(passenger)) {
+        // The passenger reference is server-authoritative; the vehicle link is
+        // synchronized to clients. Use it on both sides so client rider placement
+        // uses the same current jaw-tip midpoint instead of a generic seat offset.
+        if (passenger.getVehicle() != entity) {
             return Optional.empty();
         }
         return WormHitboxRig.mouthCapturePoint(entity, 1.0F)

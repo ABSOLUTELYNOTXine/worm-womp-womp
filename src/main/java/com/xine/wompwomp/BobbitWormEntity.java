@@ -121,6 +121,7 @@ public final class BobbitWormEntity extends WaterAnimal {
         }
         this.collisionSnapshot = WormHitboxRig.scan(this);
         this.entityData.set(MOTION_SYNC, this.motion.writeSyncData(this));
+        this.ambushController.afterMotionTick(this);
     }
 
     private void tickSwimBehavior() {

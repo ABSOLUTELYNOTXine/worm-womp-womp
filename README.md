@@ -12,8 +12,8 @@ The 0.5.5 update corrects the rail follower and contact timing from the 0.5.4 so
 - Registered Bobbit Worm entity and a creative-tab spawn egg
 - Natural spawning in deep-ocean biomes, below Y = -30
 - Maximum health: 80 HP
-- The worm starts a burrow attempt only after it has acquired a valid nearby prey target; failed site checks use the source retry delay
-- Burrows are planned tail-first from the seabed height and available depth in loaded chunks. The head rotates gradually toward vertical during the final fifth of entry. The entity uses its existing no-physics movement path to pass through terrain; no blocks are destroyed or replaced and the whole tunnel is not restricted to a soft-block whitelist
+- The worm starts a burrow attempt only after it has acquired a valid nearby prey target. The source behavior intentionally considers non-creative players only; creative players and mobs do not trigger a burrow. The server log reports when no eligible prey is found
+- Burrows are planned tail-first from the `OCEAN_FLOOR` heightmap and available depth in loaded chunks, without the crawl pathfinder's extra open-water clearance gate. The head rotates gradually toward vertical during the final fifth of entry. The entity uses its existing no-physics movement path to pass through terrain; no blocks are destroyed or replaced and the whole tunnel is not restricted to a soft-block whitelist
 - Ordinary locomotion records a bounded head trail. The six-node rail follower applies the source spacing band and per-node speed cap as part of the chain step, without a later PBD projection undoing that cap; burrow, hidden, strike, drag and retract use the same rail mechanism
 - The hidden state uses the source day/night collar profile, night-scaled detection radius, vertical detection bound, gradual alert response, upright head axis and procedural sway
 - Feeler contact uses the current post-solver model-derived OBB snapshot with the source day/night sensory radius. Bite confirmation uses current-tick jaw OBBs after the shell pose has advanced

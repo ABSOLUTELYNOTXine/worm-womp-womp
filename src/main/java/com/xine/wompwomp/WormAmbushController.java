@@ -133,6 +133,7 @@ public final class WormAmbushController {
     private int grabTicks;
 
     private LivingEntity cachedTarget;
+    private boolean reportedNoEligiblePrey;
     private int targetScanCooldown;
     private int nightCheckCooldown;
     private int buryRetryCooldown;
@@ -810,6 +811,7 @@ public final class WormAmbushController {
     }
 
     public void leaveBurrow() {
+        this.reportedNoEligiblePrey = false;
         this.phase = Phase.IDLE;
         this.stateTicks = 0;
         this.burrowReady = false;
@@ -842,9 +844,27 @@ public final class WormAmbushController {
                 search,
                 prey -> this.isValidPrey(prey, entity)
         );
+        LivingEntity previousTarget = this.cachedTarget;
         this.cachedTarget = candidates.stream()
                 .min(Comparator.comparingDouble(entity::distanceToSqr))
                 .orElse(null);
+
+        if (this.cachedTarget == null) {
+            if (!this.reportedNoEligiblePrey) {
+                LOGGER.info(
+                        "Bobbit worm {} is not burrowing: no eligible prey in its 16x10x16 scan. " +
+                                "This behavior targets non-creative players only (PREY_PLAYERS_ONLY=true).",
+                        entity.getId()
+                );
+                this.reportedNoEligiblePrey = true;
+            }
+        } else {
+            if (this.cachedTarget != previousTarget) {
+                LOGGER.info("Bobbit worm {} acquired burrow/ambush target {}",
+                        entity.getId(), this.cachedTarget.getName().getString());
+            }
+            this.reportedNoEligiblePrey = false;
+        }
     }
 
     private void updateNightFactor(ServerLevel level, boolean force) {

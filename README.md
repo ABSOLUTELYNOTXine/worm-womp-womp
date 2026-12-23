@@ -13,8 +13,8 @@ The 0.5.4 update completes the behavior specified by the supplied `WormAmbush.ja
 - Natural spawning in deep-ocean biomes, below Y = -30
 - Maximum health: 80 HP
 - The worm starts a burrow attempt only after it has acquired a valid nearby prey target; failed site checks use the source retry delay
-- Burrows are planned tail-first from the seabed height and available depth in loaded chunks. The entity uses its existing no-physics movement path to pass through terrain; no blocks are destroyed or replaced and the whole tunnel is not restricted to a soft-block whitelist
-- Ordinary locomotion records a bounded head trail. The existing six-node position-based solver follows that history with the source minimum segment speed cap; burrow, hidden, strike, drag and retract all use the same rail mechanism
+- Burrows are planned tail-first from the seabed height and available depth in loaded chunks. The head rotates gradually toward vertical during the final fifth of entry. The entity uses its existing no-physics movement path to pass through terrain; no blocks are destroyed or replaced and the whole tunnel is not restricted to a soft-block whitelist
+- Ordinary locomotion records a bounded head trail. The existing six-node position-based solver follows that history with source-style sub-step sampling and per-state node speed caps; burrow, hidden, strike, drag and retract all use the same rail mechanism
 - The hidden state uses the source day/night collar profile, night-scaled detection radius, vertical detection bound, gradual alert response, upright head axis and procedural sway
 - A strike is triggered by actual overlap with the current model-derived feeler OBBs. A successful bite is confirmed against the jaw OBBs rather than one large head cube
 - Strike reach is capped by both a fixed maximum and a fraction of body length. A successful bite applies one initial hit, then a bounded pull and timed chew damage before the worm retracts

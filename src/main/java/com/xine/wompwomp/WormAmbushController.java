@@ -97,6 +97,7 @@ public final class WormAmbushController {
     private final double[] railZ = new double[256];
     private final double[] railArc = new double[256];
     private int railSize;
+    private boolean trailHasPreview;
     private double railHeadArc;
 
     private double burrowMouthX;
@@ -211,6 +212,13 @@ public final class WormAmbushController {
      * counterpart of the ambush rail and prevents the tail from cutting corners.
      */
     private void updateCruiseTrail(BobbitWormEntity entity, WormMotion motion) {
+        // Roll back the prior tick's temporary sub-step sample. It is retained
+        // through bodyTrail() so the external shell solver can consume it first.
+        if (this.trailHasPreview && this.railSize > 0) {
+            this.railSize--;
+        }
+        this.trailHasPreview = false;
+
         Vec3 head = motion.nodePosition(entity, 0, 1.0F);
         Vec3 velocity = entity.getDeltaMovement();
         double nextX = head.x + velocity.x;
@@ -238,10 +246,11 @@ public final class WormAmbushController {
         }
 
         // Unlike the source's inline driveChain(), the project runs its shell
-        // solver after this controller returns. Keep this tick's predicted head
-        // point until that solver has consumed the trail, including sub-step motion.
+        // solver after this controller returns. Keep a temporary endpoint in the
+        // rail for this tick; the next tick rolls it back unless it crossed TRAIL_STEP.
         this.railAdd(nextX, nextY, nextZ);
         this.railHeadArc = this.railArc[this.railSize - 1];
+        this.trailHasPreview = moved < RAIL_SAMPLE_STEP;
 
         this.headSwayX = 0.0;
         this.headSwayZ = 0.0;
@@ -775,6 +784,7 @@ public final class WormAmbushController {
 
     private void railReset() {
         this.railSize = 0;
+        this.trailHasPreview = false;
     }
 
     private void railAdd(double x, double y, double z) {

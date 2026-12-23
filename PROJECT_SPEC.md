@@ -244,6 +244,16 @@ This revision reconciles the 0.5.3 adaptation with the supplied `WormAmbush.java
 
 The deterministic validation still checks the rail sampler and articulated shell solver. Full live-client and multiplayer behavior remain to be tested.
 
+### Implemented in 0.5.7: autonomous burrowing, stable hidden frame and jaw passenger capture
+
+The 0.5.6 adaptation accidentally made an eligible Survival player a prerequisite for starting a burrow. That was not the previous autonomous behavior. The earlier crawl timer is restored: after 80 consecutive ticks in the seafloor crawl state, the worm attempts a tail-first burrow. Player acquisition remains responsible for hidden alert and ambush only. Creative players are still excluded as prey, but their game mode no longer controls whether the animal buries itself.
+
+The hidden head and each articulated body link now use one yaw-referenced dorsal-side frame. The previous `rotationFromForward()` selected its roll reference with an abrupt `abs(forward.y) > 0.92` threshold. The near-vertical head and first link could straddle that threshold and receive different roll frames. Subsurface poses now project a stable horizontal yaw-side vector onto the plane perpendicular to each link direction. The subsurface flag is synchronized to clients so the same frame is used for rendering, not just on the dedicated server. Deterministic tests cover directions immediately on both sides of the former threshold.
+
+Capture no longer reports a bite when either jaw happens to overlap the prey and then pulls the prey toward the worm's entity root. A bite is confirmed only when the midpoint between the model-derived `jaw_l.tip` and `jaw_r.tip` OBB centres enters the prey's bounding box. The worm mounts the prey as its single passenger. The passenger's bounding-box centre is positioned at the current midpoint between the jaw tips on both server and client. The ordinary shell-separation handler skips that mounted passenger so it cannot push the prey out of the mouth. The passenger is released when capture ends; saves made during capture restore the worm to a safe hidden state and eject stale passenger links.
+
+Deterministic validation now covers the 80-tick autonomous trigger, both model jaw-tip assemblies, the midpoint-between-jaws calculation, and near-vertical yaw-stable dorsal orientation. These checks do not replace live Minecraft and multiplayer testing.
+
 ### Implemented in 0.5.6: deep-ocean prey acquisition
 
 The 0.5.5 scan searched only a 16 × 10 × 16 block AABB. The creature spawns below Y = -30, so players swimming near the ocean surface were commonly more than ten blocks above its scan and were never acquired. The replacement scan iterates the connected server-player list and selects eligible players within a 128-block spherical radius. It does not search every living entity or load chunks.

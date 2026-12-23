@@ -156,7 +156,7 @@ public final class WormShellPhysics {
         }
 
         Vec3 safeForward = normalizeOr(forward, new Vec3(0.0, 0.0, -1.0));
-        double speedCap = Math.max(0.57, Math.max(0.0, speed) * 1.5);
+        double speedCap = Math.max(0.6, Math.max(0.0, speed) * 1.5);
         positions[0] = head;
         previousPositions[0] = head;
 

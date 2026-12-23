@@ -478,7 +478,7 @@ public final class WormMotion {
         float blend = entity.level().isClientSide
                 ? previousCrawlBlend + (currentCrawlBlend - previousCrawlBlend) * partialTick
                 : currentCrawlBlend;
-        if (entity.ambushController().isSubsurface()) {
+        if (entity.isAmbushSubsurface()) {
             return rotationFromForward(direction, ambushDorsalSide(entity));
         }
         return bellyUpRotation(direction, blend);
@@ -587,7 +587,7 @@ public final class WormMotion {
                 ? direction.scale(-1.0).normalize()
                 : currentHeading;
         Quaternionf rotation;
-        if (entity.ambushController().isSubsurface()) {
+        if (entity.isAmbushSubsurface()) {
             rotation = rotationFromForward(forward, ambushDorsalSide(entity));
         } else {
             rotation = rollDorsalSideUp(rotationFromForward(forward), forward,

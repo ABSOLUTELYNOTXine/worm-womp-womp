@@ -864,7 +864,7 @@ public final class WormAmbushController {
             if (!this.reportedNoEligiblePrey) {
                 long creativePlayersInRange = level.players().stream()
                         .filter(Player::isCreative)
-                        .filter(player -> this.isInsideTargetScan(entity, player))
+                        .filter(player -> isInsideTargetScan(entity.position(), player.position()))
                         .count();
                 Player nearestPlayer = level.players().stream()
                         .min(Comparator.comparingDouble(entity::distanceToSqr))
@@ -891,8 +891,8 @@ public final class WormAmbushController {
         }
     }
 
-    private boolean isInsideTargetScan(BobbitWormEntity entity, Player player) {
-        Vec3 delta = player.position().subtract(entity.position());
+    static boolean isInsideTargetScan(Vec3 origin, Vec3 candidate) {
+        Vec3 delta = candidate.subtract(origin);
         return Math.abs(delta.x) <= TARGET_HORIZONTAL_RANGE
                 && Math.abs(delta.z) <= TARGET_HORIZONTAL_RANGE
                 && Math.abs(delta.y) <= TARGET_VERTICAL_RANGE;

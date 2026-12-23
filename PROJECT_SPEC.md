@@ -244,6 +244,14 @@ This revision reconciles the 0.5.3 adaptation with the supplied `WormAmbush.java
 
 The deterministic validation still checks the rail sampler and articulated shell solver. Full live-client and multiplayer behavior remain to be tested.
 
+### Implemented in 0.5.5.1: burrow trigger and surface lookup correction
+
+The initial adapter used `WormSeafloorPathfinder.findFloorNearPosition()` to stand in for the source's `getSurfaceY()`. That method is designed for crawling and also requires a collision-free body-sized water volume. It was too restrictive for a no-physics burrow. Burrow planning now uses the loaded chunk's `Heightmap.Types.OCEAN_FLOOR`, matching the source's surface-height contract without importing crawl-navigation constraints.
+
+The source fragment explicitly sets `PREY_PLAYERS_ONLY = true` and excludes creative players in `isValidPrey`. Therefore creative players and mobs do not trigger this behavior; only eligible non-creative players do. The server log now reports when no eligible prey is present and when a target is acquired. Failed site checks report the specific reason at debug level.
+
+The source calls a host `shouldBurrow(target)` method whose implementation is not included in the supplied fragment. The current adapter starts when an eligible target has been acquired within the server scan bounds. That is an explicit approximation, not a recovered original predicate.
+
 ### Implemented in 0.5.5: audit corrections to the source integration
 
 A follow-up source audit found and corrected timing and solver issues in the 0.5.4 adaptation.

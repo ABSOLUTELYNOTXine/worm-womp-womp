@@ -6,7 +6,8 @@
 - Tail-first burrow planning retains the source mouth offset, surface/depth calculations, loaded-chunk checks and optional lower knee.
 - Removed the added requirement that every block in the complete tunnel volume belong to a narrow soft-material whitelist. The parent entity already uses the project's no-physics path; burrowing passes through terrain without destroying or replacing blocks.
 - Added the ordinary head-trail follower. The controller keeps a temporary sub-step head point until the separate six-node shell solver consumes it, then rolls it back until enough distance accumulates. The trail resets on a large displacement and is trimmed in batches.
-- Matched the source minimum segment speed cap while retaining the current fixed six-node layout, position-based link constraints and bend solver.
+- Matched the source minimum cruising cap and explicit burrowing/hidden/strike/drag/retract node caps while retaining the current fixed six-node layout, position-based link constraints and bend solver.
+- Restored the head-orientation blend toward vertical during the final fifth of burrowing, plus guards that abort safely if a burrow or attack rail becomes invalid.
 - Restored the source day/night collar profile, raise/lower rates, night-scaled alert radius, vertical target bound, sneaking radius, upright head axis and procedural sway.
 - Strike origin is calculated from the current point on the burrow rail.
 - Kept more precise project-native feeler and jaw OBB contact instead of downgrading to approximate point spheres and a single head AABB.

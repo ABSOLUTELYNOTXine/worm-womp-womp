@@ -40,6 +40,7 @@ public final class ModelValidationMain {
             throw new IllegalStateException("Expected six independently simulated feeler joints and a spring tail tip");
         }
         validateCollisionSnapshot();
+        validateAmbushRailSampling();
         if (WormHitboxRig.groupCount() != 7
                 || WormHitboxRig.interactionPartCount() != 45
                 || WormHitboxRig.physicalPartCount() != 45) {
@@ -1074,4 +1075,49 @@ public final class ModelValidationMain {
             }
         }
     }
+
+    private static void validateAmbushRailSampling() {
+        List<Vec3> rail = List.of(
+                new Vec3(0.0, 8.0, 0.0),
+                new Vec3(0.0, 8.0, -1.0),
+                new Vec3(0.0, 8.0, -3.0),
+                new Vec3(0.0, 8.0, -6.0)
+        );
+        Vec3 head = WormShellPhysics.sampleTrailFromHead(rail, 0.0, Vec3.ZERO);
+        Vec3 oneBlockBehind = WormShellPhysics.sampleTrailFromHead(rail, 1.0, Vec3.ZERO);
+        Vec3 twoBlocksBehind = WormShellPhysics.sampleTrailFromHead(rail, 2.0, Vec3.ZERO);
+        Vec3 beyondTail = WormShellPhysics.sampleTrailFromHead(rail, 20.0, Vec3.ZERO);
+
+        if (head.distanceTo(rail.get(0)) > 1.0E-8
+                || oneBlockBehind.distanceTo(new Vec3(0.0, 8.0, -1.0)) > 1.0E-8
+                || twoBlocksBehind.distanceTo(new Vec3(0.0, 8.0, -2.0)) > 1.0E-8
+                || beyondTail.distanceTo(rail.get(rail.size() - 1)) > 1.0E-8) {
+            throw new IllegalStateException("Ambush head-to-tail rail sampling reversed or mis-spaced the body path");
+        }
+
+        Vec3[] positions = new Vec3[WormMotion.NODE_COUNT];
+        Vec3[] previous = new Vec3[WormMotion.NODE_COUNT];
+        for (int i = 0; i < positions.length; i++) {
+            positions[i] = new Vec3(0.0, 8.0, -i * WormMotion.REST_LENGTH);
+            previous[i] = positions[i];
+        }
+        WormShellPhysics.advanceAlongTailTrail(
+                positions,
+                previous,
+                rail.get(0),
+                new Vec3(0.0, 0.0, -1.0),
+                rail,
+                0.2
+        );
+        if (positions[0].distanceTo(rail.get(0)) > 1.0E-8) {
+            throw new IllegalStateException("Rail-driven shell solver moved the authoritative head");
+        }
+        for (Vec3 position : positions) {
+            if (!Double.isFinite(position.x) || !Double.isFinite(position.y) || !Double.isFinite(position.z)) {
+                throw new IllegalStateException("Rail-driven shell solver produced a non-finite segment position");
+            }
+        }
+    }
+
+
 }

@@ -1098,7 +1098,9 @@ public final class ModelValidationMain {
         Vec3[] positions = new Vec3[WormMotion.NODE_COUNT];
         Vec3[] previous = new Vec3[WormMotion.NODE_COUNT];
         for (int i = 0; i < positions.length; i++) {
-            positions[i] = new Vec3(0.0, 8.0, -i * WormMotion.REST_LENGTH);
+            // Deliberately start every shell node away from the rail so the
+            // test exercises the per-tick displacement cap instead of a zero-motion pose.
+            positions[i] = new Vec3(0.0, 8.0, 3.0 - i * WormMotion.REST_LENGTH);
             previous[i] = positions[i];
         }
         WormShellPhysics.advanceAlongTailTrailWithSpeedCap(
@@ -1112,9 +1114,16 @@ public final class ModelValidationMain {
         if (positions[0].distanceTo(rail.get(0)) > 1.0E-8) {
             throw new IllegalStateException("Rail-driven shell solver moved the authoritative head");
         }
-        for (Vec3 position : positions) {
+        for (int i = 0; i < positions.length; i++) {
+            Vec3 position = positions[i];
             if (!Double.isFinite(position.x) || !Double.isFinite(position.y) || !Double.isFinite(position.z)) {
                 throw new IllegalStateException("Rail-driven shell solver produced a non-finite segment position");
+            }
+            double step = position.distanceTo(previous[i]);
+            if (i > 0 && step > 0.600001) {
+                throw new IllegalStateException(
+                        "Rail-driven shell solver exceeded the per-node speed cap: node=" + i + ", step=" + step
+                );
             }
         }
     }

@@ -56,6 +56,9 @@ public final class WormCollisionHandler {
 
         AABB initialBounds = target.getBoundingBox();
         for (BobbitWormEntity worm : worms) {
+            if (worm.ambushController().isSubsurface()) {
+                continue;
+            }
             WormHitboxRig.CollisionSnapshot snapshot = worm.collisionSnapshot();
             if (!snapshot.bounds().intersects(initialBounds)) {
                 continue;
@@ -105,6 +108,9 @@ public final class WormCollisionHandler {
             BodyContact best = null;
 
             for (BobbitWormEntity worm : worms) {
+                if (worm.ambushController().isSubsurface()) {
+                    continue;
+                }
                 WormHitboxRig.CollisionSnapshot snapshot = worm.collisionSnapshot();
                 if (!snapshot.bounds().intersects(targetBounds)) {
                     continue;

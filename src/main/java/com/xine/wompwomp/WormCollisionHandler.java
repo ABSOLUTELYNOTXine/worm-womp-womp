@@ -43,6 +43,12 @@ public final class WormCollisionHandler {
         if (target.level().isClientSide || !target.isAlive() || target.isSpectator()) {
             return;
         }
+        // A captured prey is intentionally seated between the jaws. Do not let
+        // the ordinary shell-separation pass push that passenger back outside.
+        if (target.getVehicle() instanceof BobbitWormEntity worm
+                && worm.ambushController().isHeldPassenger(target)) {
+            return;
+        }
 
         AABB searchBounds = target.getBoundingBox().inflate(SEARCH_RADIUS);
         List<BobbitWormEntity> worms = target.level().getEntitiesOfClass(

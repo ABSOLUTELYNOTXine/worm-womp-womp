@@ -237,12 +237,11 @@ public final class WormAmbushController {
             moved = distance(head, new Vec3(nextX, nextY, nextZ));
         }
 
-        int committedSize = this.railSize;
+        // Unlike the source's inline driveChain(), the project runs its shell
+        // solver after this controller returns. Keep this tick's predicted head
+        // point until that solver has consumed the trail, including sub-step motion.
         this.railAdd(nextX, nextY, nextZ);
         this.railHeadArc = this.railArc[this.railSize - 1];
-        if (moved < RAIL_SAMPLE_STEP) {
-            this.railSize = committedSize;
-        }
 
         this.headSwayX = 0.0;
         this.headSwayZ = 0.0;

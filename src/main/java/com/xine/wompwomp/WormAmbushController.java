@@ -78,11 +78,6 @@ public final class WormAmbushController {
     private static final double HEAD_SWAY_AMPLITUDE = 0.035;
     private static final int TARGET_SCAN_INTERVAL = 10;
     private static final int FEELER_CHECK_INTERVAL = 2;
-    private static final double[][] FEELER_LOCAL_OFFSETS = {
-            {0.9, -0.6, 0.0},
-            {1.1, 0.0, 0.3},
-            {0.9, 0.6, 0.0}
-    };
     private static final boolean PREY_PLAYERS_ONLY = true;
     private static final Vec3 UP = new Vec3(0.0, 1.0, 0.0);
 
@@ -104,7 +99,6 @@ public final class WormAmbushController {
     private final double[] railArc = new double[256];
     private int railSize;
     private double railHeadArc;
-    private double lastBodyLength;
 
     private double burrowMouthX;
     private double burrowMouthZ;
@@ -153,8 +147,8 @@ public final class WormAmbushController {
     }
 
     /**
-     * Ordered from head toward tail. WormShellPhysics samples backward from the
-     * list end, matching its six-node index convention.
+     * Ordered from head toward tail. WormShellPhysics samples forward by arc
+     * distance from the first point so every node follows the same rail.
      */
     public List<Vec3> bodyTrail() {
         if (!this.isActive() || this.railSize < 2) {

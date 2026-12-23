@@ -244,6 +244,14 @@ This revision reconciles the 0.5.3 adaptation with the supplied `WormAmbush.java
 
 The deterministic validation still checks the rail sampler and articulated shell solver. Full live-client and multiplayer behavior remain to be tested.
 
+### Implemented in 0.5.6: deep-ocean prey acquisition
+
+The 0.5.5 scan searched only a 16 × 10 × 16 block AABB. The creature spawns below Y = -30, so players swimming near the ocean surface were commonly more than ten blocks above its scan and were never acquired. The replacement scan covers 64 blocks horizontally and 128 blocks vertically. It uses already loaded entities only and does not load chunks.
+
+The supplied source calls an external `findNearestPlayer()` host method but does not define its search radius. The 0.5.6 scan range is an explicit project adapter, chosen to span the deep-ocean water column. Creative players remain excluded exactly as the supplied `isValidPrey()` method requires. When no eligible target is found, the server log now includes the nearest player's name and distance plus the number of creative players in scan range.
+
+Successful burrow start is logged at INFO level; failed site checks already log their reason at INFO level. This makes target acquisition, creative exclusion, and burrow-site rejection distinguishable from one another.
+
 ### Implemented in 0.5.5.1: burrow trigger and surface lookup correction
 
 The initial adapter used `WormSeafloorPathfinder.findFloorNearPosition()` to stand in for the source's `getSurfaceY()`. That method is designed for crawling and also requires a collision-free body-sized water volume. It was too restrictive for a no-physics burrow. Burrow planning now uses the loaded chunk's `Heightmap.Types.OCEAN_FLOOR`, matching the source's surface-height contract without importing crawl-navigation constraints.

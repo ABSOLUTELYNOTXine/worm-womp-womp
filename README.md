@@ -4,19 +4,19 @@ A deep-ocean creature project for **Minecraft 1.20.1 Forge**.
 
 The creature is a large segmented marine ambush predator. The long-term design requires fully runtime-computed body movement, accurate articulated hitboxes, physical collision response, sensory feelers, burrowing and grabbing. Authored animation clips and keyframes are strictly prohibited.
 
-## Current prototype: 0.5.4 source-faithful burrowing and ambush
+## Current prototype: 0.5.5 audited burrowing and ambush integration
 
-The 0.5.4 update completes the behavior specified by the supplied `WormAmbush.java` fragment, adapted to the existing 1.20.1 Forge entity, six-node solver and model-derived collision rig.
+The 0.5.5 update corrects the rail follower and contact timing from the 0.5.4 source integration. The supplied behavior is adapted to the existing 1.20.1 Forge entity, six-node solver and model-derived collision rig.
 
 - Forge 1.20.1 with no GeckoLib or other model-animation dependency
 - Registered Bobbit Worm entity and a creative-tab spawn egg
 - Natural spawning in deep-ocean biomes, below Y = -30
 - Maximum health: 80 HP
-- The worm starts a burrow attempt only after it has acquired a valid nearby prey target; failed site checks use the source retry delay
-- Burrows are planned tail-first from the seabed height and available depth in loaded chunks. The head rotates gradually toward vertical during the final fifth of entry. The entity uses its existing no-physics movement path to pass through terrain; no blocks are destroyed or replaced and the whole tunnel is not restricted to a soft-block whitelist
-- Ordinary locomotion records a bounded head trail. The existing six-node position-based solver follows that history with source-style sub-step sampling and per-state node speed caps; burrow, hidden, strike, drag and retract all use the same rail mechanism
+- The worm starts a burrow attempt only after it has acquired a valid nearby prey target. The source behavior intentionally considers non-creative players only; creative players and mobs do not trigger a burrow. The server log reports when no eligible prey is found
+- Burrows are planned tail-first from the `OCEAN_FLOOR` heightmap and available depth in loaded chunks, without the crawl pathfinder's extra open-water clearance gate. The head rotates gradually toward vertical during the final fifth of entry. The entity uses its existing no-physics movement path to pass through terrain; no blocks are destroyed or replaced and the whole tunnel is not restricted to a soft-block whitelist
+- Ordinary locomotion records a bounded head trail. The six-node rail follower applies the source spacing band and per-node speed cap as part of the chain step, without a later PBD projection undoing that cap; burrow, hidden, strike, drag and retract use the same rail mechanism
 - The hidden state uses the source day/night collar profile, night-scaled detection radius, vertical detection bound, gradual alert response, upright head axis and procedural sway
-- A strike is triggered by actual overlap with the current model-derived feeler OBBs. A successful bite is confirmed against the jaw OBBs rather than one large head cube
+- Feeler contact uses the current post-solver model-derived OBB snapshot with the source day/night sensory radius. Bite confirmation uses current-tick jaw OBBs after the shell pose has advanced
 - Strike reach is capped by both a fixed maximum and a fraction of body length. A successful bite applies one initial hit, then a bounded pull and timed chew damage before the worm retracts
 - Burrow state and its rail are stored in entity NBT. Saving during an active strike restores the worm to its safe hidden pose rather than restoring an extended attack with an invalid target
 - Exposed swimming follows long, gradual cubic courses that are free to cross chunk boundaries. Chunk coordinates are calculated from world coordinates, including negative positions, and influence deterministic course selection without defining a movement cage
@@ -95,7 +95,7 @@ gradle --no-daemon build
 
 The GitHub Actions workflow builds on `windows-2022` with Java 17 and uploads the resulting mod JAR as a workflow artifact.
 
-## Still planned after 0.5.4
+## Still planned after 0.5.5
 
 Wall burrows, the dedicated Abyss biome, marine snow, passenger-seat capture, rescue/stun handling, and player crosshair damage routing through individual part OBBs are outside the supplied `WormAmbush.java` fragment and remain separate work. The current grab pulls a valid target with bounded velocity; it does not attach the target as a passenger. Burrows use the project's existing no-physics entity path and do not alter terrain blocks. The ordinary head-trail follower, rail sampling, six-node shell constraints, 45 model-derived OBBs, exact feeler contact and jaw contact have deterministic validation coverage, but the full behavior still needs in-game and multiplayer testing.
 

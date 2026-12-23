@@ -3,6 +3,7 @@ package com.xine.wompwomp;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
+import com.mojang.logging.LogUtils;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -22,6 +23,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.function.Predicate;
+import org.slf4j.Logger;
 
 /**
  * Server-authoritative burrow, ambush and capture controller.
@@ -32,6 +34,7 @@ import java.util.function.Predicate;
  * solver, segment spacing and model-derived OBB rig authoritative.
  */
 public final class WormAmbushController {
+    private static final Logger LOGGER = LogUtils.getLogger();
     private static final int BURY_DURATION_TICKS = 240;
     private static final int BURY_PULSE_INTERVAL = 40;
     private static final double BURY_AREA = 15.0;
@@ -55,6 +58,7 @@ public final class WormAmbushController {
     private static final int ARM_DELAY_TICKS = 40;
 
     private static final double FEELER_WAKE_RANGE = 8.0;
+    private static final double FEELER_CONTACT_RADIUS = 0.45;
     private static final double STRIKE_REACH = 5.0;
     private static final double STRIKE_SPEED = 0.9;
     private static final double STRIKE_LEAD_TICKS = 2.0;
@@ -129,6 +133,7 @@ public final class WormAmbushController {
     private int grabTicks;
 
     private LivingEntity cachedTarget;
+    private boolean reportedNoEligiblePrey;
     private int targetScanCooldown;
     private int nightCheckCooldown;
     private int buryRetryCooldown;
@@ -292,7 +297,10 @@ public final class WormAmbushController {
     }
 
     private boolean beginBurying(BobbitWormEntity entity, WormMotion motion, ServerLevel level) {
-        Vec3 head = motion.nodePosition(entity, 0, 1.0F);
+        // The entity root has already moved in tickSwimBehavior(), while the
+        // motion array is advanced later in the same entity tick. Use the current
+        // root for node 0 and the last committed shell positions for the tail.
+        Vec3 head = entity.position();
         Vec3 tail = motion.nodePosition(entity, WormMotion.NODE_COUNT - 1, 1.0F);
         Vec3 beforeTail = motion.nodePosition(entity, WormMotion.NODE_COUNT - 2, 1.0F);
         Vec3 back = horizontalDirection(
@@ -303,19 +311,25 @@ public final class WormAmbushController {
         double mouthZ = tail.z + back.z * BURY_MOUTH_OFFSET;
         BlockPos mouthColumn = BlockPos.containing(mouthX, tail.y, mouthZ);
         if (!level.hasChunkAt(mouthColumn)) {
+            LOGGER.info("Bobbit worm {} skipped burrow: mouth is in an unloaded chunk at {}",
+                    entity.getId(), mouthColumn);
             return false;
         }
 
-        WormSeafloorPathfinder.FloorSample floor = WormSeafloorPathfinder.findFloorNearPosition(
-                entity,
-                new Vec3(mouthX, tail.y, mouthZ),
-                10.0
-        );
-        if (floor == null) {
+        // Burrow planning must use the actual ocean-floor heightmap, just like
+        // the source's safeSurfaceY()/getSurfaceY() hook. The crawl pathfinder is
+        // intentionally stricter: it rejects sites lacking a full crawl-clearance
+        // water column, which is not a requirement for a no-clip burrow.
+        int mouthXBlock = Mth.floor(mouthX);
+        int mouthZBlock = Mth.floor(mouthZ);
+        double sampledSurface = this.safeOceanFloorY(level, mouthXBlock, mouthZBlock);
+        if (!Double.isFinite(sampledSurface)) {
+            LOGGER.info("Bobbit worm {} skipped burrow: ocean-floor chunk is unavailable at {},{}",
+                    entity.getId(), mouthXBlock, mouthZBlock);
             return false;
         }
         double surface = Mth.clamp(
-                floor.surfaceY(),
+                sampledSurface,
                 tail.y - BURROW_MAX_SURFACE_DELTA,
                 tail.y + BURROW_MAX_SURFACE_DELTA
         );
@@ -326,11 +340,15 @@ public final class WormAmbushController {
                 surface - (level.getMinBuildHeight() + 2.0)
         );
         if (depth < BURROW_MIN_DEPTH) {
+            LOGGER.info("Bobbit worm {} skipped burrow: insufficient vertical depth (surface={}, tailY={}, depth={})",
+                    entity.getId(), sampledSurface, tail.y, depth);
             return false;
         }
         double knee = Math.max(0.0, requiredLength - depth);
         BlockPos kneeColumn = BlockPos.containing(mouthX + back.x * knee, surface - depth, mouthZ + back.z * knee);
         if (!level.hasChunkAt(kneeColumn)) {
+            LOGGER.info("Bobbit worm {} skipped burrow: lower knee would enter an unloaded chunk at {}",
+                    entity.getId(), kneeColumn);
             return false;
         }
 
@@ -355,17 +373,34 @@ public final class WormAmbushController {
         this.railAdd(mouthX, restY, mouthZ);
         this.buryArcEnd = this.railArc[this.railSize - 1];
         for (int i = WormMotion.NODE_COUNT - 1; i >= 0; i--) {
-            Vec3 p = motion.nodePosition(entity, i, 1.0F);
+            Vec3 p = i == 0 ? entity.position() : motion.nodePosition(entity, i, 1.0F);
             this.railAdd(p.x, p.y, p.z);
         }
         this.buryArcStart = this.railArc[this.railSize - 1];
         this.railHeadArc = this.buryArcStart;
         this.burrowReady = false;
         this.phase = Phase.BURROWING;
+        this.stateTicks = 0;
         this.headSwayX = 0.0;
+        LOGGER.debug("Bobbit worm {} began burrowing at {},{} (surface={}, depth={}, knee={})",
+                entity.getId(), mouthX, mouthZ, surface, depth, knee);
         this.headSwayZ = 0.0;
         entity.setDeltaMovement(Vec3.ZERO);
         return true;
+    }
+
+    /**
+     * Equivalent to the source fragment's getSurfaceY() adapter. OCEAN_FLOOR
+     * ignores the water surface and returns the top of the supporting seabed.
+     * The chunk check is performed before reading the heightmap so no chunk is
+     * force-loaded by an ambush attempt.
+     */
+    private static double safeOceanFloorY(ServerLevel level, int x, int z) {
+        if (!level.hasChunkAt(new BlockPos(x, level.getMinBuildHeight(), z))) {
+            return Double.NaN;
+        }
+        int surface = level.getHeight(Heightmap.Types.OCEAN_FLOOR, x, z);
+        return surface <= level.getMinBuildHeight() ? Double.NaN : surface;
     }
 
     private void tickBurrowing(BobbitWormEntity entity, ServerLevel level) {
@@ -478,14 +513,6 @@ public final class WormAmbushController {
         double axisZ = this.alertLookZ * 0.35 * this.alertLevel;
         double inverseLength = 1.0 / Math.sqrt(axisX * axisX + 1.0 + axisZ * axisZ);
         entity.faceAmbush(new Vec3(axisX * inverseLength, inverseLength, axisZ * inverseLength));
-        if (!this.ambushLowered && this.ambushCooldown <= 0 && --this.feelerCheckCooldown <= 0) {
-            this.feelerCheckCooldown = FEELER_CHECK_INTERVAL;
-            LivingEntity touched = this.findFeelerContact(entity);
-            if (touched != null) {
-                entity.recordFeelerEntityContact();
-                this.beginStrike(entity, level, touched);
-            }
-        }
     }
 
     private void updateAlert(BobbitWormEntity entity) {
@@ -519,6 +546,7 @@ public final class WormAmbushController {
             return null;
         }
 
+        double contactRadius = feelerContactRadius(this.nightFactor);
         List<WormHitboxRig.WorldHitbox> feelers = new ArrayList<>(9);
         AABB search = null;
         for (WormHitboxRig.WorldHitbox hitbox : entity.collisionSnapshot().hitboxes()) {
@@ -533,17 +561,27 @@ public final class WormAmbushController {
         }
 
         Predicate<LivingEntity> filter = prey -> this.isValidPrey(prey, entity);
-        List<LivingEntity> candidates = entity.level().getEntitiesOfClass(LivingEntity.class, search.inflate(0.02), filter);
+        List<LivingEntity> candidates = entity.level().getEntitiesOfClass(
+                LivingEntity.class, search.inflate(contactRadius + 0.02), filter
+        );
         candidates.sort(Comparator.comparingDouble(entity::distanceToSqr));
         for (LivingEntity prey : candidates) {
-            AABB bounds = prey.getBoundingBox();
+            // Preserve the source's sensory radius while using the exact model
+            // OBB as the sensor's shape instead of reducing each feeler to a point.
+            AABB sensedBounds = prey.getBoundingBox().inflate(contactRadius);
             for (WormHitboxRig.WorldHitbox hitbox : feelers) {
-                if (hitbox.bounds().intersects(bounds) && hitbox.penetration(bounds).isPresent()) {
+                if (hitbox.bounds().intersects(sensedBounds)
+                        && hitbox.penetration(sensedBounds).isPresent()) {
                     return prey;
                 }
             }
         }
         return null;
+    }
+
+    static double feelerContactRadius(double nightFactor) {
+        double night = Mth.clamp(nightFactor, 0.0, 1.0);
+        return FEELER_CONTACT_RADIUS * (1.0 + 0.25 * night);
     }
 
     private boolean isValidPrey(LivingEntity prey, BobbitWormEntity entity) {
@@ -630,6 +668,38 @@ public final class WormAmbushController {
         this.railHeadArc = Math.min(this.strikeEndArc, this.railHeadArc + STRIKE_SPEED);
         this.moveHeadToRail(entity, STRIKE_SPEED * 1.6, false);
         entity.faceAmbush(this.tangentAtArc(this.railHeadArc));
+
+        // OBB hit confirmation is deferred until after WormMotion advances the
+        // current rail pose for this tick.
+        
+    }
+
+    /**
+     * Runs after the shell solver and collision snapshot have been updated for the
+     * current tick. This keeps feeler and jaw contacts aligned with the pose that
+     * was actually moved along the rail, rather than the previous tick's nodes.
+     */
+    public void afterMotionTick(BobbitWormEntity entity) {
+        if (!(entity.level() instanceof ServerLevel level) || !entity.isAlive()) {
+            return;
+        }
+
+        if (this.phase == Phase.HIDDEN
+                && !this.ambushLowered
+                && this.ambushCooldown <= 0
+                && --this.feelerCheckCooldown <= 0) {
+            this.feelerCheckCooldown = FEELER_CHECK_INTERVAL;
+            LivingEntity touched = this.findFeelerContact(entity);
+            if (touched != null) {
+                entity.recordFeelerEntityContact();
+                this.beginStrike(entity, level, touched);
+            }
+            return;
+        }
+
+        if (this.phase != Phase.STRIKING) {
+            return;
+        }
 
         LivingEntity prey = this.strikePrey;
         if (prey != null && this.isValidPrey(prey, entity) && this.jawTouches(entity, prey)) {
@@ -743,7 +813,9 @@ public final class WormAmbushController {
     }
 
     public void leaveBurrow() {
+        this.reportedNoEligiblePrey = false;
         this.phase = Phase.IDLE;
+        this.stateTicks = 0;
         this.burrowReady = false;
         this.burrowMouthX = 0.0;
         this.burrowMouthZ = 0.0;
@@ -751,6 +823,7 @@ public final class WormAmbushController {
         this.strikePrey = null;
         this.heldPrey = null;
         this.cachedTarget = null;
+        this.feelerCheckCooldown = 0;
         this.ambushLowered = false;
         this.ambushCooldown = 0;
         this.alertLevel = 0.0;
@@ -773,9 +846,27 @@ public final class WormAmbushController {
                 search,
                 prey -> this.isValidPrey(prey, entity)
         );
+        LivingEntity previousTarget = this.cachedTarget;
         this.cachedTarget = candidates.stream()
                 .min(Comparator.comparingDouble(entity::distanceToSqr))
                 .orElse(null);
+
+        if (this.cachedTarget == null) {
+            if (!this.reportedNoEligiblePrey) {
+                LOGGER.info(
+                        "Bobbit worm {} is not burrowing: no eligible prey in its 16x10x16 scan. " +
+                                "This behavior targets non-creative players only (PREY_PLAYERS_ONLY=true).",
+                        entity.getId()
+                );
+                this.reportedNoEligiblePrey = true;
+            }
+        } else {
+            if (this.cachedTarget != previousTarget) {
+                LOGGER.info("Bobbit worm {} acquired burrow/ambush target {}",
+                        entity.getId(), this.cachedTarget.getName().getString());
+            }
+            this.reportedNoEligiblePrey = false;
+        }
     }
 
     private void updateNightFactor(ServerLevel level, boolean force) {

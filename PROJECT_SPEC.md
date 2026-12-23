@@ -244,6 +244,27 @@ This revision reconciles the 0.5.3 adaptation with the supplied `WormAmbush.java
 
 The deterministic validation still checks the rail sampler and articulated shell solver. Full live-client and multiplayer behavior remain to be tested.
 
+### Implemented in 0.5.5.1: burrow trigger and surface lookup correction
+
+The initial adapter used `WormSeafloorPathfinder.findFloorNearPosition()` to stand in for the source's `getSurfaceY()`. That method is designed for crawling and also requires a collision-free body-sized water volume. It was too restrictive for a no-physics burrow. Burrow planning now uses the loaded chunk's `Heightmap.Types.OCEAN_FLOOR`, matching the source's surface-height contract without importing crawl-navigation constraints.
+
+The source fragment explicitly sets `PREY_PLAYERS_ONLY = true` and excludes creative players in `isValidPrey`. Therefore creative players and mobs do not trigger this behavior; only eligible non-creative players do. The server log now reports when no eligible prey is present and when a target is acquired. Failed site checks report the specific reason at debug level.
+
+The source calls a host `shouldBurrow(target)` method whose implementation is not included in the supplied fragment. The current adapter starts when an eligible target has been acquired within the server scan bounds. That is an explicit approximation, not a recovered original predicate.
+
+### Implemented in 0.5.5: audit corrections to the source integration
+
+A follow-up source audit found and corrected timing and solver issues in the 0.5.4 adaptation.
+
+- Rail-following node speed limits are now applied in the sequential chain solve together with the source's 0.80–1.02 segment-spacing band. A later PBD projection no longer moves nodes beyond the per-tick rail speed cap.
+- The ordinary rail follower still uses the project's six fixed nodes and fixed rest spacing. The source's variable `getSegmentSpacing(i)` host method is not present, so the same spacing band is applied to the project's fixed `REST_LENGTH`.
+- Burrow entry now anchors the head end of its transition rail to the entity's current root position. The motion array is advanced later in the tick, so using its previous node-0 position had produced a one-tick mismatch.
+- Feeler checks and jaw confirmation now run after the current tick's shell solver and OBB snapshot update. This removes the previous-pose delay in contact tests.
+- The source's 0.45 feeler sensing radius and 25% night increase are retained around the exact model-derived feeler OBBs.
+- Automated checks now assert the actual per-node displacement limit and the day/night sensory radius.
+
+The build and deterministic checks do not replace live Minecraft tests. Burrow timing and prey eligibility still use the current repository's nearby-target scan as the adapter for the fragment's external `shouldBurrow(target)` hook. The source fragment does not define that host predicate, so its original project-specific condition cannot be reproduced without that missing method's implementation.
+
 ## 8. Leaving an Unusable Burrow and Searching Again
 
 If the current hiding place becomes unsuitable, the creature emerges and searches for another valid one.

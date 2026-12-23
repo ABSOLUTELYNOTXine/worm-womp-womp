@@ -74,7 +74,6 @@ public final class WormAmbushController {
     private static final int GRAB_MAX_TICKS = 60;
     private static final int CHEW_INTERVAL = 15;
     private static final float CHEW_DAMAGE = 1.5F;
-    private static final double MAX_HOLD_DISTANCE = 8.0;
     private static final int COOLDOWN_MISS = 100;
     private static final int COOLDOWN_HIT = 300;
     private static final int FLINCH_COOLDOWN = 100;
@@ -233,7 +232,7 @@ public final class WormAmbushController {
             this.buryRetryCooldown--;
             return;
         }
-        if (this.crawlSearchTicks < CRAWL_SEARCH_DELAY_TICKS) {
+        if (!shouldAttemptAutonomousBurrow(true, this.crawlSearchTicks, this.buryRetryCooldown)) {
             return;
         }
         if (!this.beginBurying(entity, motion, level)) {

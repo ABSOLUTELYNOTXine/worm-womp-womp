@@ -79,6 +79,22 @@ public final class WormHitboxRig {
                 throw new IllegalStateException("Missing shared SegmentPose mapping for " + group.name());
             }
         }
+        if (!hasCube(WormGeometry.findBone("jaw_l"), "arm_b")
+                || !hasCube(WormGeometry.findBone("jaw_r"), "arm_a")) {
+            throw new IllegalStateException("The model is missing the opposing inner jaw parts used by mouth capture");
+        }
+    }
+
+    private static boolean hasCube(WormGeometry.Bone bone, String cubeName) {
+        if (bone == null) {
+            return false;
+        }
+        for (WormGeometry.Cube cube : bone.cubes()) {
+            if (cubeName.equals(cube.name())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static void validateSelfCollisionMath() {
@@ -173,6 +189,82 @@ public final class WormHitboxRig {
         return List.copyOf(result);
     }
 
+    /**
+     * Builds the live capture aperture from the two opposing inner jaw OBBs.
+     * The gap is model-derived: left jaw arm_b and right jaw arm_a define its
+     * side walls, while the current head direction defines its depth axis.
+     */
+    public static Optional<MouthGap> mouthGap(BobbitWormEntity entity, float partialTick) {
+        WorldHitbox left = null;
+        WorldHitbox right = null;
+        for (WorldHitbox hitbox : transform(entity, partialTick)) {
+            if ("jaw_l".equals(hitbox.attachment()) && "arm_b".equals(hitbox.part())) {
+                left = hitbox;
+            } else if ("jaw_r".equals(hitbox.attachment()) && "arm_a".equals(hitbox.part())) {
+                right = hitbox;
+            }
+        }
+        return createMouthGap(left, right, entity.getLookAngle());
+    }
+
+    private static Optional<MouthGap> createMouthGap(
+            WorldHitbox left,
+            WorldHitbox right,
+            Vec3 rawForward
+    ) {
+        if (left == null || right == null || rawForward.lengthSqr() < 1.0E-8) {
+            return Optional.empty();
+        }
+
+        Vec3 forward = rawForward.normalize();
+        Vec3 centerDelta = right.center().subtract(left.center());
+        Vec3 sideVector = centerDelta.subtract(forward.scale(centerDelta.dot(forward)));
+        if (sideVector.lengthSqr() < 1.0E-8) {
+            return Optional.empty();
+        }
+        Vec3 side = sideVector.normalize();
+        if (centerDelta.dot(side) < 0.0) {
+            side = side.scale(-1.0);
+        }
+
+        double leftInner = left.center().dot(side) + left.projectedHalfExtent(side);
+        double rightInner = right.center().dot(side) - right.projectedHalfExtent(side);
+        double gapWidth = rightInner - leftInner;
+        if (!Double.isFinite(gapWidth) || gapWidth <= 1.0E-4) {
+            return Optional.empty();
+        }
+
+        Vec3 midpoint = left.center().add(right.center()).scale(0.5);
+        double gapCenterCoordinate = (leftInner + rightInner) * 0.5;
+        Vec3 center = midpoint.add(side.scale(gapCenterCoordinate - midpoint.dot(side)));
+        Vec3 up = forward.cross(side);
+        if (up.lengthSqr() < 1.0E-8) {
+            return Optional.empty();
+        }
+        up = up.normalize();
+
+        double halfDepth = Math.max(
+                left.projectedHalfExtent(forward),
+                right.projectedHalfExtent(forward)
+        );
+        double halfHeight = Math.max(
+                left.projectedHalfExtent(up),
+                right.projectedHalfExtent(up)
+        );
+        return Optional.of(new MouthGap(
+                center, forward, side, up, gapWidth * 0.5, halfDepth, halfHeight
+        ));
+    }
+
+    private static double projectedHalfExtent(AABB bounds, Vec3 axis) {
+        double halfX = bounds.getXsize() * 0.5;
+        double halfY = bounds.getYsize() * 0.5;
+        double halfZ = bounds.getZsize() * 0.5;
+        return Math.abs(axis.x) * halfX
+                + Math.abs(axis.y) * halfY
+                + Math.abs(axis.z) * halfZ;
+    }
+
     public static CollisionSnapshot scan(BobbitWormEntity entity) {
         List<WorldHitbox> hitboxes = transformPhysical(entity, 1.0F);
         if (hitboxes.isEmpty()) {
@@ -222,6 +314,33 @@ public final class WormHitboxRig {
             }
         }
         return Optional.ofNullable(closest);
+    }
+
+    public static void validateMouthGapMath() {
+        WorldHitbox left = new WorldHitbox(
+                "head", 0, 0, 0, "arm_b", "jaw_l",
+                PartKind.DETAIL, Vec3.ZERO, VolumeType.INTERACTION,
+                new Vec3(0.0, 0.0, -1.0), new Vec3(0.125, 0.25, 0.40625),
+                new Quaternionf()
+        );
+        WorldHitbox right = new WorldHitbox(
+                "head", 0, 0, 1, "arm_a", "jaw_r",
+                PartKind.DETAIL, Vec3.ZERO, VolumeType.INTERACTION,
+                new Vec3(0.0, 0.0, 1.0), new Vec3(0.125, 0.25, 0.40625),
+                new Quaternionf()
+        );
+        MouthGap gap = createMouthGap(left, right, new Vec3(0.0, 1.0, 0.0))
+                .orElseThrow(() -> new IllegalStateException("Opposing jaw OBBs did not produce a capture aperture"));
+
+        AABB centeredPlayer = new AABB(-0.3, -0.9, -0.3, 0.3, 0.9, 0.3);
+        AABB outsideSide = new AABB(-0.1, -0.2, 0.45, 0.1, 0.2, 0.85);
+        AABB outsideDepth = new AABB(-0.1, 1.8, -0.1, 0.1, 2.2, 0.1);
+        if (Math.abs(gap.halfWidth() - 0.59375) > 1.0E-6
+                || !gap.contains(centeredPlayer)
+                || gap.contains(outsideSide)
+                || gap.contains(outsideDepth)) {
+            throw new IllegalStateException("Mouth capture must accept a player centered between the jaws and reject side or depth contacts");
+        }
     }
 
     private static void appendGroupVolumes(
@@ -661,6 +780,27 @@ public final class WormHitboxRig {
     public record RayHit(String segment, String part, double distance, Vec3 position) {
     }
 
+    public record MouthGap(
+            Vec3 center,
+            Vec3 forward,
+            Vec3 side,
+            Vec3 up,
+            double halfWidth,
+            double halfDepth,
+            double halfHeight
+    ) {
+        public boolean contains(AABB targetBounds) {
+            Vec3 delta = targetBounds.getCenter().subtract(center);
+            double sideHalf = projectedHalfExtent(targetBounds, side);
+            double forwardHalf = projectedHalfExtent(targetBounds, forward);
+            double upHalf = projectedHalfExtent(targetBounds, up);
+
+            return Math.abs(delta.dot(side)) + sideHalf <= halfWidth + CONTACT_EPSILON
+                    && Math.abs(delta.dot(forward)) <= halfDepth + forwardHalf + CONTACT_EPSILON
+                    && Math.abs(delta.dot(up)) <= halfHeight + upHalf + CONTACT_EPSILON;
+        }
+    }
+
     public enum VolumeType {
         INTERACTION,
         PHYSICAL
@@ -831,6 +971,12 @@ public final class WormHitboxRig {
 
         public Vec3 halfExtents() {
             return halfExtents;
+        }
+
+        private double projectedHalfExtent(Vec3 direction) {
+            return Math.abs(direction.dot(axes[0])) * halfExtents.x
+                    + Math.abs(direction.dot(axes[1])) * halfExtents.y
+                    + Math.abs(direction.dot(axes[2])) * halfExtents.z;
         }
 
         public Vec3 corner(int x, int y, int z) {

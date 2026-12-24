@@ -906,3 +906,15 @@ The crawl movement, seafloor route checks, and crawl-time block-contact policy a
 The custom server tick now stops after vanilla death handling marks the entity as no longer alive. Failed open-water route searches advance the saved route sequence and reverse the preferred course direction, ensuring that subsequent attempts use a different deterministic candidate set.
 
 Living-entity collision processing rejects worm snapshots whose union bounds do not intersect the target before iterating individual model hitboxes. The detailed per-OBB SAT tests and correction behavior are unchanged. The seafloor movement, floor-support solver, and crawl-time block-contact policy remain the 0.4.8 implementation restored in 0.5.1.
+
+## 0.5.7 implementation record: model-space mouth capture and vertical head frame
+
+- Prey selection is independent of Survival, Adventure and Creative game modes. All connected players are eligible except spectators. A Creative player's damage immunity does not block sensing or physical capture.
+- Bite confirmation is no longer triggered by touching either jaw surface. The capture aperture is calculated each tick from the current oriented OBBs for `jaw_l/arm_b` and `jaw_r/arm_a`; the prey bounding box must fit between their inner faces and overlap the aperture depth/height.
+- Strike reach is measured from the mouth aperture. The head endpoint is offset from the predicted prey center by the model-derived mouth offset, and the cubic strike rail has a terminal tangent aligned to the target direction.
+- While dragging, the prey is pulled toward the current aperture after the body solver advances the head pose. The head entity origin is not used as the grab anchor.
+- The left and right jaws articulate in opposite directions. Their phase-driven opening amount is synchronized through the existing motion snapshot.
+- Vertical head and first-segment frames no longer switch abruptly to a fixed world axis. The roll reference is anchored to the retained head azimuth as the forward axis approaches vertical; a vertical look vector leaves yaw unchanged.
+- Deterministic validation covers aperture width/containment, rejection of side and depth contacts, mouth-offset rotation, and roll continuity through a vertical pose.
+
+CI validation covers compilation and the deterministic model checks. The final visual alignment, bite timing, and drag feel still require a live Minecraft test.

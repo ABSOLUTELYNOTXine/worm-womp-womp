@@ -21,6 +21,8 @@ public final class WormMotion {
     private boolean headingInitialized;
     private float previousCrawlBlend;
     private float currentCrawlBlend;
+    private float previousJawOpenAmount;
+    private float currentJawOpenAmount;
     private static final int SPRING_JOINT_COUNT = 7;
     private final SpringJoint[] springJoints = {
             new SpringJoint(0.075, 0.42, 1.05),
@@ -389,6 +391,7 @@ public final class WormMotion {
         tag.putDouble("hy", currentHeading.y);
         tag.putDouble("hz", currentHeading.z);
         tag.putFloat("cb", currentCrawlBlend);
+        tag.putFloat("jo", currentJawOpenAmount);
         return tag;
     }
 
@@ -429,7 +432,27 @@ public final class WormMotion {
         float synchronizedBlend = Math.max(0.0F, Math.min(1.0F, tag.getFloat("cb")));
         previousCrawlBlend = initialSync ? synchronizedBlend : currentCrawlBlend;
         currentCrawlBlend = synchronizedBlend;
+        float synchronizedJawOpen = Math.max(0.0F, Math.min(1.0F, tag.getFloat("jo")));
+        previousJawOpenAmount = initialSync ? synchronizedJawOpen : currentJawOpenAmount;
+        currentJawOpenAmount = synchronizedJawOpen;
         lastClientTag = tag.copy();
+    }
+
+    public void setJawOpenAmount(double amount) {
+        this.previousJawOpenAmount = this.currentJawOpenAmount;
+        this.currentJawOpenAmount = (float) Math.max(0.0, Math.min(1.0, amount));
+    }
+
+    public static Vec3 rotateOffsetToForward(Vec3 offset, Vec3 currentForward, Vec3 desiredForward) {
+        Vec3 from = normalizeDirection(currentForward);
+        Vec3 to = normalizeDirection(desiredForward);
+        Quaternionf turn = new Quaternionf().rotationTo(
+                new Vector3f((float) from.x, (float) from.y, (float) from.z),
+                new Vector3f((float) to.x, (float) to.y, (float) to.z)
+        );
+        Vector3f rotated = new Vector3f((float) offset.x, (float) offset.y, (float) offset.z);
+        turn.transform(rotated);
+        return new Vec3(rotated.x, rotated.y, rotated.z);
     }
 
     public Vec3 nodePosition(BobbitWormEntity entity, int index, float partialTick) {
@@ -478,7 +501,11 @@ public final class WormMotion {
         float blend = entity.level().isClientSide
                 ? previousCrawlBlend + (currentCrawlBlend - previousCrawlBlend) * partialTick
                 : currentCrawlBlend;
-        return bellyUpRotation(direction, blend);
+        return rollDorsalSideUp(
+                rotationFromForward(direction, entity.getYRot()),
+                direction,
+                blend
+        );
     }
 
     public Vec3 avoidSelfHeading(BobbitWormEntity entity, Vec3 requestedDirection) {
@@ -583,7 +610,7 @@ public final class WormMotion {
         Vec3 forward = direction.lengthSqr() > 1.0E-8
                 ? direction.scale(-1.0).normalize()
                 : currentHeading;
-        Quaternionf rotation = rotationFromForward(forward);
+        Quaternionf rotation = rotationFromForward(forward, entity.getYRot());
         float blend = entity.level().isClientSide
                 ? previousCrawlBlend + (currentCrawlBlend - previousCrawlBlend) * partialTick
                 : currentCrawlBlend;
@@ -662,33 +689,16 @@ public final class WormMotion {
                     : springJoints[6].angle;
         }
 
-        double tick = entity.tickCount + partialTick;
-        double phase = (entity.getUUID().getLeastSignificantBits() & 0xFFFFL) * 0.00011;
-        double speed = entity.getDeltaMovement().length();
-        double a;
-        double b;
-
-        switch (name) {
-            case "jaw_l" -> {
-                a = smoothNoise(tick * 0.016 + phase + 43.2) * 1.4;
-                b = 0.0;
-            }
-            case "jaw_r" -> {
-                a = smoothNoise(tick * 0.016 + phase + 51.8) * 1.4;
-                b = 0.0;
-            }
-            default -> {
-                a = 0.0;
-                b = 0.0;
-            }
-        }
-
-        double activity = Math.min(1.0, speed * 4.0);
-        return new Vec3(
-                Math.toRadians(a * (0.7 + activity * 0.3)),
-                Math.toRadians(b * (0.7 + activity * 0.3)),
-                0.0
-        );
+        double jawOpen = entity.level().isClientSide
+                ? previousJawOpenAmount
+                        + (currentJawOpenAmount - previousJawOpenAmount) * partialTick
+                : currentJawOpenAmount;
+        double openingDegrees = 24.0 * jawOpen;
+        return switch (name) {
+            case "jaw_l" -> new Vec3(Math.toRadians(-openingDegrees), 0.0, 0.0);
+            case "jaw_r" -> new Vec3(Math.toRadians(openingDegrees), 0.0, 0.0);
+            default -> Vec3.ZERO;
+        };
     }
 
     public static Quaternionf bellyUpRotation(Vec3 forward, double blend) {
@@ -732,6 +742,10 @@ public final class WormMotion {
     }
 
     public static Quaternionf rotationFromForward(Vec3 forward) {
+        return rotationFromForward(forward, 0.0F);
+    }
+
+    public static Quaternionf rotationFromForward(Vec3 forward, float fallbackYawDegrees) {
         Vec3 safe = forward.lengthSqr() < 1.0E-8
                 ? new Vec3(0.0, 0.0, -1.0)
                 : forward.normalize();
@@ -740,12 +754,14 @@ public final class WormMotion {
                 new Vector3f((float) safe.x, (float) safe.y, (float) safe.z)
         );
 
-        Vec3 referenceUp = Math.abs(safe.y) > 0.92
-                ? new Vec3(0.0, 0.0, 1.0)
-                : new Vec3(0.0, 1.0, 0.0);
-        Vec3 desiredSide = safe.cross(referenceUp);
+        Vec3 desiredSide = safe.cross(new Vec3(0.0, 1.0, 0.0));
         if (desiredSide.lengthSqr() < 1.0E-8) {
-            desiredSide = safe.cross(new Vec3(1.0, 0.0, 0.0));
+            double yaw = Math.toRadians(fallbackYawDegrees);
+            Vec3 yawForward = new Vec3(-Math.sin(yaw), 0.0, Math.cos(yaw));
+            desiredSide = yawForward.cross(new Vec3(0.0, 1.0, 0.0));
+        }
+        if (desiredSide.lengthSqr() < 1.0E-8) {
+            desiredSide = new Vec3(1.0, 0.0, 0.0);
         }
         desiredSide = desiredSide.normalize();
 

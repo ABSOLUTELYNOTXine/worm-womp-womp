@@ -197,6 +197,15 @@ public final class WormAmbushController {
         };
     }
 
+    public double jawOpenAmount() {
+        return switch (this.phase) {
+            case STRIKING -> smoothStep(this.stateTicks / 5.0);
+            case DRAGGING -> 0.14;
+            case RETRACTING -> 0.14 * (1.0 - smoothStep(this.stateTicks / 8.0));
+            default -> 0.0;
+        };
+    }
+
     public void tick(BobbitWormEntity entity, WormMotion motion) {
         if (!(entity.level() instanceof ServerLevel level) || !entity.isAlive()) {
             return;
@@ -589,40 +598,47 @@ public final class WormAmbushController {
     }
 
     private boolean isValidPrey(LivingEntity prey, BobbitWormEntity entity) {
-        if (prey == entity || !prey.isAlive() || prey.isRemoved() || prey.isSpectator() || prey.isInvulnerable()) {
+        if (prey == entity || !prey.isAlive() || prey.isRemoved() || prey.isSpectator()) {
             return false;
         }
-        if (prey instanceof Player player) {
-            return !player.isCreative();
+        if (prey instanceof Player) {
+            return true;
         }
-        return !PREY_PLAYERS_ONLY && prey.getType() != entity.getType();
+        return !PREY_PLAYERS_ONLY && !prey.isInvulnerable() && prey.getType() != entity.getType();
     }
 
     private void beginStrike(BobbitWormEntity entity, ServerLevel level, LivingEntity prey) {
+        WormHitboxRig.MouthGap mouth = WormHitboxRig.mouthGap(entity, 1.0F).orElse(null);
+        if (mouth == null) {
+            LOGGER.error("Bobbit worm {} cannot strike because the model jaw aperture is unavailable", entity.getId());
+            return;
+        }
+
         double h0y = this.burrowBottomY + (this.railHeadArc - this.burrowKnee);
         Vec3 center = prey.getBoundingBox().getCenter();
         Vec3 velocity = prey.getDeltaMovement();
-        double tx = center.x + velocity.x * STRIKE_LEAD_TICKS;
-        double ty = center.y + velocity.y * STRIKE_LEAD_TICKS;
-        double tz = center.z + velocity.z * STRIKE_LEAD_TICKS;
+        Vec3 predictedTarget = center.add(velocity.scale(STRIKE_LEAD_TICKS));
+        Vec3 mouthStart = mouth.center();
+        Vec3 targetDelta = predictedTarget.subtract(mouthStart);
+        double distance = targetDelta.length();
+        Vec3 strikeDirection = distance > 1.0E-6
+                ? targetDelta.scale(1.0 / distance)
+                : entity.getLookAngle().normalize();
 
-        double dx = tx - this.burrowMouthX;
-        double dy = ty - h0y;
-        double dz = tz - this.burrowMouthZ;
-        double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
         double bodyLength = WormMotion.REST_LENGTH * (WormMotion.NODE_COUNT - 1);
         double reach = Math.min(STRIKE_REACH, bodyLength * MAX_EXTENSION_RATIO);
-        if (distance < 0.5) {
-            dx = 0.0;
-            dy = 0.5;
-            dz = 0.0;
-            distance = 0.5;
-        }
-        double scale = Math.min(1.0, reach / distance);
-        tx = this.burrowMouthX + dx * scale;
-        ty = h0y + dy * scale;
-        tz = this.burrowMouthZ + dz * scale;
-        double length = distance * scale;
+        double strikeLength = Math.min(distance, reach);
+        Vec3 mouthEnd = mouthStart.add(strikeDirection.scale(strikeLength));
+        Vec3 mouthOffset = mouthStart.subtract(entity.position());
+        Vec3 finalMouthOffset = WormMotion.rotateOffsetToForward(
+                mouthOffset,
+                entity.getLookAngle(),
+                strikeDirection
+        );
+        Vec3 targetHeadPosition = mouthEnd.subtract(finalMouthOffset);
+        double tx = targetHeadPosition.x;
+        double ty = targetHeadPosition.y;
+        double tz = targetHeadPosition.z;
 
         this.strikeHomeArc = this.railHeadArc;
         this.railReset();
@@ -635,7 +651,7 @@ public final class WormAmbushController {
         }
         this.railAdd(this.burrowMouthX, this.burrowBottomY, this.burrowMouthZ);
         this.railAdd(this.burrowMouthX, h0y, this.burrowMouthZ);
-        double controlY = h0y + Mth.clamp(length * 0.35, 0.4, 1.5);
+        double controlY = h0y + Math.min(1.5, strikeLength * 0.35);
         for (int i = 1; i <= 10; i++) {
             double t = i / 10.0;
             double a = (1.0 - t) * (1.0 - t);
@@ -701,6 +717,11 @@ public final class WormAmbushController {
             return;
         }
 
+        if (this.phase == Phase.DRAGGING) {
+            this.updateHeldPrey(entity, level);
+            return;
+        }
+
         if (this.phase != Phase.STRIKING) {
             return;
         }
@@ -728,17 +749,37 @@ public final class WormAmbushController {
     }
 
     private boolean jawTouches(BobbitWormEntity entity, LivingEntity prey) {
-        AABB bounds = prey.getBoundingBox();
-        for (WormHitboxRig.WorldHitbox hitbox : WormHitboxRig.transform(entity, 1.0F)) {
-            String attachment = hitbox.attachment();
-            if (!("jaw_l".equals(attachment) || "jaw_r".equals(attachment))) {
-                continue;
-            }
-            if (hitbox.bounds().intersects(bounds) && hitbox.penetration(bounds).isPresent()) {
-                return true;
-            }
+        return WormHitboxRig.mouthGap(entity, 1.0F)
+                .map(gap -> gap.contains(prey.getBoundingBox()))
+                .orElse(false);
+    }
+
+    private void updateHeldPrey(BobbitWormEntity entity, ServerLevel level) {
+        LivingEntity prey = this.heldPrey;
+        WormHitboxRig.MouthGap mouth = WormHitboxRig.mouthGap(entity, 1.0F).orElse(null);
+        if (prey == null || !this.isValidPrey(prey, entity) || mouth == null) {
+            this.endStrike(level, true);
+            return;
         }
-        return false;
+
+        Vec3 preyCenter = prey.getBoundingBox().getCenter();
+        if (preyCenter.distanceTo(mouth.center()) > MAX_HOLD_DISTANCE) {
+            this.endStrike(level, true);
+            return;
+        }
+
+        Vec3 pull = mouth.center().subtract(preyCenter).scale(0.4);
+        double length = pull.length();
+        if (length > 0.8) {
+            pull = pull.scale(0.8 / length);
+        }
+        prey.setDeltaMovement(pull);
+        prey.hurtMarked = true;
+        prey.resetFallDistance();
+
+        if (this.grabTicks > 0 && this.grabTicks % CHEW_INTERVAL == 0) {
+            prey.hurt(level.damageSources().mobAttack(entity), CHEW_DAMAGE);
+        }
     }
 
     private void tickDragging(BobbitWormEntity entity, ServerLevel level) {
@@ -751,9 +792,7 @@ public final class WormAmbushController {
         LivingEntity prey = this.heldPrey;
         if (prey == null
                 || !this.isValidPrey(prey, entity)
-                || this.grabTicks > GRAB_MAX_TICKS
-                || distance(prey.position(), new Vec3(this.burrowMouthX, this.burrowSurfaceY, this.burrowMouthZ))
-                        > MAX_HOLD_DISTANCE) {
+                || this.grabTicks > GRAB_MAX_TICKS) {
             this.endStrike(level, true);
             return;
         }
@@ -762,23 +801,6 @@ public final class WormAmbushController {
         this.moveHeadToRail(entity, 1.0, false);
         entity.faceAmbush(this.tangentAtArc(this.railHeadArc));
 
-        Vec3 head = entity.position();
-        Vec3 pull = new Vec3(
-                (head.x - prey.getX()) * 0.4,
-                (head.y - 0.5 - prey.getY()) * 0.4,
-                (head.z - prey.getZ()) * 0.4
-        );
-        double length = pull.length();
-        if (length > 0.8) {
-            pull = pull.scale(0.8 / length);
-        }
-        prey.setDeltaMovement(pull);
-        prey.hurtMarked = true;
-        prey.resetFallDistance();
-
-        if (this.grabTicks % CHEW_INTERVAL == 0) {
-            prey.hurt(level.damageSources().mobAttack(entity), CHEW_DAMAGE);
-        }
     }
 
     private void tickRetracting(BobbitWormEntity entity, ServerLevel level) {
@@ -859,8 +881,8 @@ public final class WormAmbushController {
 
         if (this.cachedTarget == null) {
             if (!this.reportedNoEligiblePrey) {
-                long creativePlayersInRange = level.players().stream()
-                        .filter(Player::isCreative)
+                long spectatorsInRange = level.players().stream()
+                        .filter(Player::isSpectator)
                         .filter(player -> isInsideTargetScan(entity.position(), player.position()))
                         .count();
                 Player nearestPlayer = level.players().stream()
@@ -871,9 +893,9 @@ public final class WormAmbushController {
                         : Math.sqrt(entity.distanceToSqr(nearestPlayer));
                 LOGGER.info(
                         "Bobbit worm {} is not burrowing: no eligible prey within {} blocks; " +
-                                "creativePlayersInRange={}, nearestPlayer={}, nearestDistance={}",
+                                "spectatorsInRange={}, nearestPlayer={}, nearestDistance={}",
                         entity.getId(), TARGET_SCAN_RADIUS,
-                        creativePlayersInRange,
+                        spectatorsInRange,
                         nearestPlayer == null ? "none" : nearestPlayer.getName().getString(),
                         nearestDistance
                 );

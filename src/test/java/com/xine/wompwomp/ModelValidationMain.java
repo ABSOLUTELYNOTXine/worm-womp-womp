@@ -852,7 +852,9 @@ public final class ModelValidationMain {
         Vec3 rotatedOffset = WormMotion.rotateOffsetToForward(
                 offset,
                 new Vec3(0.0, 1.0, 0.0),
-                new Vec3(0.0, 0.0, 1.0)
+                0.0F,
+                new Vec3(0.0, 0.0, 1.0),
+                -90.0F
         );
         if (Math.abs(rotatedOffset.z - offset.y) > 1.0E-5
                 || Math.abs(rotatedOffset.length() - offset.length()) > 1.0E-5) {

@@ -630,10 +630,18 @@ public final class WormAmbushController {
         double strikeLength = Math.min(distance, reach);
         Vec3 mouthEnd = mouthStart.add(strikeDirection.scale(strikeLength));
         Vec3 mouthOffset = mouthStart.subtract(entity.position());
+        double strikeHorizontal = Math.sqrt(
+                strikeDirection.x * strikeDirection.x + strikeDirection.z * strikeDirection.z
+        );
+        float strikeYaw = strikeHorizontal > 1.0E-4
+                ? (float) (Mth.atan2(strikeDirection.z, strikeDirection.x) * (180.0 / Math.PI)) - 90.0F
+                : entity.getYRot();
         Vec3 finalMouthOffset = WormMotion.rotateOffsetToForward(
                 mouthOffset,
                 entity.getLookAngle(),
-                strikeDirection
+                entity.getYRot(),
+                strikeDirection,
+                strikeYaw
         );
         Vec3 targetHeadPosition = mouthEnd.subtract(finalMouthOffset);
         double tx = targetHeadPosition.x;
@@ -650,18 +658,23 @@ public final class WormAmbushController {
             );
         }
         this.railAdd(this.burrowMouthX, this.burrowBottomY, this.burrowMouthZ);
-        this.railAdd(this.burrowMouthX, h0y, this.burrowMouthZ);
-        double controlY = h0y + Math.min(1.5, strikeLength * 0.35);
-        for (int i = 1; i <= 10; i++) {
-            double t = i / 10.0;
-            double a = (1.0 - t) * (1.0 - t);
-            double b = 2.0 * (1.0 - t) * t;
-            double c = t * t;
-            this.railAdd(
-                    a * this.burrowMouthX + b * this.burrowMouthX + c * tx,
-                    a * h0y + b * controlY + c * ty,
-                    a * this.burrowMouthZ + b * this.burrowMouthZ + c * tz
-            );
+        Vec3 startHead = new Vec3(this.burrowMouthX, h0y, this.burrowMouthZ);
+        Vec3 firstControl = startHead.add(0.0, Math.min(1.5, strikeLength * 0.35), 0.0);
+        Vec3 endHead = new Vec3(tx, ty, tz);
+        Vec3 secondControl = endHead.subtract(strikeDirection.scale(Math.min(1.5, strikeLength * 0.35)));
+        this.railAdd(startHead.x, startHead.y, startHead.z);
+        for (int i = 1; i <= 12; i++) {
+            double t = i / 12.0;
+            double oneMinusT = 1.0 - t;
+            double a = oneMinusT * oneMinusT * oneMinusT;
+            double b = 3.0 * oneMinusT * oneMinusT * t;
+            double c = 3.0 * oneMinusT * t * t;
+            double d = t * t * t;
+            Vec3 point = startHead.scale(a)
+                    .add(firstControl.scale(b))
+                    .add(secondControl.scale(c))
+                    .add(endHead.scale(d));
+            this.railAdd(point.x, point.y, point.z);
         }
         this.strikeEndArc = this.railArc[this.railSize - 1];
         this.headSwayX = 0.0;

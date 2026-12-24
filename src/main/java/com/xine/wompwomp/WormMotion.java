@@ -763,20 +763,29 @@ public final class WormMotion {
         double yaw = Math.toRadians(fallbackYawDegrees);
         Vec3 yawForward = new Vec3(-Math.sin(yaw), 0.0, Math.cos(yaw));
         Vec3 yawSide = yawForward.cross(worldUp).normalize();
+        Vec3 desiredSide;
         if (horizontalStrength < 0.20) {
-            Vec3 stableGeometricSide = horizontalStrength > 1.0E-8
-                    ? geometricSide.scale(1.0 / horizontalStrength)
-                    : yawSide;
-            if (stableGeometricSide.dot(yawSide) < 0.0) {
-                stableGeometricSide = stableGeometricSide.scale(-1.0);
+            Vec3 yawSideProjected = yawSide.subtract(safe.scale(yawSide.dot(safe)));
+            if (yawSideProjected.lengthSqr() < 1.0E-8) {
+                yawSideProjected = yawSide;
+            } else {
+                yawSideProjected = yawSideProjected.normalize();
             }
-            double blend = Math.max(0.0, Math.min(1.0, horizontalStrength / 0.20));
-            blend = blend * blend * (3.0 - 2.0 * blend);
-            geometricSide = yawSide.scale(1.0 - blend).add(stableGeometricSide.scale(blend));
+            if (horizontalStrength < 1.0E-8) {
+                desiredSide = yawSideProjected;
+            } else {
+                Vec3 geometricDirection = geometricSide.scale(1.0 / horizontalStrength);
+                double angle = Math.atan2(
+                        safe.dot(yawSideProjected.cross(geometricDirection)),
+                        Math.max(-1.0, Math.min(1.0, yawSideProjected.dot(geometricDirection)))
+                );
+                double blend = horizontalStrength / 0.20;
+                blend = blend * blend * (3.0 - 2.0 * blend);
+                desiredSide = rotateAroundAxis(yawSideProjected, safe, angle * blend).normalize();
+            }
+        } else {
+            desiredSide = geometricSide.scale(1.0 / horizontalStrength);
         }
-        Vec3 desiredSide = geometricSide.lengthSqr() > 1.0E-8
-                ? geometricSide.normalize()
-                : yawSide;
 
         Vec3 modelDorsalAxis = new Vec3(0.84654718, 0.0, 0.53231370);
         Vec3 currentDorsal = rotate(modelDorsalAxis, base);
@@ -792,6 +801,14 @@ public final class WormMotion {
                 (float) safe.z
         );
         return rollCorrection.mul(base);
+    }
+
+    private static Vec3 rotateAroundAxis(Vec3 value, Vec3 axis, double angle) {
+        double cosine = Math.cos(angle);
+        double sine = Math.sin(angle);
+        return value.scale(cosine)
+                .add(axis.cross(value).scale(sine))
+                .add(axis.scale(axis.dot(value) * (1.0 - cosine)));
     }
 
     public static double smoothNoise(double value) {

@@ -19,6 +19,7 @@ public final class ModelValidationMain {
         validateGlowFaceRouting();
         WormHitboxRig.validate();
         WormHitboxRig.validateSelfCollisionMath();
+        WormHitboxRig.validateMouthGapMath();
         validateContactResponse();
         validateSpringResponse();
         validateFlexibleContactTorque();
@@ -36,6 +37,7 @@ public final class ModelValidationMain {
         validateBellyUpOrientation();
         validateSeafloorPlanningMath();
         validateHeadTurnSafety();
+        validateVerticalAmbushFrame();
         if (WormMotion.springJointCount() != 7) {
             throw new IllegalStateException("Expected six independently simulated feeler joints and a spring tail tip");
         }
@@ -811,6 +813,50 @@ public final class ModelValidationMain {
                         "Crawl orientation must progressively roll the three-feeler dorsal side onto the creature's upper side"
                 );
             }
+        }
+    }
+
+    private static void validateVerticalAmbushFrame() {
+        float yaw = 37.0F;
+        double yawRadians = Math.toRadians(yaw);
+        Vec3 yawForward = new Vec3(-Math.sin(yawRadians), 0.0, Math.cos(yawRadians));
+        Vec3 expectedSide = yawForward.cross(new Vec3(0.0, 1.0, 0.0)).normalize();
+        Vec3 modelDorsalAxis = new Vec3(0.84654718, 0.0, 0.53231370);
+        Vec3 previousSide = null;
+
+        for (int degree = 55; degree <= 90; degree++) {
+            double pitch = Math.toRadians(degree);
+            Vec3 forward = new Vec3(
+                    yawForward.x * Math.cos(pitch),
+                    Math.sin(pitch),
+                    yawForward.z * Math.cos(pitch)
+            ).normalize();
+            org.joml.Vector3f dorsal = new org.joml.Vector3f(
+                    (float) modelDorsalAxis.x,
+                    (float) modelDorsalAxis.y,
+                    (float) modelDorsalAxis.z
+            );
+            WormMotion.rotationFromForward(forward, yaw).transform(dorsal);
+            Vec3 actualSide = new Vec3(dorsal.x, dorsal.y, dorsal.z)
+                    .subtract(forward.scale(new Vec3(dorsal.x, dorsal.y, dorsal.z).dot(forward)))
+                    .normalize();
+
+            if (actualSide.dot(expectedSide) < 0.995
+                    || (previousSide != null && actualSide.dot(previousSide) < 0.995)) {
+                throw new IllegalStateException("Head dorsal frame rolled sideways while approaching a vertical burrow pose");
+            }
+            previousSide = actualSide;
+        }
+
+        Vec3 offset = new Vec3(0.2, 3.1875, 0.0);
+        Vec3 rotatedOffset = WormMotion.rotateOffsetToForward(
+                offset,
+                new Vec3(0.0, 1.0, 0.0),
+                new Vec3(0.0, 0.0, 1.0)
+        );
+        if (Math.abs(rotatedOffset.z - offset.y) > 1.0E-5
+                || Math.abs(rotatedOffset.length() - offset.length()) > 1.0E-5) {
+            throw new IllegalStateException("Mouth offset did not rotate with the striking head direction");
         }
     }
 

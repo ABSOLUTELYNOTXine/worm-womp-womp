@@ -757,16 +757,26 @@ public final class WormMotion {
                 new Vector3f((float) safe.x, (float) safe.y, (float) safe.z)
         );
 
-        Vec3 desiredSide = safe.cross(new Vec3(0.0, 1.0, 0.0));
-        if (desiredSide.lengthSqr() < 1.0E-8) {
-            double yaw = Math.toRadians(fallbackYawDegrees);
-            Vec3 yawForward = new Vec3(-Math.sin(yaw), 0.0, Math.cos(yaw));
-            desiredSide = yawForward.cross(new Vec3(0.0, 1.0, 0.0));
+        Vec3 worldUp = new Vec3(0.0, 1.0, 0.0);
+        Vec3 geometricSide = safe.cross(worldUp);
+        double horizontalStrength = geometricSide.length();
+        double yaw = Math.toRadians(fallbackYawDegrees);
+        Vec3 yawForward = new Vec3(-Math.sin(yaw), 0.0, Math.cos(yaw));
+        Vec3 yawSide = yawForward.cross(worldUp).normalize();
+        if (horizontalStrength < 0.20) {
+            Vec3 stableGeometricSide = horizontalStrength > 1.0E-8
+                    ? geometricSide.scale(1.0 / horizontalStrength)
+                    : yawSide;
+            if (stableGeometricSide.dot(yawSide) < 0.0) {
+                stableGeometricSide = stableGeometricSide.scale(-1.0);
+            }
+            double blend = Math.max(0.0, Math.min(1.0, horizontalStrength / 0.20));
+            blend = blend * blend * (3.0 - 2.0 * blend);
+            geometricSide = yawSide.scale(1.0 - blend).add(stableGeometricSide.scale(blend));
         }
-        if (desiredSide.lengthSqr() < 1.0E-8) {
-            desiredSide = new Vec3(1.0, 0.0, 0.0);
-        }
-        desiredSide = desiredSide.normalize();
+        Vec3 desiredSide = geometricSide.lengthSqr() > 1.0E-8
+                ? geometricSide.normalize()
+                : yawSide;
 
         Vec3 modelDorsalAxis = new Vec3(0.84654718, 0.0, 0.53231370);
         Vec3 currentDorsal = rotate(modelDorsalAxis, base);

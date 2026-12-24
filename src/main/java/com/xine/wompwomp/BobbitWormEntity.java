@@ -105,6 +105,7 @@ public final class BobbitWormEntity extends WaterAnimal {
         boolean ambushActive = this.ambushController.isActive();
         float targetCrawlBlend = this.swimState == SwimState.CRAWLING && !ambushActive ? 1.0F : 0.0F;
         this.crawlBlend = approach(this.crawlBlend, targetCrawlBlend, 0.05F);
+        this.motion.setJawOpenAmount(this.ambushController.jawOpenAmount());
         this.motion.tickServer(
                 this,
                 this.swimState == SwimState.SWIMMING && !ambushActive,
@@ -821,14 +822,18 @@ public final class BobbitWormEntity extends WaterAnimal {
             return;
         }
         double horizontal = Math.sqrt(direction.x * direction.x + direction.z * direction.z);
-        float targetYaw = (float) (Mth.atan2(direction.z, direction.x) * (180.0 / Math.PI)) - 90.0F;
         float targetPitch = (float) (-(Mth.atan2(direction.y, horizontal) * (180.0 / Math.PI)));
         targetPitch = Mth.clamp(targetPitch, -88.0F, 88.0F);
-        float yawError = Mth.wrapDegrees(targetYaw - this.getYRot());
+        if (horizontal > 1.0E-4) {
+            float targetYaw = (float) (Mth.atan2(direction.z, direction.x) * (180.0 / Math.PI)) - 90.0F;
+            float yawError = Mth.wrapDegrees(targetYaw - this.getYRot());
+            this.yawVelocity = WormMotion.smoothTurnVelocity(this.yawVelocity, yawError, 5.0F, 0.30F);
+            this.setYRot(this.getYRot() + this.yawVelocity);
+        } else {
+            this.yawVelocity = 0.0F;
+        }
         float pitchError = Mth.wrapDegrees(targetPitch - this.getXRot());
-        this.yawVelocity = WormMotion.smoothTurnVelocity(this.yawVelocity, yawError, 5.0F, 0.30F);
         this.pitchVelocity = WormMotion.smoothTurnVelocity(this.pitchVelocity, pitchError, 3.2F, 0.22F);
-        this.setYRot(this.getYRot() + this.yawVelocity);
         this.setXRot(Mth.clamp(this.getXRot() + this.pitchVelocity, -88.0F, 88.0F));
     }
 

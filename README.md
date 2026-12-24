@@ -4,19 +4,19 @@ A deep-ocean creature project for **Minecraft 1.20.1 Forge**.
 
 The creature is a large segmented marine ambush predator. The long-term design requires fully runtime-computed body movement, accurate articulated hitboxes, physical collision response, sensory feelers, burrowing and grabbing. Authored animation clips and keyframes are strictly prohibited.
 
-## Current prototype: 0.5.6 deep-ocean target and burrow corrections
+## Current prototype: 0.5.7 jaw capture and vertical burrow corrections
 
-The 0.5.6 update widens prey acquisition through the deep-ocean water column and adds explicit server diagnostics for target rejection and burrow start. It includes the audited 0.5.5 rail, contact and surface fixes.
+The 0.5.7 update corrects the attack geometry and burrow pose using the committed Blockbench model. The strike now aims the jaw aperture at the prey, capture is resolved between the opposing inner jaw OBBs, and the held target follows the moving mouth instead of the entity origin.
 
 - Forge 1.20.1 with no GeckoLib or other model-animation dependency
 - Registered Bobbit Worm entity and a creative-tab spawn egg
 - Natural spawning in deep-ocean biomes, below Y = -30
 - Maximum health: 80 HP
-- The worm scans a 128-block spherical range for eligible players. This avoids making a deep-ocean creature blind to players above the seabed. The source behavior intentionally excludes creative players; server logs report the nearest player and how many creative players were excluded
+- The worm scans a 128-block spherical range for connected players so players above the seabed are visible. Survival and Creative players are both eligible; spectators are excluded. This avoids tying prey acquisition to the player's game mode.
 - Burrows are planned tail-first from the `OCEAN_FLOOR` heightmap and available depth in loaded chunks, without the crawl pathfinder's extra open-water clearance gate. The head rotates gradually toward vertical during the final fifth of entry. The entity uses its existing no-physics movement path to pass through terrain; no blocks are destroyed or replaced and the whole tunnel is not restricted to a soft-block whitelist
 - Ordinary locomotion records a bounded head trail. The six-node rail follower applies the source spacing band and per-node speed cap as part of the chain step, without a later PBD projection undoing that cap; burrow, hidden, strike, drag and retract use the same rail mechanism
-- The hidden state uses the source day/night collar profile, night-scaled detection radius, vertical detection bound, gradual alert response, upright head axis and procedural sway
-- Feeler contact uses the current post-solver model-derived OBB snapshot with the source day/night sensory radius. Bite confirmation uses current-tick jaw OBBs after the shell pose has advanced
+- The hidden state uses the source day/night collar profile, night-scaled detection radius, vertical detection bound, gradual alert response and procedural sway. Vertical head orientation preserves the previous azimuth and anchors the roll frame to that azimuth instead of switching to an unrelated world axis.
+- Feeler contact uses the current post-solver model-derived OBB snapshot with the source day/night sensory radius. Bite confirmation is evaluated against the aperture between `jaw_l/arm_b` and `jaw_r/arm_a`; contact with the outside of either jaw does not count. The strike endpoint is offset so this aperture, not the head origin or jaw tips, reaches the prey. Dragging pulls the prey toward the moving aperture.
 - Strike reach is capped by both a fixed maximum and a fraction of body length. A successful bite applies one initial hit, then a bounded pull and timed chew damage before the worm retracts
 - Burrow state and its rail are stored in entity NBT. Saving during an active strike restores the worm to its safe hidden pose rather than restoring an extended attack with an invalid target
 - Exposed swimming follows long, gradual cubic courses that are free to cross chunk boundaries. Chunk coordinates are calculated from world coordinates, including negative positions, and influence deterministic course selection without defining a movement cage

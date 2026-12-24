@@ -443,13 +443,16 @@ public final class WormMotion {
         this.currentJawOpenAmount = (float) Math.max(0.0, Math.min(1.0, amount));
     }
 
-    public static Vec3 rotateOffsetToForward(Vec3 offset, Vec3 currentForward, Vec3 desiredForward) {
-        Vec3 from = normalizeDirection(currentForward);
-        Vec3 to = normalizeDirection(desiredForward);
-        Quaternionf turn = new Quaternionf().rotationTo(
-                new Vector3f((float) from.x, (float) from.y, (float) from.z),
-                new Vector3f((float) to.x, (float) to.y, (float) to.z)
-        );
+    public static Vec3 rotateOffsetToForward(
+            Vec3 offset,
+            Vec3 currentForward,
+            float currentYaw,
+            Vec3 desiredForward,
+            float desiredYaw
+    ) {
+        Quaternionf currentFrame = rotationFromForward(currentForward, currentYaw);
+        Quaternionf desiredFrame = rotationFromForward(desiredForward, desiredYaw);
+        Quaternionf turn = desiredFrame.mul(new Quaternionf(currentFrame).invert());
         Vector3f rotated = new Vector3f((float) offset.x, (float) offset.y, (float) offset.z);
         turn.transform(rotated);
         return new Vec3(rotated.x, rotated.y, rotated.z);
